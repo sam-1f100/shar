@@ -579,7 +579,7 @@ func RegisterTaskYamlFile(ctx context.Context, cl *client.Client, filename strin
 	return svcTaskUid, nil
 }
 
-// ExpectedMessage describes what a Model we proto we expect to receive on a subject
+// ExpectedMessage desribes a subject to listen to, the proto message type to deser into and a ch signalling a message has arrived
 type ExpectedMessage struct {
 	T             *testing.T
 	NatsUrl       string
