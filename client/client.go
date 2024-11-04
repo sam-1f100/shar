@@ -68,7 +68,7 @@ func (c *jobClient) Log(ctx context.Context, level slog.Level, message string, a
 }
 
 func (c *jobClient) Logger() *slog.Logger {
-	return c.LoggerWith(slog.Default())
+	return c.LoggerWith(c.cl.logger)
 }
 
 func (c *jobClient) LoggerWith(logger *slog.Logger) *slog.Logger {
@@ -126,7 +126,7 @@ func (c *messageClient) Log(ctx context.Context, level slog.Level, message strin
 }
 
 func (c *messageClient) Logger() *slog.Logger {
-	return c.LoggerWith(slog.Default())
+	return c.LoggerWith(c.cl.logger)
 }
 
 func (c *messageClient) LoggerWith(logger *slog.Logger) *slog.Logger {
@@ -163,6 +163,7 @@ type Client struct {
 	ReceiveMiddleware               []middleware2.Receive `json:"receive_middleware,omitempty"`
 	cache                           cache.Backend[string, any]
 	userTaskSpec                    map[string]*model.TaskSpec
+	logger                          *slog.Logger
 }
 
 // New creates a new SHAR client instance
@@ -199,6 +200,7 @@ func New(option ...ConfigurationOption) *Client {
 		SendMiddleware:                  make([]middleware2.Send, 0),
 		ReceiveMiddleware:               make([]middleware2.Receive, 0),
 		cache:                           ristrettoCache,
+		logger:                          slog.Default(),
 	}
 	for _, i := range option {
 		i.configure(c)
@@ -313,7 +315,7 @@ func (c *Client) StoreTask(ctx context.Context, spec *model.TaskSpec) error {
 		return fmt.Errorf("store task: %w", err)
 	}
 	spec.Metadata.Uid = id
-	slog.Info("stored "+spec.Kind, "type", spec.Metadata.Type, "id", spec.Metadata.Uid)
+	c.logger.InfoContext(ctx, "stored "+spec.Kind, "type", spec.Metadata.Type, "id", spec.Metadata.Uid)
 	return nil
 }
 
@@ -483,7 +485,7 @@ func (c *Client) listen(ctx context.Context) error {
 		fnDef, ok := c.SvcTasks[job.ExecuteVersion]
 		if !ok {
 			err := fmt.Errorf("service task '%s' not found", job.ExecuteVersion)
-			slog.Error("find service function", "error", err, slog.String("fn", *job.Execute))
+			c.logger.ErrorContext(ctx, "find service function", "error", err, slog.String("fn", *job.Execute))
 			return nil, fmt.Errorf("find service task function: %w", errors2.ErrWorkflowFatal{Err: err})
 		}
 		return fnDef, nil
@@ -507,7 +509,7 @@ func (c *Client) listen(ctx context.Context) error {
 				processInstanceID: job.ProcessInstanceId,
 				activityID:        common.TrackingID(job.Id).ParentID(),
 			}, inVars); err != nil {
-				slog.Warn("nats listener", "error", err)
+				c.logger.WarnContext(ctx, "nats listener", "error", err)
 				return err
 			}
 			return nil
@@ -541,7 +543,7 @@ func (c *Client) listen(ctx context.Context) error {
 
 	for k, v := range tasks {
 		cName := "ServiceTask_" + c.ns + "_" + k
-		slog.Info("listening for tasks", "subject", cName)
+		c.logger.InfoContext(ctx, "listening for tasks", "subject", cName)
 		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
@@ -978,7 +980,7 @@ func (c *Client) clientLog(ctx context.Context, trackingID string, level slog.Le
 	for key, v := range attrs {
 		vals = append(vals, slog.String(key, v))
 	}
-	slog.Log(ctx, level, message, vals...)
+	c.logger.Log(ctx, level, message, vals...)
 	if err := api2.Call(ctx, c.txCon, messages.APILog, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -1123,7 +1125,7 @@ func (c *Client) startHeart(ctx context.Context) error {
 
 			}
 			if err := c.heartbeat(ctx); err != nil {
-				slog.Error("heartbeat", "error", err)
+				c.logger.ErrorContext(ctx, "heartbeat", "error", err)
 			}
 			time.Sleep(HeartBeatInterval)
 		}
