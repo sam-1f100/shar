@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"github.com/hashicorp/go-version"
+	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/server/server/option"
 	natz "gitlab.com/shar-workflow/shar/server/services/natz"
@@ -17,9 +19,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/hashicorp/go-version"
 	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
@@ -69,7 +69,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		return nil, fmt.Errorf("create natsService: %w", err)
 	}
 
-	workflowOperations, err := workflow.NewOperations(natsService)
+	workflowOperations, err := workflow.NewOperations(natsService, natsConnConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
 	}
