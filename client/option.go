@@ -84,8 +84,8 @@ func (o namespace) configure(client *Client) {
 	client.ns = o.name
 }
 
-// WithLogger uses the passed logger for logging in the shar cliebt
-func WithLogger(logger *slog.Logger) ConfigurationOption {
+// WithLogger uses the passed logger for logging in the shar client
+func WithLogger(logger *slog.Logger) ConfigurationOption { //nolint:ireturn
 	return clientLogger{
 		logger: logger,
 	}
