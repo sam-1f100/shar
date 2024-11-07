@@ -5,6 +5,7 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"log/slog"
 )
 
 // Endpoints provides API Endpoints for SHAR
@@ -57,11 +58,12 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointFn(s.Listener, "APIGetCompensationOutputVariables", messages.APIGetCompensationOutputVariables, func() *model.GetCompensationOutputVariablesRequest {
 		return &model.GetCompensationOutputVariablesRequest{}
 	}, s.getCompensationOutputVariables)
-	RegisterEndpointFn(s.Listener, "APIListUserTaskIDs", messages.APIListUserTaskIDs, func() *model.ListUserTasksRequest { return &model.ListUserTasksRequest{} }, s.listUserTaskIDs)
 	RegisterEndpointFn(s.Listener, "APIRetry", messages.APIRetry, func() *model.RetryActivityRequest { return &model.RetryActivityRequest{} }, s.retryActivity)
 	RegisterEndpointFn(s.Listener, "APIGetProcessInstanceHeaders", messages.APIGetProcessInstanceHeaders, func() *model.GetProcessHeadersRequest { return &model.GetProcessHeadersRequest{} }, s.getProcessHeaders)
 	RegisterEndpointFn(s.Listener, "APIDisableWorkflow", messages.APIDisableWorkflow, func() *model.DisableWorkflowRequest { return &model.DisableWorkflowRequest{} }, s.disableWorkflow)
 	RegisterEndpointFn(s.Listener, "APIEnableWorkflow", messages.APIEnableWorkflow, func() *model.EnableWorkflowRequest { return &model.EnableWorkflowRequest{} }, s.enableWorkflow)
+	RegisterEndpointFn(s.Listener, "ApiSaveUserTask", messages.ApiSaveUserTask, func() *model.SaveUserTaskRequest { return &model.SaveUserTaskRequest{} }, s.saveUsertask)
+	RegisterEndpointFn(s.Listener, "APIOpenUserTask", messages.APIOpenUserTask, func() *model.OpenUserTaskRequest { return &model.OpenUserTaskRequest{} }, s.openUsertask)
 
 	RegisterEndpointStreamingFn(s.Listener, "APIGetWorkflowVersions", messages.APIGetWorkflowVersions, func() *model.GetWorkflowVersionsRequest { return &model.GetWorkflowVersionsRequest{} }, s.getWorkflowVersions)
 	RegisterEndpointStreamingFn(s.Listener, "APIGetProcessInstanceStatus", messages.APIGetProcessInstanceStatus, func() *model.GetProcessInstanceStatusRequest { return &model.GetProcessInstanceStatusRequest{} }, s.getProcessInstanceStatus)
@@ -70,10 +72,13 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointStreamingFn(s.Listener, "APIGetProcessHistory", messages.APIGetProcessHistory, func() *model.GetProcessHistoryRequest { return &model.GetProcessHistoryRequest{} }, s.getProcessHistory)
 	RegisterEndpointStreamingFn(s.Listener, "APIListExecutableProcess", messages.APIListExecutableProcess, func() *model.ListExecutableProcessesRequest { return &model.ListExecutableProcessesRequest{} }, s.listExecutableProcesses)
 	RegisterEndpointStreamingFn(s.Listener, "APIGetFatalErrors", messages.APIGetFatalErrors, func() *model.GetFatalErrorRequest { return &model.GetFatalErrorRequest{} }, s.getFatalErrors)
+	RegisterEndpointStreamingFn(s.Listener, "APIListUserTasks", messages.APIListUserTasks, func() *model.ListUserTasksRequest { return &model.ListUserTasksRequest{} }, s.listUserTasks)
 
 	err := s.Listener.StartListening()
 	if err != nil {
 		return fmt.Errorf("failed to start endpoint listener: %w", err)
 	}
+
+	slog.Info("shar api listener started")
 	return nil
 }

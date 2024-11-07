@@ -220,17 +220,17 @@ func (_c *MockOps_CompleteServiceTask_Call) RunAndReturn(run func(context.Contex
 	return _c
 }
 
-// CompleteUserTask provides a mock function with given fields: ctx, job, newvars
-func (_m *MockOps) CompleteUserTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error {
-	ret := _m.Called(ctx, job, newvars)
+// CompleteUserTask provides a mock function with given fields: ctx, jobId
+func (_m *MockOps) CompleteUserTask(ctx context.Context, jobId string) error {
+	ret := _m.Called(ctx, jobId)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CompleteUserTask")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, *model.WorkflowState, []byte) error); ok {
-		r0 = rf(ctx, job, newvars)
+	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
+		r0 = rf(ctx, jobId)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -245,15 +245,14 @@ type MockOps_CompleteUserTask_Call struct {
 
 // CompleteUserTask is a helper method to define mock.On call
 //   - ctx context.Context
-//   - job *model.WorkflowState
-//   - newvars []byte
-func (_e *MockOps_Expecter) CompleteUserTask(ctx interface{}, job interface{}, newvars interface{}) *MockOps_CompleteUserTask_Call {
-	return &MockOps_CompleteUserTask_Call{Call: _e.mock.On("CompleteUserTask", ctx, job, newvars)}
+//   - jobId string
+func (_e *MockOps_Expecter) CompleteUserTask(ctx interface{}, jobId interface{}) *MockOps_CompleteUserTask_Call {
+	return &MockOps_CompleteUserTask_Call{Call: _e.mock.On("CompleteUserTask", ctx, jobId)}
 }
 
-func (_c *MockOps_CompleteUserTask_Call) Run(run func(ctx context.Context, job *model.WorkflowState, newvars []byte)) *MockOps_CompleteUserTask_Call {
+func (_c *MockOps_CompleteUserTask_Call) Run(run func(ctx context.Context, jobId string)) *MockOps_CompleteUserTask_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*model.WorkflowState), args[2].([]byte))
+		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
@@ -263,7 +262,7 @@ func (_c *MockOps_CompleteUserTask_Call) Return(_a0 error) *MockOps_CompleteUser
 	return _c
 }
 
-func (_c *MockOps_CompleteUserTask_Call) RunAndReturn(run func(context.Context, *model.WorkflowState, []byte) error) *MockOps_CompleteUserTask_Call {
+func (_c *MockOps_CompleteUserTask_Call) RunAndReturn(run func(context.Context, string) error) *MockOps_CompleteUserTask_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1962,6 +1961,43 @@ func (_c *MockOps_ListTaskSpecUIDs_Call) RunAndReturn(run func(context.Context, 
 	return _c
 }
 
+// ListUserTasks provides a mock function with given fields: ctx, owner, group, res, errs
+func (_m *MockOps) ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error) {
+	_m.Called(ctx, owner, group, res, errs)
+}
+
+// MockOps_ListUserTasks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUserTasks'
+type MockOps_ListUserTasks_Call struct {
+	*mock.Call
+}
+
+// ListUserTasks is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner string
+//   - group string
+//   - res chan<- *model.ListUserTasksResponse
+//   - errs chan<- error
+func (_e *MockOps_Expecter) ListUserTasks(ctx interface{}, owner interface{}, group interface{}, res interface{}, errs interface{}) *MockOps_ListUserTasks_Call {
+	return &MockOps_ListUserTasks_Call{Call: _e.mock.On("ListUserTasks", ctx, owner, group, res, errs)}
+}
+
+func (_c *MockOps_ListUserTasks_Call) Run(run func(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error)) *MockOps_ListUserTasks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(chan<- *model.ListUserTasksResponse), args[4].(chan<- error))
+	})
+	return _c
+}
+
+func (_c *MockOps_ListUserTasks_Call) Return() *MockOps_ListUserTasks_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *MockOps_ListUserTasks_Call) RunAndReturn(run func(context.Context, string, string, chan<- *model.ListUserTasksResponse, chan<- error)) *MockOps_ListUserTasks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListWorkflows provides a mock function with given fields: ctx, res, errs
 func (_m *MockOps) ListWorkflows(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error) {
 	_m.Called(ctx, res, errs)
@@ -2097,6 +2133,66 @@ func (_c *MockOps_Log_Call) Return(_a0 error) *MockOps_Log_Call {
 }
 
 func (_c *MockOps_Log_Call) RunAndReturn(run func(context.Context, *model.LogRequest) error) *MockOps_Log_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// OpenUserTask provides a mock function with given fields: ctx, id, owner
+func (_m *MockOps) OpenUserTask(ctx context.Context, id string, owner string) ([]byte, error) {
+	ret := _m.Called(ctx, id, owner)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OpenUserTask")
+	}
+
+	var r0 []byte
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) ([]byte, error)); ok {
+		return rf(ctx, id, owner)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) []byte); ok {
+		r0 = rf(ctx, id, owner)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, id, owner)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOps_OpenUserTask_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OpenUserTask'
+type MockOps_OpenUserTask_Call struct {
+	*mock.Call
+}
+
+// OpenUserTask is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - owner string
+func (_e *MockOps_Expecter) OpenUserTask(ctx interface{}, id interface{}, owner interface{}) *MockOps_OpenUserTask_Call {
+	return &MockOps_OpenUserTask_Call{Call: _e.mock.On("OpenUserTask", ctx, id, owner)}
+}
+
+func (_c *MockOps_OpenUserTask_Call) Run(run func(ctx context.Context, id string, owner string)) *MockOps_OpenUserTask_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOps_OpenUserTask_Call) Return(_a0 []byte, _a1 error) *MockOps_OpenUserTask_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOps_OpenUserTask_Call) RunAndReturn(run func(context.Context, string, string) ([]byte, error)) *MockOps_OpenUserTask_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2272,12 +2368,12 @@ func (_c *MockOps_PersistFatalError_Call) RunAndReturn(run func(context.Context,
 	return _c
 }
 
-// ProcessServiceTasks provides a mock function with given fields: ctx, wf, svcTaskConsFn, wfProcessMappingFn
-func (_m *MockOps) ProcessServiceTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
+// ProcessTasks provides a mock function with given fields: ctx, wf, svcTaskConsFn, wfProcessMappingFn
+func (_m *MockOps) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
 	ret := _m.Called(ctx, wf, svcTaskConsFn, wfProcessMappingFn)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ProcessServiceTasks")
+		panic("no return value specified for ProcessTasks")
 	}
 
 	var r0 error
@@ -2290,33 +2386,33 @@ func (_m *MockOps) ProcessServiceTasks(ctx context.Context, wf *model.Workflow, 
 	return r0
 }
 
-// MockOps_ProcessServiceTasks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ProcessServiceTasks'
-type MockOps_ProcessServiceTasks_Call struct {
+// MockOps_ProcessTasks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ProcessTasks'
+type MockOps_ProcessTasks_Call struct {
 	*mock.Call
 }
 
-// ProcessServiceTasks is a helper method to define mock.On call
+// ProcessTasks is a helper method to define mock.On call
 //   - ctx context.Context
 //   - wf *model.Workflow
 //   - svcTaskConsFn ServiceTaskConsumerFn
 //   - wfProcessMappingFn WorkflowProcessMappingFn
-func (_e *MockOps_Expecter) ProcessServiceTasks(ctx interface{}, wf interface{}, svcTaskConsFn interface{}, wfProcessMappingFn interface{}) *MockOps_ProcessServiceTasks_Call {
-	return &MockOps_ProcessServiceTasks_Call{Call: _e.mock.On("ProcessServiceTasks", ctx, wf, svcTaskConsFn, wfProcessMappingFn)}
+func (_e *MockOps_Expecter) ProcessTasks(ctx interface{}, wf interface{}, svcTaskConsFn interface{}, wfProcessMappingFn interface{}) *MockOps_ProcessTasks_Call {
+	return &MockOps_ProcessTasks_Call{Call: _e.mock.On("ProcessTasks", ctx, wf, svcTaskConsFn, wfProcessMappingFn)}
 }
 
-func (_c *MockOps_ProcessServiceTasks_Call) Run(run func(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn)) *MockOps_ProcessServiceTasks_Call {
+func (_c *MockOps_ProcessTasks_Call) Run(run func(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn)) *MockOps_ProcessTasks_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(*model.Workflow), args[2].(ServiceTaskConsumerFn), args[3].(WorkflowProcessMappingFn))
 	})
 	return _c
 }
 
-func (_c *MockOps_ProcessServiceTasks_Call) Return(_a0 error) *MockOps_ProcessServiceTasks_Call {
+func (_c *MockOps_ProcessTasks_Call) Return(_a0 error) *MockOps_ProcessTasks_Call {
 	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *MockOps_ProcessServiceTasks_Call) RunAndReturn(run func(context.Context, *model.Workflow, ServiceTaskConsumerFn, WorkflowProcessMappingFn) error) *MockOps_ProcessServiceTasks_Call {
+func (_c *MockOps_ProcessTasks_Call) RunAndReturn(run func(context.Context, *model.Workflow, ServiceTaskConsumerFn, WorkflowProcessMappingFn) error) *MockOps_ProcessTasks_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -3051,6 +3147,55 @@ func (_c *MockOps_RetryActivity_Call) Return(_a0 error) *MockOps_RetryActivity_C
 }
 
 func (_c *MockOps_RetryActivity_Call) RunAndReturn(run func(context.Context, *model.WorkflowState) error) *MockOps_RetryActivity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SaveUserTask provides a mock function with given fields: ctx, id, v, overwrite
+func (_m *MockOps) SaveUserTask(ctx context.Context, id string, v []byte, overwrite bool) error {
+	ret := _m.Called(ctx, id, v, overwrite)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveUserTask")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, []byte, bool) error); ok {
+		r0 = rf(ctx, id, v, overwrite)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOps_SaveUserTask_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveUserTask'
+type MockOps_SaveUserTask_Call struct {
+	*mock.Call
+}
+
+// SaveUserTask is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - v []byte
+//   - overwrite bool
+func (_e *MockOps_Expecter) SaveUserTask(ctx interface{}, id interface{}, v interface{}, overwrite interface{}) *MockOps_SaveUserTask_Call {
+	return &MockOps_SaveUserTask_Call{Call: _e.mock.On("SaveUserTask", ctx, id, v, overwrite)}
+}
+
+func (_c *MockOps_SaveUserTask_Call) Run(run func(ctx context.Context, id string, v []byte, overwrite bool)) *MockOps_SaveUserTask_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].([]byte), args[3].(bool))
+	})
+	return _c
+}
+
+func (_c *MockOps_SaveUserTask_Call) Return(_a0 error) *MockOps_SaveUserTask_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOps_SaveUserTask_Call) RunAndReturn(run func(context.Context, string, []byte, bool) error) *MockOps_SaveUserTask_Call {
 	_c.Call.Return(run)
 	return _c
 }
