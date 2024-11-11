@@ -35,7 +35,9 @@ func (cvah *ContextVarAwareHandler) Enabled(ctx context.Context, level slog.Leve
 func (cvah *ContextVarAwareHandler) Handle(ctx context.Context, r slog.Record) error {
 	for ctxVarKey, _ := range cvah.contextVarKeys {
 		ctxVarVal := ctx.Value(ctxVarKey)
-		r.Add(fmt.Sprintf("%v", ctxVarKey), ctxVarVal)
+		if ctxVarVal != nil {
+			r.Add(fmt.Sprintf("%v", ctxVarKey), ctxVarVal)
+		}
 	}
 
 	if err := cvah.handler.Handle(ctx, r); err != nil {
@@ -46,12 +48,16 @@ func (cvah *ContextVarAwareHandler) Handle(ctx context.Context, r slog.Record) e
 
 // WithAttrs implementation of slog.Handler interface
 func (cvah *ContextVarAwareHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	cvah.handler = cvah.handler.WithAttrs(attrs)
-	return cvah
+	return &ContextVarAwareHandler{
+		handler:        cvah.handler.WithAttrs(attrs),
+		contextVarKeys: cvah.contextVarKeys,
+	}
 }
 
 // WithGroup implementation of slog.Handler interface
 func (cvah *ContextVarAwareHandler) WithGroup(name string) slog.Handler {
-	cvah.handler = cvah.handler.WithGroup(name)
-	return cvah
+	return &ContextVarAwareHandler{
+		handler:        cvah.handler.WithGroup(name),
+		contextVarKeys: cvah.contextVarKeys,
+	}
 }
