@@ -4,6 +4,8 @@
 SHAR is a workflow engine powered by message queue.  It is capable of loading and executing BPMN workflow XML. 
 It aims to be small, and simple and have a tiny footprint.
 
+foo
+
 To accomplish massive scalability, the workflow transition, and activity calls are sent as immutable messages encapsulating their state.
 SHAR uses a nats.io backend by default to facilitate redundancy and high throughput whilst still being able to run on low power hardware.
 
