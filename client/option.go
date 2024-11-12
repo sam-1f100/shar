@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/nats-io/nats.go/jetstream"
+	"log/slog"
 )
 
 // WithEphemeralStorage specifies a client store the result of all operations in memory.
@@ -81,4 +82,19 @@ type namespace struct {
 
 func (o namespace) configure(client *Client) {
 	client.ns = o.name
+}
+
+// WithLogger uses the passed logger for logging in the shar client
+func WithLogger(logger *slog.Logger) ConfigurationOption { //nolint:ireturn
+	return clientLogger{
+		logger: logger,
+	}
+}
+
+type clientLogger struct {
+	logger *slog.Logger
+}
+
+func (cl clientLogger) configure(c *Client) {
+	c.logger = cl.logger
 }
