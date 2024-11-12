@@ -5,7 +5,7 @@ configure:
 	go version
 	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.34.1
 	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.3.0
-	go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.61.0
 	go install github.com/vektra/mockery/v2@v2.43.1
 	go install gotest.tools/gotestsum@latest
 	mkdir -p build
