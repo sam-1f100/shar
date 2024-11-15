@@ -345,14 +345,6 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					}
 				}
 
-				//TODO I think this fn is taking ages (might block, wait etc) and if it does, the consumer is probably reaching the ack timeout and attempting msg re-delivery.
-				//only for the message to be picked up, probably by another go routine (to subsequently then be blocked)
-				//I suspect this will eventually lead to a case where all N goroutines (where N is the parallelism lvl) are blocked waiting and this particular instance of the consumer
-				//will stop making progress (as all goroutines are blocking and m.ack() is never called!!!)
-				//How should this be handled???
-				//  Maybe we should we handle this redelivery case as part of the retry/backoff mechanism??? Currently, I think the retry is probably happening because of the
-				//ack timeout being reached so it's a server side retry as opposed to a client side retry...
-
 				ack, err := fn(executeCtx, executeLog, m)
 				if err != nil {
 					if errors2.IsWorkflowFatal(err) {
