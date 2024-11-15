@@ -143,26 +143,28 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 
 		// Acknowledge until waitCancel is closed
 		go func(ctx context.Context) {
-			select {
-			case <-time.After(ackTimeout / 2):
+			for {
+				select {
+				case <-time.After(ackTimeout / 2):
 
-			case <-waitCancelSig:
-				cancel()
-				return
-			}
-			fnMx.Lock()
-			select {
-			case <-waitCancelSig:
-				cancel()
-				return
-			default:
-			}
-			if err := msg.InProgress(); err != nil {
-				cancel()
+				case <-waitCancelSig:
+					cancel()
+					return
+				}
+				fnMx.Lock()
+				select {
+				case <-waitCancelSig:
+					cancel()
+					return
+				default:
+				}
+				if err := msg.InProgress(); err != nil {
+					cancel()
+					fnMx.Unlock()
+					return
+				}
 				fnMx.Unlock()
-				return
 			}
-			fnMx.Unlock()
 		}(ctx)
 
 		ut := &model.WorkflowState{}
@@ -199,6 +201,9 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 				return false, fmt.Errorf("decode service task job variables: %w", err)
 			}
 			newVars, err := func(noRecovery bool) (v model.Vars, e error) {
+				defer func() {
+					close(waitCancelSig)
+				}()
 
 				if !noRecovery {
 					defer func() {

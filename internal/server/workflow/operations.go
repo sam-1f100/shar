@@ -957,6 +957,7 @@ func NoOpServiceTaskConsumerFn(_ context.Context, _ string) error {
 func (s *Operations) ensureServiceTaskConsumer(ctx context.Context, uid string) error {
 	//TODO should this be in natsService???
 	ns := subj.GetNS(ctx)
+
 	jxCfg := jetstream.ConsumerConfig{
 		Durable:       "ServiceTask_" + ns + "_" + uid,
 		Description:   "",
