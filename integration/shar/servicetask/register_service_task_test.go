@@ -24,7 +24,7 @@ func TestRegisterNil(t *testing.T) {
 
 	// Register a service task
 
-	_, err = integration_support.RegisterTaskYamlFile(ctx, cl, "simple/simple_test.yaml", nil)
+	_, err = integration_support.RegisterTaskYamlFile(ctx, cl, "../simple/simple_test.yaml", nil)
 	assert.NoError(t, err)
 }
 
