@@ -134,7 +134,7 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 		}
 
 		// Start a loop keeping this connection alive.
-		ctx, cancel := context.WithCancel(ctx)
+		keepAliveCtx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		var fnMx sync.Mutex
 		waitCancelSig := make(chan struct{})
@@ -165,7 +165,7 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 				}
 				fnMx.Unlock()
 			}
-		}(ctx)
+		}(keepAliveCtx)
 
 		ut := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), ut); err != nil {

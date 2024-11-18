@@ -49,6 +49,7 @@ func TestLongRunningServiceTaskShouldOnlyBeExecutedOnce(t *testing.T) {
 	require.NoError(t, err)
 
 	svcTaskConsumerName := fmt.Sprintf("ServiceTask_%s_%s", ns, uid)
+	//reduce ack wait to make test complete in reasonable time
 	setSvcTaskConsumerAckWait(ctx, t, svcTaskConsumerAckTimeout, svcTaskConsumerName)
 
 	// Launch the workflow
