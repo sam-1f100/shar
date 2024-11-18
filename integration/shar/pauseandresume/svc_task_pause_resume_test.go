@@ -66,11 +66,11 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 
 	pauseMessageCh := make(chan struct{})
 	support.ListenForMsg(support.ExpectedMessage{
-		T:           t,
-		NatsUrl:     tst.NatsURL,
-		Subject:     messages.WorkflowSystemTaskPause,
-		ContainerFn: func() proto.Message { return &model.TaskPaused{} },
-		MsgReceived: pauseMessageCh,
+		T:             t,
+		NatsUrl:       tst.NatsURL,
+		Subject:       messages.WorkflowSystemTaskPause,
+		CreateModelFn: func() proto.Message { return &model.TaskPaused{} },
+		MsgReceived:   pauseMessageCh,
 	})
 	//pause svc task here
 	err = cl.PauseServiceTask(ctx, uid)
@@ -88,11 +88,11 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 
 	resumeMessageCh := make(chan struct{})
 	support.ListenForMsg(support.ExpectedMessage{
-		T:           t,
-		NatsUrl:     tst.NatsURL,
-		Subject:     messages.WorkflowSystemTaskResume,
-		ContainerFn: func() proto.Message { return &model.TaskResumed{} },
-		MsgReceived: resumeMessageCh,
+		T:             t,
+		NatsUrl:       tst.NatsURL,
+		Subject:       messages.WorkflowSystemTaskResume,
+		CreateModelFn: func() proto.Message { return &model.TaskResumed{} },
+		MsgReceived:   resumeMessageCh,
 	})
 
 	err = cl.ResumeServiceTask(ctx, uid)
