@@ -9,28 +9,17 @@ import (
 	"strings"
 )
 
-func transform2(f proto.Message, to string) proto.Message {
-	f.ProtoReflect().New().Interface()
-
-	toMessageType, _ := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(to))
+func transform(f proto.Message, toMessageName string, modelMappings map[string]map[string]string) (proto.Message, error) {
+	toMessageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(toMessageName))
+	if err != nil {
+		return nil, fmt.Errorf("transform: %w", err)
+	}
 	toMessage := toMessageType.New().Interface()
 
-	toMessage.ProtoReflect().Descriptor().Name()
-
-	return nil
-}
-
-func transform[From, To proto.Message](f From, modelMappings map[string]map[string]string) (To, error) {
-	var fr From
-	var to To
-
-	to = to.ProtoReflect().New().Interface().(To)
-
-	mappingName := fmt.Sprintf("%s-%s", fr.ProtoReflect().Descriptor().Name(), to.ProtoReflect().Descriptor().Name())
+	mappingName := fmt.Sprintf("%s-%s", f.ProtoReflect().New().Descriptor().Name(), toMessage.ProtoReflect().Descriptor().Name())
 	fieldMappings, ok := modelMappings[mappingName]
 	if !ok {
-		var n To
-		return n, fmt.Errorf("transform: %w", errors.New(fmt.Sprintf("no mapping found for '%s'", mappingName)))
+		return nil, fmt.Errorf("transform: %w", errors.New(fmt.Sprintf("no mapping found for '%s'", mappingName)))
 	}
 
 	for fromFieldMapping, toFieldMapping := range fieldMappings {
@@ -39,17 +28,14 @@ func transform[From, To proto.Message](f From, modelMappings map[string]map[stri
 
 		fieldVal, err := getField(f, fromFieldPath)
 		if err != nil {
-			var n To
-			return n, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
+			return nil, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
 		}
-		err = setField(to, toFieldPath, fieldVal)
+		err = setField(toMessage, toFieldPath, fieldVal)
 		if err != nil {
-			var n To
-			return n, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
+			return nil, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
 		}
 	}
-
-	return to, nil
+	return toMessage, nil
 }
 
 type ActionResult struct {

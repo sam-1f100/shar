@@ -111,27 +111,31 @@ func TestTransform(t *testing.T) {
 	}
 
 	cases := map[string]struct {
-		from           proto.Message
+		createFromFn   func() proto.Message
 		runTransformFn func(f proto.Message) (proto.Message, error)
 		assertFn       func(fr proto.Message, to proto.Message, err error)
 	}{
-		"transforms WorkflowState to Compensation": {
-			from: &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName"},
+		"transform WorkflowState to Compensation": {
+			createFromFn: func() proto.Message {
+				return &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName"}
+			},
 			runTransformFn: func(f proto.Message) (proto.Message, error) {
-				return transform[*model.WorkflowState, *model.Compensation](f.(*model.WorkflowState), fieldMappings)
+				return transform(f.(*model.WorkflowState), "Compensation", fieldMappings)
 			},
 			assertFn: func(f proto.Message, to proto.Message, err error) {
+				assert.NoError(t, err)
 				wfState := f.(*model.WorkflowState)
 				compensation := to.(*model.Compensation)
 				assert.Equal(t, wfState.UnixTimeNano, compensation.TotalSteps)
 				assert.Equal(t, wfState.ElementName, compensation.ForTrackingId)
-				assert.NoError(t, err)
 			},
 		},
 		"returns error when there is no valid mapping": {
-			from: &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName"},
+			createFromFn: func() proto.Message {
+				return &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName"}
+			},
 			runTransformFn: func(f proto.Message) (proto.Message, error) {
-				return transform[*model.WorkflowState, *model.WorkflowTimer](f.(*model.WorkflowState), fieldMappings)
+				return transform(f.(*model.WorkflowState), "WorkflowTimer", fieldMappings)
 			},
 			assertFn: func(_ proto.Message, to proto.Message, err error) {
 				assert.Nil(t, to)
@@ -139,14 +143,16 @@ func TestTransform(t *testing.T) {
 			},
 		},
 		"errors when the wrong type is mapped": {
-			from: &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName", WorkflowId: "WorkflowId"},
+			createFromFn: func() proto.Message {
+				return &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName", WorkflowId: "WorkflowId"}
+			},
 			runTransformFn: func(f proto.Message) (proto.Message, error) {
-				fieldMappings = map[string]map[string]string{
+				fMappings := map[string]map[string]string{
 					"WorkflowState-Compensation": {
 						"workflowId": "totalSteps",
 					},
 				}
-				return transform[*model.WorkflowState, *model.Compensation](f.(*model.WorkflowState), fieldMappings)
+				return transform(f.(*model.WorkflowState), "Compensation", fMappings)
 			},
 			assertFn: func(_ proto.Message, to proto.Message, err error) {
 				assert.Nil(t, to)
@@ -154,14 +160,16 @@ func TestTransform(t *testing.T) {
 			},
 		},
 		"errors when the wrong type of a zero valued field is mapped": {
-			from: &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName", WorkflowId: "WorkflowId"},
+			createFromFn: func() proto.Message {
+				return &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName", WorkflowId: "WorkflowId"}
+			},
 			runTransformFn: func(f proto.Message) (proto.Message, error) {
-				fieldMappings = map[string]map[string]string{
+				fMappings := map[string]map[string]string{
 					"WorkflowState-Compensation": {
 						"executionId": "totalSteps",
 					},
 				}
-				return transform[*model.WorkflowState, *model.Compensation](f.(*model.WorkflowState), fieldMappings)
+				return transform(f.(*model.WorkflowState), "Compensation", fMappings)
 			},
 			assertFn: func(_ proto.Message, to proto.Message, err error) {
 				assert.Nil(t, to)
@@ -169,15 +177,16 @@ func TestTransform(t *testing.T) {
 			},
 		},
 		"errors when non existing field is mapped": {
-			from: &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName", WorkflowId: "WorkflowId"},
+			createFromFn: func() proto.Message {
+				return &model.WorkflowState{UnixTimeNano: int64(12345), ElementName: "fooElementName", WorkflowId: "WorkflowId"}
+			},
 			runTransformFn: func(f proto.Message) (proto.Message, error) {
-				fieldMappings = map[string]map[string]string{
+				fMappings := map[string]map[string]string{
 					"WorkflowState-Compensation": {
 						"whatFieldIsThis": "totalSteps",
 					},
 				}
-
-				return transform[*model.WorkflowState, *model.Compensation](f.(*model.WorkflowState), fieldMappings)
+				return transform(f.(*model.WorkflowState), "Compensation", fMappings)
 			},
 			assertFn: func(_ proto.Message, to proto.Message, err error) {
 				assert.Nil(t, to)
@@ -194,8 +203,9 @@ func TestTransform(t *testing.T) {
 
 	for caseName, params := range cases {
 		t.Run(caseName, func(t *testing.T) {
-			to, err := params.runTransformFn(params.from)
-			params.assertFn(params.from, to, err)
+			f := params.createFromFn()
+			to, err := params.runTransformFn(f)
+			params.assertFn(f, to, err)
 		})
 	}
 
