@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+message GrandChild {
+  string stringGrandChild = 1;
+  string stringGrandChildB = 2;
+}
+
+message Child {
+  int32 int32Field = 1;
+  string stringFieldChild = 2;
+  int64 int64TimestampChild = 3;
+  GrandChild granchild = 4;
+}
+
+message FooModel {
+  string stringFieldFoo = 1;
+  Child childField = 2;
+}

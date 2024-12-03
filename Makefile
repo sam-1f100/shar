@@ -19,8 +19,10 @@ configure:
 all: proto server tracing cli zen-shar
 
 proto: .FORCE
+#	@echo "\033[92mBuild test proto\033[0m"
+#	cd proto; protoc --experimental_allow_proto3_optional --go_opt=M=gitlab.com --descriptor_set_out=../model/target-models.pb integration/shar/transform/target.proto;
 	@echo "\033[92mBuild proto\033[0m"
-	cd proto; protoc --experimental_allow_proto3_optional --go_opt=M=gitlab.com --go_out=../model shar-workflow/models.proto;
+	cd proto; protoc --experimental_allow_proto3_optional --go_opt=M=gitlab.com --descriptor_set_out=../model/models.pb --go_out=../model shar-workflow/models.proto
 	@echo "\033[92mCopy model\033[0m"
 	mv model/gitlab.com/shar-workflow/shar/model/models.pb.go model/
 	@echo "\033[92mRemove proto working directories\033[0m"
