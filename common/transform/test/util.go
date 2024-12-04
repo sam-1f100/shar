@@ -2,9 +2,9 @@ package test
 
 import (
 	"fmt"
-	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 func GetVal(model proto.Message, fieldName string) protoreflect.Value {
@@ -15,19 +15,39 @@ func GetVal(model proto.Message, fieldName string) protoreflect.Value {
 	return model.ProtoReflect().Get(fd)
 }
 
-func NewEmptyWorkflowState() *model.WorkflowState {
-	return &model.WorkflowState{}
-}
-func NewWorkflowState(unixTimeNano int64, elementName string, workflowId string) *model.WorkflowState {
-	return &model.WorkflowState{UnixTimeNano: unixTimeNano, ElementName: elementName, WorkflowId: workflowId}
+func NewWorkflowState(fieldVals map[string]any) proto.Message {
+	workflowStateMessageType, err := protoregistry.GlobalTypes.FindMessageByName("WorkflowState")
+	if err != nil {
+		panic(err)
+	}
+	message := workflowStateMessageType.New()
+	populateMessage(message, fieldVals)
+	return message.Interface()
 }
 
-func NewWorkflowStateWithTimerLastFired(workflowId string, cancellationState int32, lastFiredValue int64) *model.WorkflowState {
-	return &model.WorkflowState{
-		WorkflowId: workflowId,
-		State:      model.CancellationState(cancellationState),
-		Timer: &model.WorkflowTimer{
-			LastFired: lastFiredValue,
-		},
+func NewWorkflowStateWithTimerLastFired(workflowId string, cancellationState int32, lastFiredValue int64) proto.Message {
+	workflowTimerMessageType, err := protoregistry.GlobalTypes.FindMessageByName("WorkflowTimer")
+	if err != nil {
+		panic(err)
+	}
+	workflowTimer := workflowTimerMessageType.New()
+	populateMessage(workflowTimer, map[string]any{"lastFired": lastFiredValue})
+
+	wfState := NewWorkflowState(map[string]any{
+		"workflowId": workflowId,
+		"state":      protoreflect.EnumNumber(cancellationState),
+	})
+	populateMessage(wfState.ProtoReflect(), map[string]any{"timer": workflowTimer})
+
+	return wfState
+}
+
+func populateMessage(message protoreflect.Message, fieldVals map[string]any) {
+	for fieldName, fieldVal := range fieldVals {
+		fieldDescriptor := message.Descriptor().Fields().ByName(protoreflect.Name(fieldName))
+		if fieldDescriptor == nil {
+			panic(fmt.Sprintf("no field with name '%s' found in the message '%s'", fieldName, message.Descriptor().Name()))
+		}
+		message.Set(fieldDescriptor, protoreflect.ValueOf(fieldVal))
 	}
 }

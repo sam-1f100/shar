@@ -4,12 +4,27 @@ import (
 	"errors"
 	"fmt"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
+	"log/slog"
 	"strings"
 )
 
-func transform(f proto.Message, toMessageName string, modelMappings map[string]map[string]string) (proto.Message, error) {
+type Transformer struct {
+	modelMappings map[string]map[string]string
+}
+
+func NewTransformer(modelMappings map[string]map[string]string, fileDescriptorProtos ...[]byte) (Transformer, error) {
+	registerDescriptors(fileDescriptorProtos)
+	//TODO validation, publish as a go module
+
+	return Transformer{modelMappings: modelMappings}, nil
+}
+
+func (t Transformer) Transform(f proto.Message, toMessageName string) (proto.Message, error) {
 	toMessageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(toMessageName))
 	if err != nil {
 		return nil, fmt.Errorf("transform for to message name '%s': %w", toMessageName, err)
@@ -17,7 +32,7 @@ func transform(f proto.Message, toMessageName string, modelMappings map[string]m
 	toMessage := toMessageType.New().Interface()
 
 	mappingName := fmt.Sprintf("%s-%s", f.ProtoReflect().New().Descriptor().Name(), toMessage.ProtoReflect().Descriptor().Name())
-	fieldMappings, ok := modelMappings[mappingName]
+	fieldMappings, ok := t.modelMappings[mappingName]
 	if !ok {
 		return nil, fmt.Errorf("transform: %w", errors.New(fmt.Sprintf("no mapping found for '%s'", mappingName)))
 	}
@@ -26,11 +41,11 @@ func transform(f proto.Message, toMessageName string, modelMappings map[string]m
 		fromFieldPath := strings.Split(fromFieldMapping, ".")
 		toFieldPath := strings.Split(toFieldMapping, ".")
 
-		fieldVal, err := getField(f, fromFieldPath)
+		fieldVal, err := t.getField(f, fromFieldPath)
 		if err != nil {
 			return nil, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
 		}
-		err = setField(toMessage, toFieldPath, fieldVal)
+		err = t.setField(toMessage, toFieldPath, fieldVal)
 		if err != nil {
 			return nil, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
 		}
@@ -61,7 +76,17 @@ type Set struct{ val protoreflect.Value }
 func (s Set) apply(message protoreflect.Message, fieldDescriptor protoreflect.FieldDescriptor) (ar ActionResult) {
 	defer func() {
 		if r := recover(); r != nil {
-			ar = ActionResult{err: errors.New(r.(string))}
+			var e error
+			switch r.(type) {
+			case error:
+				e = r.(error)
+			case string:
+				e = errors.New(r.(string))
+			default:
+				slog.Debug("attempting to set field", "recovered", r)
+				e = errors.New("unknown cause of panic")
+			}
+			ar = ActionResult{err: e}
 		}
 	}()
 	message.Set(fieldDescriptor, s.val)
@@ -106,7 +131,7 @@ func traverse(protoMessage proto.Message, fieldPath []string, getOrSet Action) A
 	}
 }
 
-func getField(protoMessage proto.Message, fieldPath []string) (protoreflect.Value, error) {
+func (t Transformer) getField(protoMessage proto.Message, fieldPath []string) (protoreflect.Value, error) {
 	result := traverse(protoMessage, fieldPath, Get{})
 	if result.err != nil {
 		return result.val, fmt.Errorf("get field: %w", result.err)
@@ -115,10 +140,51 @@ func getField(protoMessage proto.Message, fieldPath []string) (protoreflect.Valu
 	return result.val, nil
 }
 
-func setField(protoMessage proto.Message, fieldPath []string, value protoreflect.Value) error {
+func (t Transformer) setField(protoMessage proto.Message, fieldPath []string, value protoreflect.Value) error {
 	result := traverse(protoMessage, fieldPath, Set{val: value})
 	if result.err != nil {
 		return fmt.Errorf("get field: %w", result.err)
 	}
 	return nil
+}
+
+func registerDescriptors(fileDescriptorProtos [][]byte) {
+	for _, fileDescriptorProto := range fileDescriptorProtos {
+
+		fdSet := &descriptorpb.FileDescriptorSet{}
+		err := proto.Unmarshal(fileDescriptorProto, fdSet)
+		if err != nil {
+			panic(err)
+		}
+
+		for _, fileDescriptorProto := range fdSet.GetFile() {
+			//fileDescriptorProto.Name//used as the path in the protogregistry.GlobalFiles
+			_, err := protoregistry.GlobalFiles.FindFileByPath(*fileDescriptorProto.Name)
+			//_, err := protoregistry.GlobalFiles.FindFileByPath("shar-workflow/models.proto")
+			if errors.Is(err, protoregistry.NotFound) {
+				fdr, err := protodesc.NewFile(fileDescriptorProto, protoregistry.GlobalFiles)
+				if err != nil {
+					panic(err)
+				}
+
+				err = protoregistry.GlobalFiles.RegisterFile(fdr)
+				if err != nil {
+					panic(err)
+				}
+
+				for _, messageDescriptorProto := range fileDescriptorProto.MessageType {
+					messageDescriptor := fdr.Messages().ByName(protoreflect.Name(*messageDescriptorProto.Name))
+					messageDescriptorType := dynamicpb.NewMessageType(messageDescriptor)
+
+					err := protoregistry.GlobalTypes.RegisterMessage(messageDescriptorType)
+					if err != nil {
+						panic(err)
+					}
+				}
+			} else if err != nil {
+				panic(err)
+			}
+		}
+
+	}
 }
