@@ -12,7 +12,7 @@ import (
 func transform(f proto.Message, toMessageName string, modelMappings map[string]map[string]string) (proto.Message, error) {
 	toMessageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(toMessageName))
 	if err != nil {
-		return nil, fmt.Errorf("transform: %w", err)
+		return nil, fmt.Errorf("transform for to message name '%s': %w", toMessageName, err)
 	}
 	toMessage := toMessageType.New().Interface()
 
