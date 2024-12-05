@@ -9,17 +9,35 @@ import (
 	"testing"
 )
 
-// TODO validation tests between model mapping and protofiles
-// TODO can we look at the mapping definitions
-//	iterate over them
-//	consult the global proto registry for the types
-//	create nested and fully populated models for the from and to models
-//	try and transform based on the sample data
-//	this will validate both field existence and type mapping compliance!!!
-//
-// TODO need to support registration of arbitrary proto model files so that the
-// mapping itself can be tested.
-// TODO explore/test proto file registration options
+func TestTransformValidation(t *testing.T) {
+	mappings := map[string]map[string]string{
+		"WorkflowState-Compensation": {
+			"unixTimeNano": "totalSteps",
+			"elementName":  "forTrackingId",
+		},
+		"WorkflowState-Fooz": { //does not exist
+			"elementId": "elementId",
+		},
+		"WorkflowState-WorkflowState": {
+			"unixTimeNano": "unixTimeNano",
+			"elementId":    "someBarField", //field does not exist
+			"workflowId":   "vars",         //invalid assignment
+		},
+	}
+
+	fileDescriptorProto, err := os.ReadFile("../../model/models.pb")
+	if err != nil {
+		panic(err)
+	}
+
+	_, err = NewTransformer(mappings, fileDescriptorProto)
+
+	assert.ErrorContains(t, err, "validate model mappings:validation:")
+	assert.ErrorContains(t, err, "finding message with name 'Fooz' from proto registry:")
+	assert.ErrorContains(t, err, "does not contain the field 'someBarField'")
+	assert.ErrorContains(t, err, "assigning invalid type string")
+
+}
 
 func TestTransform(t *testing.T) {
 	fieldMappings := map[string]map[string]string{
@@ -28,7 +46,6 @@ func TestTransform(t *testing.T) {
 			"elementName":  "forTrackingId",
 		},
 	}
-
 	cases := map[string]struct {
 		fieldMappings        map[string]map[string]string
 		fileDescriptorProtos []string
@@ -65,66 +82,6 @@ func TestTransform(t *testing.T) {
 			assertFn: func(_ proto.Message, to proto.Message, err error) {
 				assert.Nil(t, to)
 				assert.ErrorContains(t, err, "no mapping found for 'WorkflowState-WorkflowTimer'")
-			},
-		},
-		"errors when the wrong type is mapped": {
-			fieldMappings: map[string]map[string]string{
-				"WorkflowState-Compensation": {
-					"workflowId": "totalSteps",
-				},
-			},
-			createFromFn: func() proto.Message {
-				return test.NewWorkflowState(map[string]any{
-					"unixTimeNano": int64(12345), "elementName": "fooElementName",
-					"workflowId": "WorkflowId",
-				})
-			},
-			runTransformFn: func(tfmer Transformer, f proto.Message) (proto.Message, error) {
-				return tfmer.Transform(f, "Compensation")
-			},
-			assertFn: func(_ proto.Message, to proto.Message, err error) {
-				assert.Nil(t, to)
-				assert.ErrorContains(t, err, "assigning invalid type string")
-			},
-		},
-		"errors when the wrong type of a zero valued field is mapped": {
-			fieldMappings: map[string]map[string]string{
-				"WorkflowState-Compensation": {
-					"executionId": "totalSteps",
-				},
-			},
-			createFromFn: func() proto.Message {
-				return test.NewWorkflowState(map[string]any{
-					"unixTimeNano": int64(12345), "elementName": "fooElementName",
-					"workflowId": "WorkflowId",
-				})
-			},
-			runTransformFn: func(tfmer Transformer, f proto.Message) (proto.Message, error) {
-				return tfmer.Transform(f, "Compensation")
-			},
-			assertFn: func(_ proto.Message, to proto.Message, err error) {
-				assert.Nil(t, to)
-				assert.ErrorContains(t, err, "assigning invalid type string")
-			},
-		},
-		"errors when non existing field is mapped": {
-			fieldMappings: map[string]map[string]string{
-				"WorkflowState-Compensation": {
-					"whatFieldIsThis": "totalSteps",
-				},
-			},
-			createFromFn: func() proto.Message {
-				return test.NewWorkflowState(map[string]any{
-					"unixTimeNano": int64(12345), "elementName": "fooElementName",
-					"workflowId": "WorkflowId",
-				})
-			},
-			runTransformFn: func(tfmer Transformer, f proto.Message) (proto.Message, error) {
-				return tfmer.Transform(f, "Compensation")
-			},
-			assertFn: func(_ proto.Message, to proto.Message, err error) {
-				assert.Nil(t, to)
-				assert.ErrorContains(t, err, "WorkflowState does not contain the field 'whatFieldIsThis'")
 			},
 		},
 	}
@@ -201,14 +158,14 @@ func TestGetField(t *testing.T) {
 			if err != nil {
 				panic(err)
 			}
-			tfmer, err := NewTransformer(doesntMatter, fileDescriptorProto)
+			_, err = NewTransformer(doesntMatter, fileDescriptorProto)
 			if err != nil {
 				panic(err)
 			}
 
 			state := test.NewWorkflowStateWithTimerLastFired(workflowId, cancellationState, lastFiredValue) //1 is cancellation state completed
 
-			fieldValue, err := tfmer.getField(state, testParams.fieldPath)
+			fieldValue, err := getField(state, testParams.fieldPath)
 			testParams.assertFn(fieldValue, err)
 		})
 	}
@@ -280,12 +237,12 @@ func TestSetField(t *testing.T) {
 			if err != nil {
 				panic(err)
 			}
-			tfmer, err := NewTransformer(doesntMatter, fileDescriptorProto)
+			_, err = NewTransformer(doesntMatter, fileDescriptorProto)
 			if err != nil {
 				panic(err)
 			}
 
-			err = tfmer.setField(state, params.fieldPath, protoreflect.ValueOf(params.fieldValue))
+			err = setField(state, params.fieldPath, protoreflect.ValueOf(params.fieldValue))
 
 			params.assertFn(params.fieldValue, state, err)
 		})

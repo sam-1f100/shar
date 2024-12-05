@@ -18,39 +18,68 @@ type Transformer struct {
 }
 
 func NewTransformer(modelMappings map[string]map[string]string, fileDescriptorProtos ...[]byte) (Transformer, error) {
-	registerDescriptors(fileDescriptorProtos)
-	//TODO validation, publish as a go module
+	err := registerDescriptors(fileDescriptorProtos)
+	if err != nil {
+		return Transformer{}, fmt.Errorf("registering proto file descriptors: %w", err)
+	}
+
+	err = validate(modelMappings)
+	if err != nil {
+		return Transformer{}, fmt.Errorf("validate model mappings:%w", err)
+	}
+	//TODO publish as a go module
 
 	return Transformer{modelMappings: modelMappings}, nil
 }
 
 func (t Transformer) Transform(f proto.Message, toMessageName string) (proto.Message, error) {
-	toMessageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(toMessageName))
+	toMessage, err := newMessage(toMessageName)
 	if err != nil {
 		return nil, fmt.Errorf("transform for to message name '%s': %w", toMessageName, err)
 	}
-	toMessage := toMessageType.New().Interface()
 
 	mappingName := fmt.Sprintf("%s-%s", f.ProtoReflect().New().Descriptor().Name(), toMessage.ProtoReflect().Descriptor().Name())
 	fieldMappings, ok := t.modelMappings[mappingName]
 	if !ok {
+		slog.Info("$$$", "t.modelMappings", t.modelMappings)
 		return nil, fmt.Errorf("transform: %w", errors.New(fmt.Sprintf("no mapping found for '%s'", mappingName)))
 	}
 
+	return tranzform(f, toMessage, mappingName, fieldMappings)
+}
+
+func tranzform(fromMessage proto.Message, toMessage proto.Message, mappingName string, fieldMappings map[string]string) (proto.Message, error) {
+	var errs []error
 	for fromFieldMapping, toFieldMapping := range fieldMappings {
 		fromFieldPath := strings.Split(fromFieldMapping, ".")
 		toFieldPath := strings.Split(toFieldMapping, ".")
 
-		fieldVal, err := t.getField(f, fromFieldPath)
+		fieldVal, err := getField(fromMessage, fromFieldPath)
 		if err != nil {
-			return nil, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
+			errs = append(errs, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err))
 		}
-		err = t.setField(toMessage, toFieldPath, fieldVal)
+		err = setField(toMessage, toFieldPath, fieldVal)
 		if err != nil {
-			return nil, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err)
+			errs = append(errs, fmt.Errorf("transform '%s'-'%s': %w", fromFieldPath, toFieldPath, err))
 		}
 	}
+	if len(errs) > 0 {
+		var errMsgs []string
+		for _, errMsg := range errs {
+			errMsgs = append(errMsgs, errMsg.Error())
+		}
+		return nil, fmt.Errorf("transforming '%s': %w", mappingName, errors.New(strings.Join(errMsgs, "\n")))
+	}
 	return toMessage, nil
+}
+
+func newMessage(messageName string) (proto.Message, error) {
+	messageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(messageName))
+	if err != nil {
+		return nil, fmt.Errorf("finding message with name '%s' from proto registry: %w", messageName, err)
+	}
+	message := messageType.New().Interface()
+	return message, nil
 }
 
 type ActionResult struct {
@@ -131,7 +160,7 @@ func traverse(protoMessage proto.Message, fieldPath []string, getOrSet Action) A
 	}
 }
 
-func (t Transformer) getField(protoMessage proto.Message, fieldPath []string) (protoreflect.Value, error) {
+func getField(protoMessage proto.Message, fieldPath []string) (protoreflect.Value, error) {
 	result := traverse(protoMessage, fieldPath, Get{})
 	if result.err != nil {
 		return result.val, fmt.Errorf("get field: %w", result.err)
@@ -140,7 +169,7 @@ func (t Transformer) getField(protoMessage proto.Message, fieldPath []string) (p
 	return result.val, nil
 }
 
-func (t Transformer) setField(protoMessage proto.Message, fieldPath []string, value protoreflect.Value) error {
+func setField(protoMessage proto.Message, fieldPath []string, value protoreflect.Value) error {
 	result := traverse(protoMessage, fieldPath, Set{val: value})
 	if result.err != nil {
 		return fmt.Errorf("get field: %w", result.err)
@@ -148,28 +177,27 @@ func (t Transformer) setField(protoMessage proto.Message, fieldPath []string, va
 	return nil
 }
 
-func registerDescriptors(fileDescriptorProtos [][]byte) {
+func registerDescriptors(fileDescriptorProtos [][]byte) error {
 	for _, fileDescriptorProto := range fileDescriptorProtos {
 
 		fdSet := &descriptorpb.FileDescriptorSet{}
 		err := proto.Unmarshal(fileDescriptorProto, fdSet)
 		if err != nil {
-			panic(err)
+			return fmt.Errorf("unmarshalling proto file descriptors: %w", err)
 		}
 
 		for _, fileDescriptorProto := range fdSet.GetFile() {
-			//fileDescriptorProto.Name//used as the path in the protogregistry.GlobalFiles
+			//fileDescriptorProto.Name//used as the path in the protogregistry.GlobalFiles eg shar-workflow/models.proto
 			_, err := protoregistry.GlobalFiles.FindFileByPath(*fileDescriptorProto.Name)
-			//_, err := protoregistry.GlobalFiles.FindFileByPath("shar-workflow/models.proto")
 			if errors.Is(err, protoregistry.NotFound) {
 				fdr, err := protodesc.NewFile(fileDescriptorProto, protoregistry.GlobalFiles)
 				if err != nil {
-					panic(err)
+					return fmt.Errorf("new file descriptor in global proto registry: %w", err)
 				}
 
 				err = protoregistry.GlobalFiles.RegisterFile(fdr)
 				if err != nil {
-					panic(err)
+					return fmt.Errorf("registering file in proto registry: %w", err)
 				}
 
 				for _, messageDescriptorProto := range fileDescriptorProto.MessageType {
@@ -178,13 +206,51 @@ func registerDescriptors(fileDescriptorProtos [][]byte) {
 
 					err := protoregistry.GlobalTypes.RegisterMessage(messageDescriptorType)
 					if err != nil {
-						panic(err)
+						return fmt.Errorf("register message type in proto registry: %w", err)
 					}
 				}
 			} else if err != nil {
-				panic(err)
+				return fmt.Errorf("finding proto descriptor file in proto registry: %w", err)
 			}
 		}
 
 	}
+	return nil
+}
+
+func validate(messageMappings map[string]map[string]string) error {
+	var errs []error
+
+	for fromMessageToMessage, fieldMappings := range messageMappings {
+		fromTo := strings.Split(fromMessageToMessage, "-")
+		from := fromTo[0]
+		to := fromTo[1]
+
+		fromMessage, err := newMessage(from)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		toMessage, err := newMessage(to)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+
+		_, err = tranzform(fromMessage, toMessage, fromMessageToMessage, fieldMappings)
+
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	if len(errs) > 0 {
+		var errMsgs []string
+		for _, e := range errs {
+			errMsgs = append(errMsgs, e.Error())
+		}
+		return fmt.Errorf("validation: %w", errors.New(strings.Join(errMsgs, "\n")))
+	}
+
+	return nil
 }
