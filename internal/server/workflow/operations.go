@@ -1408,6 +1408,7 @@ func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string,
 	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
 	msg.Header.Set("embargo", strconv.Itoa(c.Embargo))
 	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
+	msg.Header.Set("Type", "*model.WorkflowState")
 	if c.headers != nil {
 		for k, v := range c.headers {
 			msg.Header.Set(k, v)
@@ -1444,6 +1445,7 @@ func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string,
 		log.Error("publish message", "error", err, slog.String("nats.msg.id", c.ID), slog.Any("state", state), slog.String("subject", msg.Subject))
 		return fmt.Errorf("publish workflow state message: %w", err)
 	}
+	
 	if stateName == subj.NS(messages.WorkflowJobUserTaskExecute, subj.GetNS(ctx)) {
 		if err := s.createUserTask(ctx, state); err != nil {
 			return fmt.Errorf("open user task during publish workflow state: %w", err)
@@ -1682,7 +1684,9 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	if err != nil {
 		return nil, fmt.Errorf("create process instance failed to save process instance: %w", err)
 	}
-
+	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi, nil); err != nil {
+		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
+	}
 	err = common.UpdateObj(ctx, nsKVs.WfExecution, executionId, wfi, func(v *model.Execution) (*model.Execution, error) {
 		v.ProcessInstanceId = append(v.ProcessInstanceId, pi.ProcessInstanceId)
 		return v, nil

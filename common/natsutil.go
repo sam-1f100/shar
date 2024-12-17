@@ -597,6 +597,7 @@ func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstrea
 func PublishObj(ctx context.Context, conn NatsConn, subject string, prot proto.Message, middlewareFn func(*nats.Msg) error) error {
 	msg := nats.NewMsg(subject)
 	b, err := proto.Marshal(prot)
+	msg.Header.Add("Type", reflect.TypeOf(prot).String())
 	if err != nil {
 		return fmt.Errorf("serialize proto: %w", err)
 	}

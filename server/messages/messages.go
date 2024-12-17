@@ -89,6 +89,7 @@ const (
 	WorkflowSystemTaskUpdate                     = "WORKFLOW.System.Task.Update"                     // WorkflowSystemTaskUpdate is the task updated broadcast message.
 	WorkflowSystemTaskPause                      = "WORKFLOW.System.Task.Pause"                      // WorkflowSystemTaskPause is the task paused broadcast message.
 	WorkflowSystemTaskResume                     = "WORKFLOW.System.Task.Resume"                     // WorkflowSystemTaskResume is the task resumed broadcast message.
+	WorkflowSystemProcessCreate                  = "WORKFLOW.%s.System.ProcessInstance.Create"       // WorkflowSystemProcessPause is the process Create broadcast message.
 	WorkflowSystemProcessPause                   = "WORKFLOW.System.Process.Pause"                   // WorkflowSystemProcessPause is the process paused broadcast message.
 	WorkflowSystemProcessError                   = "WORKFLOW.System.Process.Error"                   // WorkflowSystemProcessError is the process error broadcast message.
 	WorkflowSystemWorkflowDisableLaunchAttempted = "WORKFLOW.System.Workflow.DisableLaunchAttempted" // WorkflowSystemWorkflowDisableLaunchAttempted is the disabled Workflow launch attempted broadcast message.

@@ -1,0 +1,21 @@
+transforms:
+  - name: "TestTransform"
+    input:
+      - "WORKFLOW.*.State.Job.Execute.ServiceTask.*"
+    output:
+      subject: "RIZE.{{phdr:TenantID}}.{{subj:1}}.{{subj:2}}.{{subj:3}}.{{subj:4}}"
+  - name: "TestTransform2"
+    input:
+      - "WORKFLOW.*.State.Execution.Complete"
+    output:
+      subject: "RIZE.{{phdr:TenantID}}.Done"
+  - name: "BrokenTransform"
+    input:
+      - "WORKFLOW.*.State.Activity.Complete"
+    output:
+      subject: "RIZE.{{phdr:nonExistant}}.Done"
+  - name: "BrokenTransform2"
+    input:
+      - "WORKFLOW.*.State.Activity.Execute"
+    output:
+      subject: "RIZE.{{subj:999}}.Start"
