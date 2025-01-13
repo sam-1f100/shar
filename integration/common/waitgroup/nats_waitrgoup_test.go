@@ -41,8 +41,9 @@ func TestNatsWaitgroup(t *testing.T) {
 	ccx, err := common.CreateOrUpdateNatsWaitGroup(ctx, js, "TestConsumer1", "TESTBED1", "TESTBED1.Message", func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error) {
 		if n > 1 {
 			res <- kv{key: strings.Split(msg.Subject(), ".")[2], value: n} // nolint
+			return true, nil
 		}
-		return true, nil
+		return false, nil
 	},
 		common.WithMemoryStorage(),
 		common.WithLockTimeout(30*time.Second),
@@ -67,6 +68,9 @@ func TestNatsWaitgroup(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
+
+	time.Sleep(2 * time.Second)
+
 	_, err = js.PublishMsg(ctx, msg)
 	if err != nil {
 		panic(err)

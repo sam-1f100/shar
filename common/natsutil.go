@@ -991,7 +991,7 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 	if lockKVErr != nil {
 		return nil, fmt.Errorf("create waitgroup lock KV: %v", lockKVErr)
 	}
-	if lockKVErr != nil {
+	if cbErr != nil {
 		return nil, fmt.Errorf("create completion buffer KV: %v", lockKVErr)
 	}
 	if lockKV == nil {
@@ -1038,6 +1038,7 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 		// Get a lock for this message subject
 		var granted bool
 		var lErr error
+
 		for !granted {
 			granted, lErr = Lock(ctx, lockKV, msg.Subject())
 			if lErr != nil {
@@ -1067,6 +1068,7 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 			slog.ErrorContext(ctx, "get message count", slog.String("error", err.Error()))
 			return
 		}
+
 		count := nfo.State.Subjects[subj]
 		if count == 0 {
 			//Already handled
