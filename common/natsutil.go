@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	version2 "github.com/hashicorp/go-version"
@@ -906,4 +907,210 @@ func SafeDelete(ctx context.Context, kv jetstream.KeyValue, key string) error {
 		return fmt.Errorf("delete last revision: %w", err)
 	}
 	return nil
+}
+
+var waitGroupOnce sync.Once
+
+type waitgroupOpts struct {
+	lockTimeout          time.Duration
+	ephemeral            bool
+	completionBufferName string
+	completionBuffer     time.Duration
+}
+
+// WaitGroupOpt Provides options to CreateOrUpdateNatsWaitGroup
+type WaitGroupOpt func(cfg *waitgroupOpts)
+
+// WithLockTimeout specifies the time to wait before unlocking a subject group in a WaitGroup.
+func WithLockTimeout(duration time.Duration) WaitGroupOpt {
+	return func(cfg *waitgroupOpts) {
+		cfg.lockTimeout = duration
+	}
+}
+
+// WithMemoryStorage specifies that the WaitGroup should use memory storage for ephemeral behaviour.
+func WithMemoryStorage() WaitGroupOpt {
+	return func(cfg *waitgroupOpts) {
+		cfg.ephemeral = true
+	}
+}
+
+// WithCompletionBuffer prevents future calls to a WaitGroup subject for a specific duration.
+func WithCompletionBuffer(name string, duration time.Duration) WaitGroupOpt {
+	return func(cfg *waitgroupOpts) {
+		cfg.completionBuffer = duration
+		cfg.completionBufferName = name
+	}
+}
+
+// CreateOrUpdateNatsWaitGroup allows a function to wait for a specific amount of messages to be received by NATS JetStream.
+// A distributed lock is used to prevent race conditions.  The provided function must execute with the lock time (30 seconds).
+// An optional completion buffer can be provided which prevents resubmission of completed subjects.
+// Once constructed, messages matching the prefix will trigger off the supplied function.  If the function returns true, the
+// message will be consumed, and any other messages with the same subject will be deleted.
+func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, name string, stream string, groupPrefix string, rcvFn func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error), opts ...WaitGroupOpt) (jetstream.ConsumeContext, error) { // nolint:ireturn
+	cfg := waitgroupOpts{
+		lockTimeout:          time.Second * 30,
+		ephemeral:            false,
+		completionBufferName: "",
+		completionBuffer:     0,
+	}
+	for _, i := range opts {
+		i(&cfg)
+	}
+	var (
+		lockKV             jetstream.KeyValue
+		lockKVErr          error
+		cbErr              error
+		completionBufferKV jetstream.KeyValue
+	)
+	const lockKVname = "NatsWaitGroupLock"
+	// Create the lock key-value store if necessary.
+	waitGroupOnce.Do(func() {
+		storageType := jetstream.FileStorage
+		if cfg.ephemeral {
+			storageType = jetstream.MemoryStorage
+		}
+		lockKV, lockKVErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+			Bucket:      lockKVname,
+			Description: "",
+			TTL:         cfg.lockTimeout,
+			Storage:     storageType,
+			Compression: true,
+		})
+		if cfg.completionBufferName != "" {
+			completionBufferKV, cbErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+				Bucket:      cfg.completionBufferName,
+				Description: "",
+				TTL:         cfg.completionBuffer,
+				Storage:     storageType,
+				Compression: true,
+			})
+		}
+	})
+	if lockKVErr != nil {
+		return nil, fmt.Errorf("create waitgroup lock KV: %v", lockKVErr)
+	}
+	if cbErr != nil {
+		return nil, fmt.Errorf("create completion buffer KV: %v", lockKVErr)
+	}
+	if lockKV == nil {
+		if lockKV, lockKVErr = js.KeyValue(ctx, lockKVname); lockKVErr != nil {
+			return nil, fmt.Errorf("get waitgroup lock KV: %v", lockKVErr)
+		}
+	}
+	if completionBufferKV != nil {
+		if completionBufferKV, cbErr = js.KeyValue(ctx, cfg.completionBufferName); cbErr != nil {
+			return nil, fmt.Errorf("get completion buffer KV: %v", completionBufferKV)
+		}
+	}
+	// Define the consumer used to capture messages.
+	cCfg := jetstream.ConsumerConfig{
+		Name:        name,
+		Durable:     name,
+		Description: "",
+	}
+	str, err := js.Stream(ctx, stream)
+	if err != nil {
+		return nil, fmt.Errorf("get stream %s: %w", stream, err)
+	}
+	con, err := str.CreateOrUpdateConsumer(ctx, cCfg)
+	if err != nil {
+		return nil, fmt.Errorf("create/update consumer: %w", err)
+	}
+
+	// Receive messages and call the function
+	cct, err := con.Consume(func(msg jetstream.Msg) {
+		// If this message is part of a previously handled set, dispose it.
+		if completionBufferKV != nil {
+			if _, err := completionBufferKV.Get(ctx, msg.Subject()); err != nil {
+				if errors.Is(err, jetstream.ErrKeyNotFound) {
+				} else {
+					slog.Error("completion buffer: get key", slog.String("error", err.Error()))
+					return
+				}
+			} else {
+				if err := msg.Ack(); err != nil {
+					slog.Error("completion buffer: ack message", slog.String("error", err.Error()))
+				}
+			}
+		}
+		// Get a lock for this message subject
+		var granted bool
+		var lErr error
+
+		for !granted {
+			granted, lErr = Lock(ctx, lockKV, msg.Subject())
+			if lErr != nil {
+				slog.Error("acquire nats waitgroup lock:", slog.String("error", lErr.Error()))
+				return
+			}
+			if !granted {
+				time.Sleep(time.Millisecond * 300)
+			}
+		}
+		// Clean the lock when finished
+		defer func() {
+			if err := UnLock(ctx, lockKV, msg.Subject()); err != nil {
+				slog.Error("release nats waitgroup lock:", slog.String("error", err.Error()))
+			}
+		}()
+		// Get the stream
+		subj := msg.Subject()
+		str, err := js.Stream(ctx, stream)
+		if err != nil {
+			slog.ErrorContext(ctx, "get stream", slog.String("error", err.Error()))
+			return
+		}
+		// Get the message information for the stream
+		nfo, err := str.Info(ctx, jetstream.WithSubjectFilter(subj))
+		if err != nil {
+			slog.ErrorContext(ctx, "get message count", slog.String("error", err.Error()))
+			return
+		}
+
+		count := nfo.State.Subjects[subj]
+		if count == 0 {
+			//Already handled
+			return
+		}
+		// Call the function with the stream, the message and the count.
+		done, err := rcvFn(str, msg, count)
+		if done {
+			// Drain subject.  This assumes that once done, we cannot re-activate for this ID.
+			for {
+				raw, err := str.GetLastMsgForSubject(ctx, subj)
+				if errors.Is(err, jetstream.ErrMsgNotFound) {
+					break
+				}
+				if err != nil {
+					slog.ErrorContext(ctx, "get subject message", slog.String("error", err.Error()))
+					return
+				}
+				if err := str.DeleteMsg(ctx, raw.Sequence); err != nil {
+					slog.ErrorContext(ctx, "delete subject message", slog.String("error", err.Error()))
+					return
+				}
+			}
+			if cfg.completionBufferName != "" {
+				if _, err := completionBufferKV.Put(ctx, msg.Subject(), []byte{}); err != nil {
+					slog.ErrorContext(ctx, "set completion buffer", slog.String("error", err.Error()))
+					return
+				}
+			}
+			if err := msg.Ack(); err != nil {
+				slog.ErrorContext(ctx, "ack message", slog.String("error", err.Error()))
+				return
+			}
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "execute nats waitgroup function: "+err.Error())
+			return
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("conume nats waitgroup: %w", err)
+	}
+
+	return cct, nil
 }
