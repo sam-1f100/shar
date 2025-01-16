@@ -987,7 +987,12 @@ message GetProcessHeadersResponse {
 }
 
 message RetryActivityRequest {
-  WorkflowState workflowState = 1;
+  string workflowName = 1;
+  string workflowId = 2;
+  string executionId = 3;
+  string processInstanceId = 4;
+  string elementId = 5;
+  bytes vars = 6;
 }
 
 message RetryActivityResponse {

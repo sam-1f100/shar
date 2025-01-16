@@ -100,7 +100,7 @@ type Ops interface {
 	GetCompensationOutputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error)
 	HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState) error
 	GetFatalErrors(ctx context.Context, keyPrefix string, fatalErrs chan<- *model.FatalError, errs chan<- error)
-	RetryActivity(ctx context.Context, state *model.WorkflowState) error
+	RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error
 	PersistFatalError(ctx context.Context, fatalError *model.FatalError) (bool, error)
 	DeleteFatalError(ctx context.Context, state *model.WorkflowState) error
 	GetActiveEntries(ctx context.Context, processInstanceID string, result chan<- *model.ProcessHistoryEntry, errs chan<- error)
@@ -2254,20 +2254,22 @@ func (s *Operations) GetFatalErrors(ctx context.Context, keyPrefix string, fatal
 }
 
 // RetryActivity publishes the state from a prior FatalError to attempt a retry
-func (s *Operations) RetryActivity(ctx context.Context, state *model.WorkflowState) error {
+func (s *Operations) RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error {
 	ns := subj.GetNS(ctx)
 	kvs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return fmt.Errorf("get kvs for fatal errors: %w", err)
 	}
 
-	k := fatalErrorKey(state.WorkflowName, state.WorkflowId, state.ExecutionId, state.ProcessInstanceId, state.ElementId)
+	k := fatalErrorKey(workflowName, workflowId, executionId, processInstanceId, elementId)
 	fatalErr := &model.FatalError{}
 	err = common.LoadObj(ctx, kvs.WfFatalError, k, fatalErr)
 	if err != nil {
 		return fmt.Errorf("unable to find fatal errored workflow to retry: %w", err)
 	}
-	fatalErr.WorkflowState.Vars = state.Vars
+	if len(vars) != 0 {
+		fatalErr.WorkflowState.Vars = vars
+	}
 
 	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobRetry, subj.GetNS(ctx)), fatalErr.WorkflowState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)

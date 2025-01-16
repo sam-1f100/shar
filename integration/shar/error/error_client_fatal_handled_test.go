@@ -143,7 +143,7 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 
 	wfState.Vars = encodedVars
 
-	err = cl.Retry(ctx, wfState)
+	err = cl.Retry(ctx, wfState.WorkflowName, wfState.WorkflowId, wfState.ExecutionId, wfState.ProcessInstanceId, wfState.ElementId, encodedVars)
 	require.NoError(t, err)
 
 	//assert receipt of completion msg for both original and retried executions

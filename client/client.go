@@ -1246,8 +1246,15 @@ func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceI
 }
 
 // Retry will attempt execution of the activity specified within WorkflowState
-func (c *Client) Retry(ctx context.Context, state *model.WorkflowState) error {
-	req := &model.RetryActivityRequest{WorkflowState: state}
+func (c *Client) Retry(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error {
+	req := &model.RetryActivityRequest{
+		WorkflowName:      workflowName,
+		WorkflowId:        workflowId,
+		ExecutionId:       executionId,
+		ProcessInstanceId: processInstanceId,
+		ElementId:         elementId,
+		Vars:              vars,
+	}
 	res := &model.RetryActivityResponse{}
 
 	ctx = subj.SetNS(ctx, c.ns)
