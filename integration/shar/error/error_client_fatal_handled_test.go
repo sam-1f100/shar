@@ -44,7 +44,12 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 		{startVars: model.NewVars(), expectingFailure: true},
 	}
 
-	wfName, workflowId, executionIds, _ := runExecutions(t, ctx, cl, ns, execParams, willPanicAndCauseWorkflowFatalError)
+	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	wfName, workflowId, executionIds, _ := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+		processId: "SimpleProcess",
+		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
+		wfName:    "TestHandleFatalError",
+	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError})
 
 	assert.Eventually(t, func() bool {
 		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, "", "")
@@ -103,7 +108,12 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 		{startVars: newVars2, expectingFailure: true},
 	}
 
-	wfName, workflowId, executionIds, completionChan := runExecutions(t, ctx, cl, ns, execParams, willConditionallyPanicDependingOnVar)
+	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	wfName, workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+		processId: "SimpleProcess",
+		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
+		wfName:    "TestHandleFatalError",
+	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar})
 
 	assert.Eventually(t, func() bool {
 		successExecutionId := executionIds[0]
@@ -157,62 +167,180 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	}, 3*time.Second, 100*time.Millisecond)
 }
 
+func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
+	t.Parallel()
+
+	// Create a starting context
+	ctx := context.Background()
+
+	// Dial shar
+	ns := ksuid.New().String()
+	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
+	err := cl.Dial(ctx, tst.NatsURL)
+	require.NoError(t, err)
+
+	pId1 := int64(1)
+	pId2 := int64(2)
+
+	newVars1 := model.NewVars()
+	newVars1.SetBool("blowUp", false)
+	newVars1.SetInt64("pId", int64(pId1))
+
+	newVars2 := model.NewVars()
+	newVars2.SetBool("blowUp", true)
+	newVars2.SetInt64("pId", int64(pId2))
+
+	execParams := []executionParams{
+		{startVars: newVars1, expectingFailure: false},
+		{startVars: newVars2, expectingFailure: true},
+	}
+
+	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	wfName, workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+		processId: "Process_0ljss15",
+		bpmnFile:  "../../../testdata/gateway-exclusive-out-and-in-test-retry-from.bpmn",
+		wfName:    "ExclusiveGatewayRetry",
+	}, map[string]task.ServiceFn{
+		"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0,
+		"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1,
+		"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2,
+		"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.excStage3,
+	})
+
+	assert.Eventually(t, func() bool {
+		successExecutionId := executionIds[0]
+		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, successExecutionId, "")
+		require.NoError(t, err)
+		return len(fatalErrors) == 0
+	}, 3*time.Second, 100*time.Millisecond)
+
+	var fatalErrors []*model.FatalError
+	failedExecutionId := executionIds[1]
+	require.Eventually(t, func() bool {
+		fatalErrors, err = cl.GetFatalErrors(ctx, wfName, workflowId, failedExecutionId, "")
+		require.NoError(t, err)
+		return len(fatalErrors) == 1 && fatalErrors[0].WorkflowState.ExecutionId == failedExecutionId
+	}, 3*time.Second, 100*time.Millisecond)
+
+	//attempt the retry here!!!
+	wfState := fatalErrors[0].WorkflowState
+
+	decodedVars := model.NewVars()
+	err = decodedVars.Decode(ctx, wfState.Vars)
+	require.NoError(t, err)
+
+	decodedVars.SetBool("blowUp", false)
+	encodedVars, err := decodedVars.Encode(ctx)
+	require.NoError(t, err)
+
+	wfState.Vars = encodedVars
+
+	err = cl.RetryFromElement(ctx, "Activity_1vtux4u", wfState)
+	require.NoError(t, err)
+
+	//assert receipt of completion msg for both original and retried executions
+	support.WaitForChan(t, completionChan, time.Second*20, func(ele processCompletion) {
+		pId, err := ele.vars.GetInt64("pId")
+		assert.NoError(t, err)
+		assert.Equal(t, pId1, pId)
+		//assert vals from stage 2
+		value1, err := ele.vars.GetInt64("value1")
+		assert.NoError(t, err)
+		assert.Equal(t, int64(11), value1)
+		value2, err := ele.vars.GetInt64("value2")
+		assert.NoError(t, err)
+		assert.Equal(t, int64(22), value2)
+	})
+
+	support.WaitForChan(t, completionChan, time.Second*20, func(ele processCompletion) {
+		pId, err := ele.vars.GetInt64("pId")
+		assert.NoError(t, err)
+		assert.Equal(t, pId2, pId)
+		//assert vals from stage 1
+		value1, err := ele.vars.GetInt64("value1")
+		assert.NoError(t, err)
+		assert.Equal(t, int64(1), value1)
+		value2, err := ele.vars.GetInt64("value2")
+		assert.NoError(t, err)
+		assert.Equal(t, int64(2), value2)
+	})
+
+	//assert non existence of FatalError
+	assert.Eventually(t, func() bool {
+		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, failedExecutionId, "")
+		require.NoError(t, err)
+		return len(fatalErrors) == 0
+	}, 3*time.Second, 100*time.Millisecond)
+}
+
+//TODO validate against being able to retry from a non prior element
+//TODO do I validate against non existing fatal err???
+//TODO retry from an element within a branch of the gateway
+
 type processCompletion struct {
 	vars model.Vars
 }
 
-func runExecutions(t *testing.T, ctx context.Context, cl *client.Client, ns string, executionParams []executionParams, svcFn task.ServiceFn) (string, string, map[int]string, chan processCompletion) {
-	d := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+type bpmnDetails struct {
+	processId string
+	bpmnFile  string
+	wfName    string
+}
 
+func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, string, map[int]string, chan processCompletion) {
+	var err error
 	// Register service tasks
-	_, err := support.RegisterTaskYamlFile(ctx, cl, "../simple/simple_test.yaml", svcFn)
-	require.NoError(t, err)
+	for svcTaskSpecFile, svcTaskFn := range svcTasks {
+		_, err = support.RegisterTaskYamlFile(ctx, cl, svcTaskSpecFile, svcTaskFn)
+		require.NoError(d.test, err)
+	}
 
-	processId := "SimpleProcess"
+	processId := bpmnDetails.processId
 
 	processCompletionChannel := make(chan processCompletion)
 	err = cl.RegisterProcessComplete(processId, func(ctx context.Context, vars model.Vars, wfError *model.Error, endState model.CancellationState) {
 		processCompletionChannel <- processCompletion{vars}
 	})
-	require.NoError(t, err)
+	require.NoError(d.test, err)
 
 	// Load BPMN workflow
-	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
-	require.NoError(t, err)
-	wfName := "TestHandleFatalError"
+	b, err := os.ReadFile(bpmnDetails.bpmnFile)
+	require.NoError(d.test, err)
+	wfName := bpmnDetails.wfName
 	if _, err := cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: wfName, WorkflowBPMN: b}); err != nil {
 		panic(err)
 	}
-	workflowId := getWorkflowIdFrom(t, ctx, cl, wfName)
+
+	workflowId := getWorkflowIdFrom(d.test, ctx, cl, wfName)
 
 	executionIds := make(map[int]string, len(executionParams))
 
 	for i, executionParam := range executionParams {
 		// Launch the workflow
 		executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processId, Vars: executionParam.startVars})
-		require.NoError(t, err)
+		require.NoError(d.test, err)
 
 		executionIds[i] = executionId
 
 		// Listen for service tasks
 		go func() {
 			err := cl.Listen(ctx)
-			require.NoError(t, err)
+			require.NoError(d.test, err)
 		}()
 
 		if executionParam.expectingFailure {
 			support.ListenForMsg(support.ExpectedMessage{
-				T:             t,
+				T:             d.test,
 				NatsUrl:       tst.NatsURL,
 				Subject:       subj.NS(messages.WorkflowSystemProcessFatalError, ns),
 				CreateModelFn: func() proto.Message { return &model.FatalError{} },
 				MsgReceived:   d.fatalErr,
 			})
 			// wait for the fatal err to appear
-			support.WaitForChan(t, d.fatalErr, 20*time.Second)
+			support.WaitForChan(d.test, d.fatalErr, 20*time.Second)
 
 			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", wfName, workflowId, executionId)
-			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, t)
+			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, d.test)
 		}
 	}
 	return wfName, workflowId, executionIds, processCompletionChannel
@@ -299,4 +427,43 @@ func willConditionallyPanicDependingOnVar(_ context.Context, _ task.JobClient, v
 	}
 
 	return vars, nil
+}
+
+func (d *fatalErrorHandledHandlerDef) excStage0(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+	fmt.Println("Stage 0")
+	newVars := model.NewVars()
+	pId, err := vars.GetInt64("pId")
+	require.NoError(d.test, err)
+	newVars.SetBool("takeBranch", pId%2 == 0)
+	return newVars, nil
+}
+
+func (d *fatalErrorHandledHandlerDef) excStage1(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
+	fmt.Println("Stage 1")
+	newVars := model.NewVars()
+	newVars.SetInt64("value1", 1)
+	newVars.SetInt64("value2", 2)
+	return newVars, nil
+}
+
+func (d *fatalErrorHandledHandlerDef) excStage2(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
+	fmt.Println("Stage 2")
+	newVars := model.NewVars()
+	newVars.SetInt64("value1", 11)
+	newVars.SetInt64("value2", 22)
+	return newVars, nil
+}
+
+func (d *fatalErrorHandledHandlerDef) excStage3(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+	fmt.Println("Stage 3")
+	blowUp, err := vars.GetBool("blowUp")
+	assert.NoError(d.test, err)
+
+	if blowUp {
+		panic(fmt.Errorf("fail this service task with fatal err"))
+	}
+
+	newVars := model.NewVars()
+	newVars.SetInt64("value3", 3)
+	return newVars, nil
 }

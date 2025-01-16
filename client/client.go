@@ -1245,7 +1245,7 @@ func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceI
 	return res.Headers, nil
 }
 
-// Retry will attempt execution of the activity speficied within WorkflowState
+// Retry will attempt execution of the activity specified within WorkflowState
 func (c *Client) Retry(ctx context.Context, state *model.WorkflowState) error {
 	req := &model.RetryActivityRequest{WorkflowState: state}
 	res := &model.RetryActivityResponse{}
@@ -1254,6 +1254,11 @@ func (c *Client) Retry(ctx context.Context, state *model.WorkflowState) error {
 	if err := api2.Call(ctx, c.txCon, messages.APIRetry, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
+	return nil
+}
+
+// RetryFromElement will attempt execution of the activity specified by priorElementId for the given WorkflowState
+func (c *Client) RetryFromElement(ctx context.Context, priorElementId string, state *model.WorkflowState) error {
 	return nil
 }
 
