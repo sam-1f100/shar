@@ -43,6 +43,7 @@ func (s *Operations) RecordHistory(ctx context.Context, state *model.WorkflowSta
 		WorkflowName:                state.WorkflowName,
 		PreviousElement:             state.PreviousElement,
 		PreviousActivity:            state.PreviousActivity,
+		ElementType:                 state.ElementType,
 	}
 	newId := fmt.Sprintf("%s.%s.%d", state.ProcessInstanceId, trackingId, historyType)
 	if err := common.SaveObj(ctx, nsKVs.WfHistory, newId, e); err != nil {

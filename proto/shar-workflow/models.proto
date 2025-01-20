@@ -391,6 +391,7 @@ message ProcessHistoryEntry {
   string workflowName = 19;
   string previousActivity = 20; // PreviousActivity - the ID of the last activity
   string previousElement = 21; // PreviousElement - the ID of the last element.
+  string elementType = 22; // ElementType - the type of element for this history entry
 }
 
 message ProcessHistory {

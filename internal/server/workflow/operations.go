@@ -2253,7 +2253,7 @@ func (s *Operations) GetFatalErrors(ctx context.Context, keyPrefix string, fatal
 	}
 }
 
-// RetryActivity publishes the state from a prior FatalError to attempt a retry
+// RetryActivity publishes the state from a prior FatalError to attempt a retry. Vars are optional and if present, are merged for retry.
 func (s *Operations) RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error {
 	ns := subj.GetNS(ctx)
 	kvs, err := s.natsService.KvsFor(ctx, ns)
@@ -2267,11 +2267,23 @@ func (s *Operations) RetryActivity(ctx context.Context, workflowName string, wor
 	if err != nil {
 		return fmt.Errorf("unable to find fatal errored workflow to retry: %w", err)
 	}
-	if len(vars) != 0 {
-		fatalErr.WorkflowState.Vars = vars
-	}
 
-	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobRetry, subj.GetNS(ctx)), fatalErr.WorkflowState); err != nil {
+	//TODO if the priorElementId is == ""
+
+	retryState := fatalErr.WorkflowState
+	if len(vars) != 0 {
+		retryState.Vars = vars
+	}
+	retrySubject := subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx))
+
+	//TODO
+	//else
+	//get the priorElementState from history ==> need to be able to look this up more easily
+	//merge any vars if they have been defined
+	//set the appropriate subject based on the element id from history
+	// ==> can this just be the activity subject??? the activityStartProcessor() would then determine the specific topic?!
+
+	if err := s.PublishWorkflowState(ctx, retrySubject, retryState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)
 	}
 

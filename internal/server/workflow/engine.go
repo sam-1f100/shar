@@ -134,7 +134,7 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 		return fmt.Errorf("start fatal error handler: %w", err)
 	}
 
-	if err := s.processJobRetry(ctx); err != nil {
+	if err := s.processActivityRetry(ctx); err != nil {
 		return fmt.Errorf("start job retry handler: %w", err)
 	}
 
@@ -607,7 +607,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	if err != nil {
 		return fmt.Errorf("complete job processor failed to get old state: %w", err)
 	}
-	oldState := workfFlowStateFrom(activityStart)
+	oldState := WorkfFlowStateFrom(activityStart)
 
 	if err := vars.OutputVars(ctx, c.exprEngine, job.Vars, &oldState.Vars, el.OutputTransform); err != nil {
 		return fmt.Errorf("complete job processor failed to transform variables: %w", err)
@@ -631,7 +631,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	return nil
 }
 
-func workfFlowStateFrom(activityStart *model.ProcessHistoryEntry) *model.WorkflowState {
+func WorkfFlowStateFrom(activityStart *model.ProcessHistoryEntry) *model.WorkflowState {
 	return &model.WorkflowState{
 		Id:                          activityStart.Id,
 		WorkflowId:                  *activityStart.WorkflowId,
@@ -648,6 +648,7 @@ func workfFlowStateFrom(activityStart *model.ProcessHistoryEntry) *model.Workflo
 		SatisfiesGatewayExpectation: activityStart.SatisfiesGatewayExpectation,
 		GatewayExpectations:         activityStart.GatewayExpectations,
 		WorkflowName:                activityStart.WorkflowName,
+		ElementType:                 activityStart.ElementType,
 	}
 }
 
@@ -1191,15 +1192,29 @@ func (s *Engine) processFatalError(ctx context.Context) error {
 	return nil
 }
 
-func (s *Engine) processJobRetry(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "jobRetry", s.closing, subj.NS(messages.WorkflowJobRetry, "*"), "JobRetryConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+func (s *Engine) processActivityRetry(ctx context.Context) error {
+	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "activityRetry", s.closing, subj.NS(messages.WorkflowActivityRetry, "*"), "ActivityRetryConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		state := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), state); err != nil {
 			return false, fmt.Errorf("unmarshal during fatal error processor: %w", err)
 		}
 
-		if err := s.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobServiceTaskAbort, subj.GetNS(ctx)), state); err != nil {
-			return false, fmt.Errorf("job retry old service task abort failed to publish workflow state: %w", err)
+		//TODO need to do this only if we are of element type Service task!!! This will presumably be alright
+		//if we are retrying from a prior svc task (with no failures) as the abort handler
+		//should just no-op???
+		//optionally re-init gateway|message (required state) if we are re-trying within a gateway
+		//(or message or other structure requiring other state to work)
+		//maybe we should do the re-initialisation here so that if this fails, clients know about the
+		//failure quickly rather than waiting to find out something has gone wrong on the process side???
+		//the process side however does have a fatal err notification mechanism
+
+		switch state.ElementType {
+		case element.ServiceTask:
+			if err := s.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobServiceTaskAbort, subj.GetNS(ctx)), state); err != nil {
+				return false, fmt.Errorf("job retry old service task abort failed to publish workflow state: %w", err)
+			}
+		default:
+
 		}
 
 		retryWs := proto.Clone(state).(*model.WorkflowState)
@@ -1216,10 +1231,10 @@ func (s *Engine) processJobRetry(ctx context.Context) error {
 		}
 
 		return true, nil
-	}, nil)
+	}, s.operations.SignalFatalErrorPause)
 
 	if err != nil {
-		return fmt.Errorf("start process job retry processor: %w", err)
+		return fmt.Errorf("start process activity retry processor: %w", err)
 	}
 	return nil
 }
@@ -1231,7 +1246,7 @@ func (s *Engine) deleteJob(ctx context.Context, state *model.WorkflowState) erro
 	if activityStart, err := s.operations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).Pop().ID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
 		return fmt.Errorf("fetch old state during delete job: %w", err)
 	} else if err == nil {
-		activityState := workfFlowStateFrom(activityStart)
+		activityState := WorkfFlowStateFrom(activityStart)
 		if err := s.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityAbort, subj.GetNS(ctx)), activityState); err != nil {
 			return fmt.Errorf("publish activity abort during delete job: %w", err)
 		}
