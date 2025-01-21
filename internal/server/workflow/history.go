@@ -7,14 +7,27 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
 	"maps"
 	"strconv"
 	"strings"
 )
 
+// HistoryOperations the struct on which to hang history methods off of
+type HistoryOperations struct {
+	natsService *natz.NatsService
+}
+
+// NewHistoryOperations constructs a new HistoryOperations struct
+func NewHistoryOperations(natsService *natz.NatsService) *HistoryOperations {
+	return &HistoryOperations{
+		natsService: natsService,
+	}
+}
+
 // RecordHistory records into the history KV.
-func (s *Operations) RecordHistory(ctx context.Context, state *model.WorkflowState, historyType model.ProcessHistoryType) error {
+func (s *HistoryOperations) RecordHistory(ctx context.Context, state *model.WorkflowState, historyType model.ProcessHistoryType) error {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
@@ -54,7 +67,7 @@ func (s *Operations) RecordHistory(ctx context.Context, state *model.WorkflowSta
 }
 
 // RecordHistoryProcessStart records the process start into the history object.
-func (s *Operations) RecordHistoryProcessStart(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryProcessStart(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_processExecute); err != nil {
 		return fmt.Errorf("recordHistoryProcessStart: %w", err)
 	}
@@ -62,7 +75,7 @@ func (s *Operations) RecordHistoryProcessStart(ctx context.Context, state *model
 }
 
 // RecordHistoryActivityExecute records the activity execute into the history object.
-func (s *Operations) RecordHistoryActivityExecute(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryActivityExecute(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_activityExecute); err != nil {
 		return fmt.Errorf("recordHistoryActivityExecute: %w", err)
 	}
@@ -70,7 +83,7 @@ func (s *Operations) RecordHistoryActivityExecute(ctx context.Context, state *mo
 }
 
 // RecordHistoryActivityComplete records the activity completion into the history object.
-func (s *Operations) RecordHistoryActivityComplete(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryActivityComplete(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_activityComplete); err != nil {
 		return fmt.Errorf("recordHistoryActivityComplete: %w", err)
 	}
@@ -78,7 +91,7 @@ func (s *Operations) RecordHistoryActivityComplete(ctx context.Context, state *m
 }
 
 // RecordHistoryJobExecute records the job execute into the history object.
-func (s *Operations) RecordHistoryJobExecute(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryJobExecute(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_jobExecute); err != nil {
 		return fmt.Errorf("recordHistoryJobExecute: %w", err)
 	}
@@ -86,7 +99,7 @@ func (s *Operations) RecordHistoryJobExecute(ctx context.Context, state *model.W
 }
 
 // RecordHistoryJobComplete records the job completion into the history object.
-func (s *Operations) RecordHistoryJobComplete(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryJobComplete(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_jobComplete); err != nil {
 		return fmt.Errorf("recordHistoryJobComplete: %w", err)
 	}
@@ -94,7 +107,7 @@ func (s *Operations) RecordHistoryJobComplete(ctx context.Context, state *model.
 }
 
 // RecordHistoryJobAbort records the job abort into the history object.
-func (s *Operations) RecordHistoryJobAbort(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryJobAbort(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_jobAbort); err != nil {
 		return fmt.Errorf("recordHistoryJobAbort: %w", err)
 	}
@@ -102,7 +115,7 @@ func (s *Operations) RecordHistoryJobAbort(ctx context.Context, state *model.Wor
 }
 
 // RecordHistoryProcessComplete records the process completion into the history object.
-func (s *Operations) RecordHistoryProcessComplete(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryProcessComplete(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_processComplete); err != nil {
 		return fmt.Errorf("recordHistoryProcessComplete: %w", err)
 	}
@@ -110,7 +123,7 @@ func (s *Operations) RecordHistoryProcessComplete(ctx context.Context, state *mo
 }
 
 // RecordHistoryProcessSpawn records the process spawning a new process into the history object.
-func (s *Operations) RecordHistoryProcessSpawn(ctx context.Context, state *model.WorkflowState, newProcessInstanceID string) error {
+func (s *HistoryOperations) RecordHistoryProcessSpawn(ctx context.Context, state *model.WorkflowState, newProcessInstanceID string) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_processSpawnSync); err != nil {
 		return fmt.Errorf("recordHistoryProcessSpawn: %w", err)
 	}
@@ -118,7 +131,7 @@ func (s *Operations) RecordHistoryProcessSpawn(ctx context.Context, state *model
 }
 
 // RecordHistoryProcessAbort records the process aborting into the history object.
-func (s *Operations) RecordHistoryProcessAbort(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryProcessAbort(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_processAbort); err != nil {
 		return fmt.Errorf("recordHistoryProcessAbort: %w", err)
 	}
@@ -126,7 +139,7 @@ func (s *Operations) RecordHistoryProcessAbort(ctx context.Context, state *model
 }
 
 // RecordHistoryCompensationCheckpoint records the process aborting into the history object.
-func (s *Operations) RecordHistoryCompensationCheckpoint(ctx context.Context, state *model.WorkflowState) error {
+func (s *HistoryOperations) RecordHistoryCompensationCheckpoint(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.RecordHistory(ctx, state, model.ProcessHistoryType_compensationCheckpoint); err != nil {
 		return fmt.Errorf("recordHistoryCompensationCheckpoint: %w", err)
 	}
@@ -134,7 +147,7 @@ func (s *Operations) RecordHistoryCompensationCheckpoint(ctx context.Context, st
 }
 
 // GetProcessHistory fetches the history object for a process.
-func (s *Operations) GetProcessHistory(ctx context.Context, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
+func (s *HistoryOperations) GetProcessHistory(ctx context.Context, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
@@ -162,7 +175,7 @@ func (s *Operations) GetProcessHistory(ctx context.Context, processInstanceId st
 // GetProcessHistoryItem retrieves a process history entry based on the given process instance ID, tracking ID, and history type.
 // If the entry is successfully retrieved, it is unmarshaled into a model.ProcessHistoryEntry object and returned.
 // If an error occurs during the retrieval or unmarshaling process, an error is returned.
-func (s *Operations) GetProcessHistoryItem(ctx context.Context, processInstanceID string, trackingID string, historyType model.ProcessHistoryType) (*model.ProcessHistoryEntry, error) {
+func (s *HistoryOperations) GetProcessHistoryItem(ctx context.Context, processInstanceID string, trackingID string, historyType model.ProcessHistoryType) (*model.ProcessHistoryEntry, error) {
 	ns := subj.GetNS(ctx)
 	kvs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
@@ -194,7 +207,7 @@ func processHistoryTypeString(typeName model.ProcessHistoryType) string {
 }
 
 // GetActiveEntries returns a list of workflow statuses for the specified process instance ID.
-func (s *Operations) GetActiveEntries(ctx context.Context, processInstanceID string, result chan<- *model.ProcessHistoryEntry, errs chan<- error) {
+func (s *HistoryOperations) GetActiveEntries(ctx context.Context, processInstanceID string, result chan<- *model.ProcessHistoryEntry, errs chan<- error) {
 
 	ns := subj.GetNS(ctx)
 	kvs, err := s.natsService.KvsFor(ctx, ns)

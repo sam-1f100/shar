@@ -10,17 +10,19 @@ import (
 
 // Endpoints provides API Endpoints for SHAR
 type Endpoints struct {
-	operations workflow.Ops
-	auth       Auth
-	Listener   *Listener
+	operations        workflow.Ops
+	auth              Auth
+	Listener          *Listener
+	historyOperations *workflow.HistoryOperations
 }
 
 // NewEndpoints creates a new instance of the Endpoints of the SHAR API server
-func NewEndpoints(operations workflow.Ops, auth Auth, listener *Listener) *Endpoints {
+func NewEndpoints(operations workflow.Ops, historyOperations *workflow.HistoryOperations, auth Auth, listener *Listener) *Endpoints {
 	ss := &Endpoints{
-		auth:       auth,
-		operations: operations,
-		Listener:   listener,
+		auth:              auth,
+		operations:        operations,
+		Listener:          listener,
+		historyOperations: historyOperations,
 	}
 	return ss
 }

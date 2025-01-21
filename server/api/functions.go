@@ -27,7 +27,7 @@ func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.Get
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.GetActiveEntries(ctx, req.Id, wch, errs)
+	s.historyOperations.GetActiveEntries(ctx, req.Id, wch, errs)
 
 }
 
@@ -342,7 +342,7 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 		return
 	}
-	s.operations.GetProcessHistory(ctx, req.Id, wch, errs)
+	s.historyOperations.GetProcessHistory(ctx, req.Id, wch, errs)
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {

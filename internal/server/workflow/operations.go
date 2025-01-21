@@ -51,19 +51,6 @@ type Ops interface {
 	GetTaskSpecUsageByName(ctx context.Context, name string) (*model.TaskSpecUsageReport, error)
 	GetExecutableWorkflowIds(ctx context.Context) ([]string, error)
 	GetTaskSpecUsage(ctx context.Context, uid []string) (*model.TaskSpecUsageReport, error)
-	RecordHistory(ctx context.Context, state *model.WorkflowState, historyType model.ProcessHistoryType) error
-	RecordHistoryProcessStart(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryActivityExecute(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryActivityComplete(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryJobExecute(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryJobComplete(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryJobAbort(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryProcessComplete(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryProcessSpawn(ctx context.Context, state *model.WorkflowState, newProcessInstanceID string) error
-	RecordHistoryProcessAbort(ctx context.Context, state *model.WorkflowState) error
-	RecordHistoryCompensationCheckpoint(ctx context.Context, state *model.WorkflowState) error
-	GetProcessHistory(ctx context.Context, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error)
-	GetProcessHistoryItem(ctx context.Context, processInstanceID string, trackingID string, historyType model.ProcessHistoryType) (*model.ProcessHistoryEntry, error)
 	LoadWorkflow(ctx context.Context, model *model.Workflow) (string, error)
 	Launch(ctx context.Context, processId string, vars []byte, headers []byte) (string, string, error)
 	LaunchWithParent(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string) (string, string, error)
@@ -103,7 +90,6 @@ type Ops interface {
 	RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error
 	PersistFatalError(ctx context.Context, fatalError *model.FatalError) (bool, error)
 	DeleteFatalError(ctx context.Context, state *model.WorkflowState) error
-	GetActiveEntries(ctx context.Context, processInstanceID string, result chan<- *model.ProcessHistoryEntry, errs chan<- error)
 	DisableWorkflow(ctx context.Context, workflowName string) error
 	EnableWorkflow(ctx context.Context, workflowName string) error
 	ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error)
@@ -115,17 +101,18 @@ type Ops interface {
 // It provides methods for various tasks such as canceling process instances, completing tasks,
 // retrieving workflow-related information, and managing workflow execution.
 type Operations struct {
-	natsService    *natz.NatsService
-	sCache         cache.Backend[string, any]
-	publishTimeout time.Duration
-	sendMiddleware []middleware.Send
-	tr             trace.Tracer
-	exprEngine     expression.Engine
-	indexer        *usertaskindexer.UserTaskIndexer
+	natsService       *natz.NatsService
+	sCache            cache.Backend[string, any]
+	publishTimeout    time.Duration
+	sendMiddleware    []middleware.Send
+	tr                trace.Tracer
+	exprEngine        expression.Engine
+	indexer           *usertaskindexer.UserTaskIndexer
+	historyOperations *HistoryOperations
 }
 
 // NewOperations constructs a new Operations instance
-func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration) (*Operations, error) {
+func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOperations, natsConn *natz.NatsConnConfiguration) (*Operations, error) {
 	ristrettoCache, err := cache.NewRistrettoCacheBackend[string, any]()
 	if err != nil {
 		return nil, fmt.Errorf("create ristretto cache: %w", err)
@@ -143,13 +130,14 @@ func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfigu
 	}
 
 	return &Operations{
-		natsService:    natsService,
-		sCache:         ristrettoCache,
-		publishTimeout: time.Second * 30,
-		sendMiddleware: []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
-		tr:             otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
-		exprEngine:     &expression.ExprEngine{},
-		indexer:        indexer,
+		natsService:       natsService,
+		sCache:            ristrettoCache,
+		publishTimeout:    time.Second * 30,
+		sendMiddleware:    []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
+		tr:                otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
+		exprEngine:        &expression.ExprEngine{},
+		indexer:           indexer,
+		historyOperations: historyOperations,
 	}, nil
 }
 
@@ -409,7 +397,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 			if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessExecute, subj.GetNS(ctx)), processWfState); err != nil {
 				return fmt.Errorf("publish workflow timed process execute: %w", err)
 			}
-			if err := c.RecordHistoryProcessStart(ctx, exec); err != nil {
+			if err := c.historyOperations.RecordHistoryProcessStart(ctx, exec); err != nil {
 				log.Error("start events record process start", "error", err)
 				return fmt.Errorf("publish initial traversal: %w", err)
 			}
@@ -498,7 +486,7 @@ func (c *Operations) CompleteManualTask(ctx context.Context, job *model.Workflow
 // CompleteServiceTask completes a workflow service task
 func (c *Operations) CompleteServiceTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error {
 	if job.State != model.CancellationState_compensating {
-		if _, err := c.GetProcessHistoryItem(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
+		if _, err := c.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
 			if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobServiceTaskAbort, subj.GetNS(ctx)), job); err != nil {
 				return fmt.Errorf("complete service task: publish workflow state: %w", err)
 			}
@@ -2066,7 +2054,7 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
 			return fmt.Errorf("start job failed to publish: %w", err)
 		}
-		if err := s.RecordHistoryJobExecute(ctx, job); err != nil {
+		if err := s.historyOperations.RecordHistoryJobExecute(ctx, job); err != nil {
 			return fmt.Errorf("job start failed to record history: %w", err)
 		}
 		// finally tell the engine that the job is ready for a client
@@ -2094,7 +2082,7 @@ func (s *Operations) evaluateOwners(ctx context.Context, owners string, vars *mo
 // GetCompensationInputVariables is a method of the Operations struct that retrieves the original input variables
 // for a specific process instance and tracking ID. It returns the variables in byte array format.
 func (s *Operations) GetCompensationInputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error) {
-	entry, err := s.GetProcessHistoryItem(ctx, processInstanceId, trackingId, model.ProcessHistoryType_jobExecute)
+	entry, err := s.historyOperations.GetProcessHistoryItem(ctx, processInstanceId, trackingId, model.ProcessHistoryType_jobExecute)
 	if err != nil {
 		return nil, fmt.Errorf("get compensation history entry: %w", err)
 	}
@@ -2105,7 +2093,7 @@ func (s *Operations) GetCompensationInputVariables(ctx context.Context, processI
 // of a compensation history entry for a specific process instance and tracking ID.
 // It returns the output variables as a byte array.
 func (s *Operations) GetCompensationOutputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error) {
-	entry, err := s.GetProcessHistoryItem(ctx, processInstanceId, trackingId, model.ProcessHistoryType_jobComplete)
+	entry, err := s.historyOperations.GetProcessHistoryItem(ctx, processInstanceId, trackingId, model.ProcessHistoryType_jobComplete)
 	if err != nil {
 		return nil, fmt.Errorf("get compensation history entry: %w", err)
 	}
@@ -2177,7 +2165,7 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 	// get the target workflow activity
 	target := els[caughtError.Target]
 
-	activityStart, err := c.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).Pop().ID(), model.ProcessHistoryType_activityExecute)
+	activityStart, err := c.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).Pop().ID(), model.ProcessHistoryType_activityExecute)
 	if err != nil {
 		return fmt.Errorf("get activity start state for handle workflow error: %w", err)
 	}

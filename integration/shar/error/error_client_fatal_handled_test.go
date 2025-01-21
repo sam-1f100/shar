@@ -516,6 +516,7 @@ func (d *fatalErrorHandledHandlerDef) buildExcStage3(ns string, js jetstream.Jet
 	}
 }
 
+// nolint: unused
 func (d *fatalErrorHandledHandlerDef) excStage3(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Stage 3")
 	blowUp, err := vars.GetBool("blowUp")

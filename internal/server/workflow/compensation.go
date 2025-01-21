@@ -44,7 +44,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	errs := make(chan error, 1)
 	//ids := make([]string, 0)
 	go func() {
-		s.operations.GetProcessHistory(ctx, state.ProcessInstanceId, hist, errs)
+		s.historyOperations.GetProcessHistory(ctx, state.ProcessInstanceId, hist, errs)
 		close(errs)
 	}()
 	stateID := common.TrackingID(state.Id)
@@ -211,7 +211,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			compensationJob.ExecuteVersion = *el.Version
 		}
 
-		if err := s.operations.RecordHistoryCompensationCheckpoint(ctx, compensationJob); err != nil {
+		if err := s.historyOperations.RecordHistoryCompensationCheckpoint(ctx, compensationJob); err != nil {
 			return false, fmt.Errorf("record compensation checkpoint: %w", err)
 		}
 		switch compensationJob.ElementType {
@@ -232,7 +232,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 
 func (s *Engine) compensationJobComplete(ctx context.Context, job *model.WorkflowState) error {
 	id := common.TrackingID(job.Id).Pop()
-	checkpoint, err := s.operations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
+	checkpoint, err := s.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
 	if err != nil {
 		return fmt.Errorf("get compensation checkpoint: %w", err)
 	}
@@ -250,7 +250,7 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 	state := common.CopyWorkflowState(job)
 	state.Vars = checkpoint.Vars
 	if state.Compensation.Step == state.Compensation.TotalSteps-1 {
-		activity, err := s.operations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, id.ID(), model.ProcessHistoryType_activityExecute)
+		activity, err := s.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, id.ID(), model.ProcessHistoryType_activityExecute)
 		if err != nil {
 			return fmt.Errorf("get compensation history activity entry: %w", err)
 		}
@@ -264,7 +264,7 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 		if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowActivityComplete, state); err != nil {
 			return fmt.Errorf("publish compensation activity complete: %w", err)
 		}
-		if err := s.operations.RecordHistoryActivityComplete(ctx, state); err != nil {
+		if err := s.historyOperations.RecordHistoryActivityComplete(ctx, state); err != nil {
 			return fmt.Errorf("record history activity complete for compensation: %w", err)
 		}
 
