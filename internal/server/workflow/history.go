@@ -256,3 +256,14 @@ func (s *HistoryOperations) GetActiveEntries(ctx context.Context, processInstanc
 		}
 	}
 }
+
+func (s *HistoryOperations) GetProcessHistoryItemForElement(ctx context.Context, processInstanceId string, elementId string) (*model.ProcessHistoryEntry, error) {
+	ns := subj.GetNS(ctx)
+	kvs, err := s.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return nil, fmt.Errorf("get kvs for namespace: %w", err)
+	}
+	kvs.WfHistoryIdx.Fetch()
+
+	return nil, nil
+}
