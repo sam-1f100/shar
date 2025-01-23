@@ -2,11 +2,9 @@ package client
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -661,22 +659,19 @@ func (c *Client) LoadBPMNWorkflowFromBytes(ctx context.Context, loadParams LoadW
 	if err != nil {
 		return "", c.clientErr(ctx, err)
 	}
-	rdr = bytes.NewReader(loadParams.WorkflowBPMN)
-	compressed := &bytes.Buffer{}
-	archiver := gzip.NewWriter(compressed)
-	if _, err := io.Copy(archiver, rdr); err != nil {
-		return "", fmt.Errorf("fasiled to compress source: %w", err)
-	}
-	if err := archiver.Close(); err != nil {
-		return "", fmt.Errorf("fasiled to complete source compression: %w", err)
-	}
-	wf.GzipSource = compressed.Bytes()
-
 	hdr, err := headerToBytes(loadParams.LaunchHeaders)
 	if err != nil {
 		return "", fmt.Errorf("encode headers as bytes: %w", err)
 	}
 	wf.AutoLaunchHeaders = hdr
+	wfID, err := c.loadWorkflow(ctx, wf)
+	if err != nil {
+		return "", c.clientErr(ctx, err)
+	}
+	return wfID, err
+}
+
+func (c *Client) loadWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
 	res := &model.StoreWorkflowResponse{}
 	ctx = subj.SetNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIStoreWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, &model.StoreWorkflowRequest{Workflow: wf}, res); err != nil {

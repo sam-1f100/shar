@@ -1,0 +1,11 @@
+version: '1.0'
+kind: PackageManifest
+packages:
+- name: "test package"
+  files:
+  - file: "bpmn/myfile.bpmn"
+    name: "SimpleWorkflowTest"
+    headers:
+      "myHeader": "myHeaderValue"
+  - file: "tasks/servicetask1.yaml"
+  - file: "tasks/usertask1.yaml"
