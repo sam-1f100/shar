@@ -9,7 +9,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/server"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"testing"
-	"time"
 )
 
 func TestHistoryIsRetrievableByElementId(t *testing.T) {
@@ -31,6 +30,11 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 	id1 := "trackingId1"
 	id2 := "trackingId2"
 	id3 := "trackingId3"
+	trackingElementId := map[string]string{
+		id1: elementId1,
+		id2: elementId2,
+		id3: elementId3,
+	}
 	wfStatesForElements := []*model.WorkflowState{
 		{ProcessInstanceId: processInstanceId, Id: []string{id1}, ElementId: elementId1},
 		{ProcessInstanceId: processInstanceId, Id: []string{id2}, ElementId: elementId2},
@@ -41,13 +45,11 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 		historyOperations.RecordHistoryActivityExecute(ctx, wfState)
 	}
 
-	for _, elementId := range []string{elementId1, elementId2, elementId3} {
-		assert.Eventually(t, func() bool { //the indexer is very slighly eventually consistent
-			//call the new method with element Id
-			processHistoryEntry, err := historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, elementId)
-			require.NoError(t, err)
-			//assert we have the expected history entry
-			return id1 == processHistoryEntry.Id[0]
-		}, time.Millisecond*500, time.Millisecond*50)
+	for trackingId, elementId := range trackingElementId {
+		//call the new method with element Id
+		processHistoryEntry, err := historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, elementId)
+		require.NoError(t, err)
+		//assert we have the expected history entry
+		assert.Equal(t, trackingId, processHistoryEntry.Id[0])
 	}
 }

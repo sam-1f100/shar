@@ -83,13 +83,6 @@ func (idx *Index) Start() error {
 	if idx.ready != nil {
 		go func() {
 			<-time.After(idx.wait)
-			//TODO how do we know this is enough delay for the watcher to have caught up???
-			//does the kv watcher have a mechanism it has consumed all history and is
-			//at latest???
-			//^yes, can we base the delay on the arrival of the nil value from idx.watcher.Updates()
-			//can we set a flag on the idx to determine if it is actually queryable that is checkable in
-			//the Fetch fn? We'd have to
-
 			idx.ready()
 		}()
 	}
@@ -185,10 +178,6 @@ func (idx *Index) Fetch(ctx context.Context, prefix []byte, opts ...FetchOptsFn)
 	}
 	since := time.Since(idx.started)
 	if since < idx.wait {
-		//TODO should we potentially make this listen for a flag indicating
-		//catchup from the watcher (like in the Start() fn)?
-		//we could maintain an isQueryable flag that is set in the ready go
-		//routine in Start()
 		time.Sleep(idx.wait - time.Since(idx.started))
 	}
 	ret := make(chan jetstream.KeyValueEntry, 1)

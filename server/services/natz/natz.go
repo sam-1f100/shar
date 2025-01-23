@@ -8,13 +8,9 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/indexer"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
-	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"google.golang.org/protobuf/proto"
-	"log/slog"
 	"sync"
 )
 
@@ -70,8 +66,6 @@ type NamespaceKvs struct {
 	WfClients         jetstream.KeyValue
 	WfFatalError      jetstream.KeyValue
 	WfUserTaskState   jetstream.KeyValue
-
-	WfHistoryIdx *indexer.Index
 }
 
 // NewNatsService constructs a new NatsService
@@ -192,37 +186,5 @@ func initNamespacedKvs(ctx context.Context, ns string, js jetstream.JetStream, s
 		}
 		*v = kv
 	}
-
-	historyKv := kvs[namespace.PrefixWith(ns, messages.KvHistory)]
-	wfHistoryIndex, err2 := createHistoryKVIdx(ctx, historyKv)
-	if err2 != nil {
-		return nil, err2
-	}
-
-	nKvs.WfHistoryIdx = wfHistoryIndex
-
 	return &nKvs, nil
-}
-
-func createHistoryKVIdx(ctx context.Context, historyKv *jetstream.KeyValue) (*indexer.Index, error) {
-	wfHistoryIndex, err := indexer.New(ctx, *historyKv, nil, func(kvName string, entry jetstream.KeyValueEntry) [][]byte {
-		historyEntry := &model.ProcessHistoryEntry{}
-		err := proto.Unmarshal(entry.Value(), historyEntry)
-		if err != nil {
-			slog.Error("unmarshalling process history entry", "err", err)
-			return nil
-		}
-		var b [][]byte
-		elementIdKey := []byte(fmt.Sprintf("%s.%s", *historyEntry.ProcessInstanceId, *historyEntry.ElementId))
-		b = append(b, elementIdKey)
-		return b
-	})
-	if err != nil {
-		return nil, fmt.Errorf("create history index: %w", err)
-	}
-	err = wfHistoryIndex.Start()
-	if err != nil {
-		return nil, fmt.Errorf("start history index: %w", err)
-	}
-	return wfHistoryIndex, nil
 }

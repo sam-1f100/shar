@@ -263,7 +263,27 @@ func (s *HistoryOperations) GetProcessHistoryItemForElement(ctx context.Context,
 	if err != nil {
 		return nil, fmt.Errorf("get kvs for namespace: %w", err)
 	}
-	kvs.WfHistoryIdx.Fetch()
+	processInstanceHistoryKeys, err := common.KeyPrefixSearch(ctx, s.natsService.Js, kvs.WfHistory, processInstanceId, common.KeyPrefixResultOpts{})
+	if err != nil {
+		return nil, fmt.Errorf("get history for processInstanceId: %w", err)
+	}
+
+	for _, key := range processInstanceHistoryKeys {
+		keySegments := strings.Split(key, ".")
+		historyType, err := strconv.ParseInt(keySegments[len(keySegments)-1], 10, 32)
+		if err != nil {
+			return nil, fmt.Errorf("parsing historyType: %w", err)
+		}
+		if int64(model.ProcessHistoryType_activityExecute) == historyType {
+			historyItem := &model.ProcessHistoryEntry{}
+			if err := common.LoadObj(ctx, kvs.WfHistory, key, historyItem); err != nil {
+				return nil, fmt.Errorf("getting history item: %w", err)
+			}
+			if *historyItem.ElementId == elementId {
+				return historyItem, nil
+			}
+		}
+	}
 
 	return nil, nil
 }
