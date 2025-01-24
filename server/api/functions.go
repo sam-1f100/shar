@@ -414,12 +414,12 @@ func validateGetFatalErrorRequest(req *model.GetFatalErrorRequest) error {
 }
 
 func (s *Endpoints) retryActivity(ctx context.Context, req *model.RetryActivityRequest) (*model.RetryActivityResponse, error) {
-	ctx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+	ctx, _, err := s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId)
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	if err := s.operations.RetryActivity(ctx, req.WorkflowName, req.WorkflowId, req.ExecutionId, req.ProcessInstanceId, req.ElementId, req.Vars); err != nil {
+	if err := s.operations.RetryActivity(ctx, req.ProcessInstanceId, req.ElementId, req.Vars, ""); err != nil {
 		return nil, fmt.Errorf("failed retrying activity: %w", err)
 	}
 	return &model.RetryActivityResponse{}, nil

@@ -87,7 +87,7 @@ type Ops interface {
 	GetCompensationOutputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error)
 	HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState) error
 	GetFatalErrors(ctx context.Context, keyPrefix string, fatalErrs chan<- *model.FatalError, errs chan<- error)
-	RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error
+	RetryActivity(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error
 	PersistFatalError(ctx context.Context, fatalError *model.FatalError) (bool, error)
 	DeleteFatalError(ctx context.Context, state *model.WorkflowState) error
 	DisableWorkflow(ctx context.Context, workflowName string) error
@@ -2241,37 +2241,70 @@ func (s *Operations) GetFatalErrors(ctx context.Context, keyPrefix string, fatal
 	}
 }
 
+func getFatalError(ctx context.Context, ops *Operations, processInstanceId, elementId string) (*model.FatalError, error) {
+	fatalErrCh := make(chan *model.FatalError)
+	errCh := make(chan error)
+
+	go func() {
+		defer func() {
+			close(fatalErrCh)
+		}()
+		fatalErrKeyPrefix := fmt.Sprintf("*.*.*.%s", processInstanceId)
+		ops.GetFatalErrors(ctx, fatalErrKeyPrefix, fatalErrCh, errCh)
+	}()
+
+	var done bool
+	var fatalErrsForElementId []*model.FatalError
+
+	for !done {
+		select {
+		case fatalErr := <-fatalErrCh:
+			if fatalErr != nil {
+				if fatalErr.WorkflowState.ElementId == elementId {
+					fatalErrsForElementId = append(fatalErrsForElementId, fatalErr)
+				}
+			} else {
+				done = true
+			}
+		case err := <-errCh:
+			return nil, fmt.Errorf("retrieving fatal errors for processInstanceId %s, elementId %s: %w", processInstanceId, elementId, err)
+		}
+	}
+
+	if len(fatalErrsForElementId) == 0 {
+		return nil, nil
+	}
+	//there should only be one fatal err for a process instance id/element id pair
+	return fatalErrsForElementId[0], nil
+}
+
 // RetryActivity publishes the state from a prior FatalError to attempt a retry. Vars are optional and if present, are merged for retry.
-func (s *Operations) RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error {
-	ns := subj.GetNS(ctx)
-	kvs, err := s.natsService.KvsFor(ctx, ns)
+func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
+	fatalErr, err := getFatalError(ctx, s, processInstanceId, elementId)
+
 	if err != nil {
-		return fmt.Errorf("get kvs for fatal errors: %w", err)
+		return fmt.Errorf("getting fatal error to retry: %w", err)
 	}
 
-	k := fatalErrorKey(workflowName, workflowId, executionId, processInstanceId, elementId)
-	fatalErr := &model.FatalError{}
-	err = common.LoadObj(ctx, kvs.WfFatalError, k, fatalErr)
-	if err != nil {
-		return fmt.Errorf("unable to find fatal errored workflow to retry: %w", err)
+	if fatalErr == nil {
+		return fmt.Errorf("unable to find fatal errored workflow to retry")
 	}
 
-	//TODO if the priorElementId is == ""
-
+	//TODO
+	//var retryState *model.WorkflowState
+	//if priorElementId == "" {
 	retryState := fatalErr.WorkflowState
 	if len(vars) != 0 {
 		retryState.Vars = vars
 	}
-	retrySubject := subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx))
-
+	//} else {
 	//TODO
-	//else
 	//get the priorElementState from history ==> need to be able to look this up more easily
 	//merge any vars if they have been defined
 	//set the appropriate subject based on the element id from history
-	// ==> can this just be the activity subject??? the activityStartProcessor() would then determine the specific topic?!
+	//}
 
-	if err := s.PublishWorkflowState(ctx, retrySubject, retryState); err != nil {
+	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx)), retryState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)
 	}
 

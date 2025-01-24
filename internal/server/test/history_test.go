@@ -42,7 +42,8 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 	}
 
 	for _, wfState := range wfStatesForElements {
-		historyOperations.RecordHistoryActivityExecute(ctx, wfState)
+		err = historyOperations.RecordHistoryActivityExecute(ctx, wfState)
+		require.NoError(t, err)
 	}
 
 	for trackingId, elementId := range trackingElementId {

@@ -147,9 +147,7 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	encodedVars, err := decodedVars.Encode(ctx)
 	require.NoError(t, err)
 
-	wfState.Vars = encodedVars
-
-	err = cl.Retry(ctx, wfState.WorkflowName, wfState.WorkflowId, wfState.ExecutionId, wfState.ProcessInstanceId, wfState.ElementId, encodedVars)
+	err = cl.Retry(ctx, wfState.ProcessInstanceId, wfState.ElementId, encodedVars)
 	require.NoError(t, err)
 
 	//assert receipt of completion msg for both original and retried executions
@@ -243,9 +241,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	encodedVars, err := decodedVars.Encode(ctx)
 	require.NoError(t, err)
 
-	wfState.Vars = encodedVars
-
-	err = cl.RetryFromElement(ctx, "Activity_1vtux4u", wfState)
+	err = cl.RetryFromPriorElement(ctx, wfState.WorkflowName, wfState.WorkflowId, wfState.ExecutionId, wfState.ProcessInstanceId, wfState.ElementId, encodedVars, "Activity_1vtux4u")
 	require.NoError(t, err)
 
 	//assert receipt of completion msg for both original and retried executions

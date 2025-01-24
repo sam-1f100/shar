@@ -2452,17 +2452,17 @@ func (_c *MockOps_PutTaskSpec_Call) RunAndReturn(run func(context.Context, *mode
 	return _c
 }
 
-// RetryActivity provides a mock function with given fields: ctx, workflowName, workflowId, executionId, processInstanceId, elementId, vars
-func (_m *MockOps) RetryActivity(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error {
-	ret := _m.Called(ctx, workflowName, workflowId, executionId, processInstanceId, elementId, vars)
+// RetryActivity provides a mock function with given fields: ctx, processInstanceId, elementId, vars, priorElementId
+func (_m *MockOps) RetryActivity(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
+	ret := _m.Called(ctx, processInstanceId, elementId, vars, priorElementId)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RetryActivity")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string, string, []byte) error); ok {
-		r0 = rf(ctx, workflowName, workflowId, executionId, processInstanceId, elementId, vars)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []byte, string) error); ok {
+		r0 = rf(ctx, processInstanceId, elementId, vars, priorElementId)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -2477,19 +2477,17 @@ type MockOps_RetryActivity_Call struct {
 
 // RetryActivity is a helper method to define mock.On call
 //   - ctx context.Context
-//   - workflowName string
-//   - workflowId string
-//   - executionId string
 //   - processInstanceId string
 //   - elementId string
 //   - vars []byte
-func (_e *MockOps_Expecter) RetryActivity(ctx interface{}, workflowName interface{}, workflowId interface{}, executionId interface{}, processInstanceId interface{}, elementId interface{}, vars interface{}) *MockOps_RetryActivity_Call {
-	return &MockOps_RetryActivity_Call{Call: _e.mock.On("RetryActivity", ctx, workflowName, workflowId, executionId, processInstanceId, elementId, vars)}
+//   - priorElementId string
+func (_e *MockOps_Expecter) RetryActivity(ctx interface{}, processInstanceId interface{}, elementId interface{}, vars interface{}, priorElementId interface{}) *MockOps_RetryActivity_Call {
+	return &MockOps_RetryActivity_Call{Call: _e.mock.On("RetryActivity", ctx, processInstanceId, elementId, vars, priorElementId)}
 }
 
-func (_c *MockOps_RetryActivity_Call) Run(run func(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte)) *MockOps_RetryActivity_Call {
+func (_c *MockOps_RetryActivity_Call) Run(run func(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string)) *MockOps_RetryActivity_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(string), args[5].(string), args[6].([]byte))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]byte), args[4].(string))
 	})
 	return _c
 }
@@ -2499,7 +2497,7 @@ func (_c *MockOps_RetryActivity_Call) Return(_a0 error) *MockOps_RetryActivity_C
 	return _c
 }
 
-func (_c *MockOps_RetryActivity_Call) RunAndReturn(run func(context.Context, string, string, string, string, string, []byte) error) *MockOps_RetryActivity_Call {
+func (_c *MockOps_RetryActivity_Call) RunAndReturn(run func(context.Context, string, string, []byte, string) error) *MockOps_RetryActivity_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -1246,11 +1246,8 @@ func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceI
 }
 
 // Retry will attempt execution of the activity specified within WorkflowState
-func (c *Client) Retry(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte) error {
+func (c *Client) Retry(ctx context.Context, processInstanceId string, elementId string, vars []byte) error {
 	req := &model.RetryActivityRequest{
-		WorkflowName:      workflowName,
-		WorkflowId:        workflowId,
-		ExecutionId:       executionId,
 		ProcessInstanceId: processInstanceId,
 		ElementId:         elementId,
 		Vars:              vars,
@@ -1264,8 +1261,8 @@ func (c *Client) Retry(ctx context.Context, workflowName string, workflowId stri
 	return nil
 }
 
-// RetryFromElement will attempt execution of the activity specified by priorElementId for the given WorkflowState
-func (c *Client) RetryFromElement(ctx context.Context, priorElementId string, state *model.WorkflowState) error {
+// RetryFromPriorElement will attempt execution of the activity specified by priorElementId for the given fatally errored process
+func (c *Client) RetryFromPriorElement(ctx context.Context, workflowName string, workflowId string, executionId string, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
 	return nil
 }
 

@@ -257,12 +257,14 @@ func (s *HistoryOperations) GetActiveEntries(ctx context.Context, processInstanc
 	}
 }
 
+// GetProcessHistoryItemForElement retrieves history entry for the given process instance id and element id
 func (s *HistoryOperations) GetProcessHistoryItemForElement(ctx context.Context, processInstanceId string, elementId string) (*model.ProcessHistoryEntry, error) {
 	ns := subj.GetNS(ctx)
 	kvs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return nil, fmt.Errorf("get kvs for namespace: %w", err)
 	}
+
 	processInstanceHistoryKeys, err := common.KeyPrefixSearch(ctx, s.natsService.Js, kvs.WfHistory, processInstanceId, common.KeyPrefixResultOpts{})
 	if err != nil {
 		return nil, fmt.Errorf("get history for processInstanceId: %w", err)
