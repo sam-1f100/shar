@@ -1213,6 +1213,9 @@ func (s *Engine) processActivityRetry(ctx context.Context) error {
 
 		switch state.ElementType {
 		case element.ServiceTask:
+			//TODO can't abort this service task when we are retrying from it as this prior
+			//service task would have been cleaned up and would not exist...
+
 			if err := s.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobServiceTaskAbort, subj.GetNS(ctx)), state); err != nil {
 				return false, fmt.Errorf("job retry old service task abort failed to publish workflow state: %w", err)
 			}
@@ -1245,14 +1248,6 @@ func (s *Engine) processActivityRetry(ctx context.Context) error {
 func (s *Engine) deleteJob(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.operations.DeleteJob(ctx, common.TrackingID(state.Id).ID()); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
 		return fmt.Errorf("delete job: %w", err)
-	}
-	if activityStart, err := s.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).Pop().ID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return fmt.Errorf("fetch old state during delete job: %w", err)
-	} else if err == nil {
-		activityState := WorkfFlowStateFrom(activityStart)
-		if err := s.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityAbort, subj.GetNS(ctx)), activityState); err != nil {
-			return fmt.Errorf("publish activity abort during delete job: %w", err)
-		}
 	}
 	return nil
 }

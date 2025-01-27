@@ -196,7 +196,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 
 	execParams := []executionParams{
 		{startVars: newVars1, expectingFailure: false},
-		//{startVars: newVars2, expectingFailure: true},
+		{startVars: newVars2, expectingFailure: true},
 	}
 
 	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
@@ -241,7 +241,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	encodedVars, err := decodedVars.Encode(ctx)
 	require.NoError(t, err)
 
-	err = cl.RetryFromPriorElement(ctx, wfState.WorkflowName, wfState.WorkflowId, wfState.ExecutionId, wfState.ProcessInstanceId, wfState.ElementId, encodedVars, "Activity_1vtux4u")
+	err = cl.RetryFromPriorElement(ctx, wfState.ProcessInstanceId, wfState.ElementId, encodedVars, "Activity_1vtux4u")
 	require.NoError(t, err)
 
 	//assert receipt of completion msg for both original and retried executions

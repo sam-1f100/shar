@@ -419,7 +419,7 @@ func (s *Endpoints) retryActivity(ctx context.Context, req *model.RetryActivityR
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	if err := s.operations.RetryActivity(ctx, req.ProcessInstanceId, req.ElementId, req.Vars, ""); err != nil {
+	if err := s.operations.RetryActivity(ctx, req.ProcessInstanceId, req.ElementId, req.Vars, req.PriorElementId); err != nil {
 		return nil, fmt.Errorf("failed retrying activity: %w", err)
 	}
 	return &model.RetryActivityResponse{}, nil

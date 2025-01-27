@@ -2290,19 +2290,42 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 		return fmt.Errorf("unable to find fatal errored workflow to retry")
 	}
 
-	//TODO
-	//var retryState *model.WorkflowState
-	//if priorElementId == "" {
-	retryState := fatalErr.WorkflowState
-	if len(vars) != 0 {
-		retryState.Vars = vars
+	var retryState *model.WorkflowState
+	if priorElementId == "" {
+		retryState = fatalErr.WorkflowState
+		if len(vars) != 0 {
+			retryState.Vars = vars
+		}
+	} else {
+		history, err := s.historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, elementId)
+		if err != nil {
+			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+		}
+
+		retryState = WorkfFlowStateFrom(history)
+
+		if vars != nil {
+			vrs := model2.NewServerVars()
+			err = vrs.Decode(ctx, vars)
+			if err != nil {
+				return fmt.Errorf("decode vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+			}
+			historyVrs := model2.NewServerVars()
+			err = historyVrs.Decode(ctx, retryState.Vars)
+			if err != nil {
+				return fmt.Errorf("decode history vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+			}
+			for varName, varVal := range vrs.Vals {
+				historyVrs.Vals[varName] = varVal
+			}
+
+			updatedVars, err := historyVrs.Encode(ctx)
+			if err != nil {
+				return fmt.Errorf("encode updated history vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+			}
+			retryState.Vars = updatedVars
+		}
 	}
-	//} else {
-	//TODO
-	//get the priorElementState from history ==> need to be able to look this up more easily
-	//merge any vars if they have been defined
-	//set the appropriate subject based on the element id from history
-	//}
 
 	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx)), retryState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)
