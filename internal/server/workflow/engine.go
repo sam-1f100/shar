@@ -1202,20 +1202,8 @@ func (s *Engine) processActivityRetry(ctx context.Context) error {
 			return false, fmt.Errorf("unmarshal during fatal error processor: %w", err)
 		}
 
-		//TODO need to do this only if we are of element type Service task!!! This will presumably be alright
-		//if we are retrying from a prior svc task (with no failures) as the abort handler
-		//should just no-op???
-		//optionally re-init gateway|message (required state) if we are re-trying within a gateway
-		//(or message or other structure requiring other state to work)
-		//maybe we should do the re-initialisation here so that if this fails, clients know about the
-		//failure quickly rather than waiting to find out something has gone wrong on the process side???
-		//the process side however does have a fatal err notification mechanism
-
 		switch state.ElementType {
 		case element.ServiceTask:
-			//TODO can't abort this service task when we are retrying from it as this prior
-			//service task would have been cleaned up and would not exist...
-
 			if err := s.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobServiceTaskAbort, subj.GetNS(ctx)), state); err != nil {
 				return false, fmt.Errorf("job retry old service task abort failed to publish workflow state: %w", err)
 			}

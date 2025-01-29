@@ -119,10 +119,6 @@ func (idx *UserTaskIndexer) indexFunc(kvName string, entry jetstream.KeyValueEnt
 func (idx *UserTaskIndexer) Start(ctx context.Context) error {
 	idx.watcherMx.Lock()
 
-	//we seem to be newing up a map of indexers in New which async listens for users tasks
-	//but we start the map of indexers here once on call to Start...
-	//what about any arriving user tasks messages that arrive in the future after this Start method is called?
-
 	for k, v := range idx.indexer {
 		if err := v.Start(); err != nil {
 			slog.ErrorContext(ctx, "start indexer", "kv", k, "error", err)
