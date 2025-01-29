@@ -11,7 +11,10 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	sharserver "gitlab.com/shar-workflow/shar/server/server"
 	"gitlab.com/shar-workflow/shar/server/tools/tracer"
+	"google.golang.org/protobuf/proto"
 	"os"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +58,25 @@ func TestSimple(t *testing.T) {
 	if err != nil {
 		panic(fmt.Errorf("connect nats: %w", err))
 	}
+
+	sub, err := nc.Conn.Subscribe("RIZE.>", func(msg *nats.Msg) {
+		fmt.Println(msg.Subject)
+		if strings.HasSuffix(msg.Subject, "CompleteExecution") {
+			tst := &model.TestMessage{}
+			err := proto.Unmarshal(msg.Data, tst)
+			require.NoError(t, err)
+			fmt.Println(tst.WorkflowNumber)
+			v := reflect.ValueOf(tst).Elem()
+			y := v.FieldByName("unknownFields").Bytes()
+			assert.Equal(t, 0, len(y), "Unknown fields detected")
+		}
+	})
+	require.NoError(t, err)
+	defer sub.Unsubscribe()
+
+	routing, err := server.New(ctx, nc, tf)
+	require.NoError(t, err)
+	routing.Start()
 
 	rr, err := server.New(ctx, nc, tf)
 	if err != nil {

@@ -1025,3 +1025,7 @@ message TaskState {
   bytes vars = 2;
   string owner = 3;
 }
+
+message TestMessage {
+  string WorkflowNumber = 1;
+}

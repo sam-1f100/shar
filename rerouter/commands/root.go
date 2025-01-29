@@ -17,8 +17,8 @@ import (
 
 // RootCmd represents the base command when called without any subcommands
 var RootCmd = &cobra.Command{
-	Use:   "shar",
-	Short: "SHAR Server",
+	Use:   "rerouter",
+	Short: "SHAR Routing Server",
 	Long:  ``,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
@@ -52,7 +52,7 @@ var RootCmd = &cobra.Command{
 			panic(err)
 		}
 
-		tf := &config.TransformConfig{}
+		tf := &server.TransformConfig{}
 		if err := yaml.Unmarshal(b, tf); err != nil {
 			panic(err)
 		}

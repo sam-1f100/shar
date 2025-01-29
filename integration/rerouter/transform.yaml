@@ -13,9 +13,17 @@ transforms:
     input:
       - "WORKFLOW.*.State.Activity.Complete"
     output:
-      subject: "RIZE.{{phdr:nonExistant}}.Done"
+      subject: "RIZE.{{phdr:nonExistent}}.Done"
   - name: "BrokenTransform2"
     input:
       - "WORKFLOW.*.State.Activity.Execute"
     output:
       subject: "RIZE.{{subj:999}}.Start"
+  - name: "ProtoTransform1"
+    input:
+      - "WORKFLOW.*.State.Execution.Complete"
+    output:
+      subject: "RIZE.{{subj:1}.CompleteExecution"
+      proto-transform:
+        - name: "WorkflowId"
+          output: "WorkflowNumber"
