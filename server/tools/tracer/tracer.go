@@ -2,16 +2,13 @@ package tracer
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
 	"regexp"
-	"strings"
 )
 
 // OpenTrace represents a running trace.
@@ -34,8 +31,7 @@ func Trace(natsURL string) *OpenTrace {
 	r, _ := regexp.Compile(`^WORKFLOW\.[0-9a-zA-Z]+\.State\..*$`)
 
 	sub, err := nc.Subscribe("WORKFLOW.>", func(msg *nats.Msg) {
-		subject := msg.Subject
-		if r.MatchString(subject) {
+		if r.MatchString(msg.Subject) {
 			d := &model.WorkflowState{}
 			err := proto.Unmarshal(msg.Data, d)
 			if err != nil {
@@ -52,19 +48,9 @@ func Trace(natsURL string) *OpenTrace {
 				}
 				vrs = vrs + "]"
 			}
-			fmt.Println(subject, d.State, last4(d.ExecutionId), "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, d.ElementId, vrs)
-
-			//TODO Log the state here for traversal subjects!!!
-			if strings.Contains(subject, "Traversal.Execute") {
-				wfStateJs, err := json.Marshal(d)
-				if err != nil {
-					panic(err)
-				}
-				slog.Info("###", "wfStateJs", wfStateJs)
-			}
-
+			fmt.Println(msg.Subject, d.State, last4(d.ExecutionId), "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, d.ElementId, vrs)
 		} else {
-			fmt.Println(subject)
+			fmt.Println(msg.Subject)
 		}
 	})
 	if err != nil {

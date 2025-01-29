@@ -2,22 +2,16 @@ package error
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
 	"os"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -194,9 +188,6 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 
 		fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
 
-		js, err := tst.GetJetstream()
-		require.NoError(t, err)
-
 		wfName := "ExclusiveGatewayRetry"
 
 		workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
@@ -207,7 +198,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0,
 			"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1,
 			"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2,
-			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.buildExcStage3(ns, js),
+			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.excStage3,
 		})
 
 		assert.Eventually(t, func() bool {
@@ -220,6 +211,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 		var fatalErrors []*model.FatalError
 		failedExecutionId := executionIds[1]
 		require.Eventually(t, func() bool {
+			var err error
 			fatalErrors, err = cl.GetFatalErrors(ctx, wfName, workflowId, failedExecutionId, "")
 			require.NoError(t, err)
 			//TODO parameterise this
@@ -519,59 +511,6 @@ func (d *fatalErrorHandledHandlerDef) excStage2(_ context.Context, _ task.JobCli
 	return newVars, nil
 }
 
-func (d *fatalErrorHandledHandlerDef) buildExcStage3(ns string, js jetstream.JetStream) func(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
-	return func(ctx context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
-		fmt.Println("Stage 3")
-
-		historyKv, err := js.KeyValue(ctx, namespace.PrefixWith(ns, messages.KvHistory))
-		require.NoError(d.test, err)
-		keyLister, err := historyKv.ListKeys(ctx)
-		require.NoError(d.test, err)
-
-		keysCh := keyLister.Keys()
-		for k := range keysCh {
-			historyEntry, err := historyKv.Get(ctx, k)
-			require.NoError(d.test, err)
-
-			processHistoryEntry := &model.ProcessHistoryEntry{}
-			err = proto.Unmarshal(historyEntry.Value(), processHistoryEntry)
-			require.NoError(d.test, err)
-
-			key := historyEntry.Key()
-			historySegments := strings.Split(key, ".")
-			processHistoryType := historySegments[len(historySegments)-1]
-			var processHistoryTypeName string
-			for name, processHistoryTypeVal := range model.ProcessHistoryType_value {
-				i, err := strconv.ParseInt(processHistoryType, 10, 32)
-				require.NoError(d.test, err)
-				if processHistoryTypeVal == int32(i) {
-					processHistoryTypeName = name
-				}
-			}
-
-			slog.Info("$$$", "historyEntry", key, "elementId", *processHistoryEntry.ElementId, "processHistoryTypeName", processHistoryTypeName)
-			if processHistoryTypeName == "activityExecute" {
-				wfState := workflow.WorkfFlowStateFrom(processHistoryEntry)
-				wfStateJs, err := json.Marshal(wfState)
-				require.NoError(d.test, err)
-				slog.Info("###", "activityExecuteWfSTate", wfStateJs)
-			}
-		}
-
-		blowUp, err := vars.GetBool("blowUp")
-		assert.NoError(d.test, err)
-
-		if blowUp {
-			panic(fmt.Errorf("fail this service task with fatal err"))
-		}
-
-		newVars := model.NewVars()
-		newVars.SetInt64("value3", 3)
-		return newVars, nil
-	}
-}
-
-// nolint: unused
 func (d *fatalErrorHandledHandlerDef) excStage3(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Stage 3")
 	blowUp, err := vars.GetBool("blowUp")
