@@ -51,10 +51,11 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 	}
 
 	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
-	wfName, workflowId, executionIds, _ := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+	wfName := "TestHandleFatalError"
+	workflowId, executionIds, _ := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
-		wfName:    "TestHandleFatalError",
+		wfName:    wfName,
 	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError})
 
 	assert.Eventually(t, func() bool {
@@ -115,10 +116,11 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	}
 
 	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
-	wfName, workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+	wfName := "TestHandleFatalError"
+	workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
-		wfName:    "TestHandleFatalError",
+		wfName:    wfName,
 	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar})
 
 	assert.Eventually(t, func() bool {
@@ -173,114 +175,174 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 
 func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	t.Parallel()
-
-	// Create a starting context
-	ctx := context.Background()
-
-	// Dial shar
-	ns := ksuid.New().String()
-	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
-	err := cl.Dial(ctx, tst.NatsURL)
-	require.NoError(t, err)
-
 	pId1 := int64(1)
 	pId2 := int64(2)
 
-	newVars1 := model.NewVars()
-	newVars1.SetBool("blowUp", false)
-	newVars1.SetInt64("pId", int64(pId1))
+	runFatallyErroringProcessesFn := func(ctx context.Context, ns string, cl *client.Client) (chan processCompletion, string, []*model.FatalError) { // run executions
+		newVars1 := model.NewVars()
+		newVars1.SetBool("blowUp", false)
+		newVars1.SetInt64("pId", int64(pId1))
 
-	newVars2 := model.NewVars()
-	newVars2.SetBool("blowUp", true)
-	newVars2.SetInt64("pId", int64(pId2))
+		newVars2 := model.NewVars()
+		newVars2.SetBool("blowUp", true)
+		newVars2.SetInt64("pId", int64(pId2))
 
-	execParams := []executionParams{
-		{startVars: newVars1, expectingFailure: false},
-		{startVars: newVars2, expectingFailure: true},
+		execParams := []executionParams{
+			{startVars: newVars1, expectingFailure: false},
+			{startVars: newVars2, expectingFailure: true},
+		}
+
+		fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+
+		js, err := tst.GetJetstream()
+		require.NoError(t, err)
+
+		wfName := "ExclusiveGatewayRetry"
+
+		workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+			processId: "Process_0ljss15",
+			bpmnFile:  "../../../testdata/gateway-exclusive-out-and-in-test-retry-from.bpmn",
+			wfName:    wfName,
+		}, map[string]task.ServiceFn{
+			"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0,
+			"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1,
+			"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2,
+			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.buildExcStage3(ns, js),
+		})
+
+		assert.Eventually(t, func() bool {
+			successExecutionId := executionIds[0]
+			fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, successExecutionId, "")
+			require.NoError(t, err)
+			return len(fatalErrors) == 0
+		}, 3*time.Second, 100*time.Millisecond)
+
+		var fatalErrors []*model.FatalError
+		failedExecutionId := executionIds[1]
+		require.Eventually(t, func() bool {
+			fatalErrors, err = cl.GetFatalErrors(ctx, wfName, workflowId, failedExecutionId, "")
+			require.NoError(t, err)
+			//TODO parameterise this
+			return len(fatalErrors) == 1 && fatalErrors[0].WorkflowState.ExecutionId == failedExecutionId
+		}, 3*time.Second, 100*time.Millisecond)
+
+		return completionChan, wfName, fatalErrors
 	}
 
-	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	type retryParams struct {
+		processInstanceId string
+		elementId         string
+		vars              []byte
+		priorElementId    string
+	}
 
-	js, err := tst.GetJetstream()
-	require.NoError(t, err)
+	retryFatallyErroredProcessFn := func(ctx context.Context, cl *client.Client, fatalErrors []*model.FatalError, buildRetryParamsFn func(context.Context, []*model.FatalError) retryParams, assertExpectedEerrorFn func(err error)) { //retry failures
+		//attempt the retry here!!!
+		params := buildRetryParamsFn(ctx, fatalErrors)
+		err := cl.RetryFromPriorElement(ctx, params.processInstanceId, params.elementId, params.vars, params.priorElementId)
+		assertExpectedEerrorFn(err)
+	}
 
-	wfName, workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
-		processId: "Process_0ljss15",
-		bpmnFile:  "../../../testdata/gateway-exclusive-out-and-in-test-retry-from.bpmn",
-		wfName:    "ExclusiveGatewayRetry",
-	}, map[string]task.ServiceFn{
-		"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0,
-		"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1,
-		"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2,
-		"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.buildExcStage3(ns, js),
-	})
+	assertExpectedRetryResult := func(ctx context.Context, cl *client.Client, completionChan chan processCompletion, wfName string) { //assert expected retry result
+		//assert receipt of completion msg for both original and retried executions
+		support.WaitForChan(t, completionChan, time.Second*20, func(ele processCompletion) {
+			pId, err := ele.vars.GetInt64("pId")
+			assert.NoError(t, err)
+			assert.Equal(t, pId1, pId)
+			//assert vals from stage 2
+			value1, err := ele.vars.GetInt64("value1")
+			assert.NoError(t, err)
+			assert.Equal(t, int64(11), value1)
+			value2, err := ele.vars.GetInt64("value2")
+			assert.NoError(t, err)
+			assert.Equal(t, int64(22), value2)
+		})
 
-	assert.Eventually(t, func() bool {
-		successExecutionId := executionIds[0]
-		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, successExecutionId, "")
-		require.NoError(t, err)
-		return len(fatalErrors) == 0
-	}, 3*time.Second, 100*time.Millisecond)
+		support.WaitForChan(t, completionChan, time.Second*20, func(ele processCompletion) {
+			pId, err := ele.vars.GetInt64("pId")
+			assert.NoError(t, err)
+			assert.Equal(t, pId2, pId)
+			//assert vals from stage 1
+			value1, err := ele.vars.GetInt64("value1")
+			assert.NoError(t, err)
+			assert.Equal(t, int64(1), value1)
+			value2, err := ele.vars.GetInt64("value2")
+			assert.NoError(t, err)
+			assert.Equal(t, int64(2), value2)
+		})
 
-	var fatalErrors []*model.FatalError
-	failedExecutionId := executionIds[1]
-	require.Eventually(t, func() bool {
-		fatalErrors, err = cl.GetFatalErrors(ctx, wfName, workflowId, failedExecutionId, "")
-		require.NoError(t, err)
-		return len(fatalErrors) == 1 && fatalErrors[0].WorkflowState.ExecutionId == failedExecutionId
-	}, 3*time.Second, 100*time.Millisecond)
+		//assert non existence of FatalError
+		assert.Eventually(t, func() bool {
+			fatalErrors, err := cl.GetFatalErrors(ctx, wfName, "", "", "")
+			require.NoError(t, err)
+			return len(fatalErrors) == 0
+		}, 3*time.Second, 100*time.Millisecond)
+	}
 
-	//attempt the retry here!!!
-	wfState := fatalErrors[0].WorkflowState
+	scenarios := map[string]struct {
+		buildRetryParams       func(ctx context.Context, fatalErrors []*model.FatalError) retryParams
+		assertExpectedRetryErr func(err error)
+		expectRetrySuccess     bool
+	}{
+		"successfully retries fatally errored process from prior element": {
+			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) retryParams {
+				wfState := fatalErrors[0].WorkflowState
 
-	decodedVars := model.NewVars()
-	err = decodedVars.Decode(ctx, wfState.Vars)
-	require.NoError(t, err)
+				decodedVars := model.NewVars()
+				err := decodedVars.Decode(ctx, wfState.Vars)
+				require.NoError(t, err)
 
-	decodedVars.SetBool("blowUp", false)
-	encodedVars, err := decodedVars.Encode(ctx)
-	require.NoError(t, err)
+				decodedVars.SetBool("blowUp", false)
+				encodedVars, err := decodedVars.Encode(ctx)
+				require.NoError(t, err)
 
-	err = cl.RetryFromPriorElement(ctx, wfState.ProcessInstanceId, wfState.ElementId, encodedVars, "Activity_1vtux4u")
-	require.NoError(t, err)
+				return retryParams{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars, priorElementId: "Activity_1vtux4u"}
+			},
+			assertExpectedRetryErr: func(err error) { require.NoError(t, err) },
+			expectRetrySuccess:     true,
+		},
+		"errors when there is no fatal error found for element": {
+			buildRetryParams: func(_ context.Context, fatalErrors []*model.FatalError) retryParams {
+				wfState := fatalErrors[0].WorkflowState
+				elementId := "invalidElementId"
+				return retryParams{processInstanceId: wfState.ProcessInstanceId, elementId: elementId, vars: wfState.Vars, priorElementId: "Activity_1vtux4u"}
+			},
+			assertExpectedRetryErr: func(err error) { require.ErrorContains(t, err, "unable to find fatal errored workflow to retry") },
+			expectRetrySuccess:     false,
+		},
+		"errors when attempting to retry from a non executed element": {
+			buildRetryParams: func(_ context.Context, fatalErrors []*model.FatalError) retryParams {
+				wfState := fatalErrors[0].WorkflowState
+				invalidPriorElement := "Event_0gzaaxbzz"
+				return retryParams{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: wfState.Vars, priorElementId: invalidPriorElement}
+			},
+			assertExpectedRetryErr: func(err error) { require.ErrorContains(t, err, "cannot find prior element to retry") },
+			expectRetrySuccess:     false,
+		},
+	}
 
-	//assert receipt of completion msg for both original and retried executions
-	support.WaitForChan(t, completionChan, time.Second*20, func(ele processCompletion) {
-		pId, err := ele.vars.GetInt64("pId")
-		assert.NoError(t, err)
-		assert.Equal(t, pId1, pId)
-		//assert vals from stage 2
-		value1, err := ele.vars.GetInt64("value1")
-		assert.NoError(t, err)
-		assert.Equal(t, int64(11), value1)
-		value2, err := ele.vars.GetInt64("value2")
-		assert.NoError(t, err)
-		assert.Equal(t, int64(22), value2)
-	})
+	for name, testParams := range scenarios {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// Create a starting context
+			ctx := context.Background()
 
-	support.WaitForChan(t, completionChan, time.Second*20, func(ele processCompletion) {
-		pId, err := ele.vars.GetInt64("pId")
-		assert.NoError(t, err)
-		assert.Equal(t, pId2, pId)
-		//assert vals from stage 1
-		value1, err := ele.vars.GetInt64("value1")
-		assert.NoError(t, err)
-		assert.Equal(t, int64(1), value1)
-		value2, err := ele.vars.GetInt64("value2")
-		assert.NoError(t, err)
-		assert.Equal(t, int64(2), value2)
-	})
+			// Dial shar
+			ns := ksuid.New().String()
+			cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
+			err := cl.Dial(ctx, tst.NatsURL)
+			require.NoError(t, err)
 
-	//assert non existence of FatalError
-	assert.Eventually(t, func() bool {
-		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, failedExecutionId, "")
-		require.NoError(t, err)
-		return len(fatalErrors) == 0
-	}, 3*time.Second, 100*time.Millisecond)
+			completionChan, wfName, fatalErrors := runFatallyErroringProcessesFn(ctx, ns, cl)
+			retryFatallyErroredProcessFn(ctx, cl, fatalErrors, testParams.buildRetryParams, testParams.assertExpectedRetryErr)
+			if testParams.expectRetrySuccess {
+				assertExpectedRetryResult(ctx, cl, completionChan, wfName)
+			}
+		})
+	}
+
 }
 
-//TODO validate against being able to retry from a non prior element
-//TODO do I validate against non existing fatal err???
 //TODO retry from an element within a branch of the gateway
 
 type processCompletion struct {
@@ -293,14 +355,13 @@ type bpmnDetails struct {
 	wfName    string
 }
 
-func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, string, map[int]string, chan processCompletion) {
+func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, map[int]string, chan processCompletion) {
 	var err error
 	// Register service tasks
 	for svcTaskSpecFile, svcTaskFn := range svcTasks {
 		_, err = support.RegisterTaskYamlFile(ctx, cl, svcTaskSpecFile, svcTaskFn)
 		require.NoError(d.test, err)
 	}
-
 	processId := bpmnDetails.processId
 
 	processCompletionChannel := make(chan processCompletion)
@@ -308,7 +369,6 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 		processCompletionChannel <- processCompletion{vars}
 	})
 	require.NoError(d.test, err)
-
 	// Load BPMN workflow
 	b, err := os.ReadFile(bpmnDetails.bpmnFile)
 	require.NoError(d.test, err)
@@ -316,8 +376,7 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 	if _, err := cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: wfName, WorkflowBPMN: b}); err != nil {
 		panic(err)
 	}
-
-	workflowId := getWorkflowIdFrom(d.test, ctx, cl, wfName)
+	workflowId := getWorkflowIdFrom(d.test, ctx, cl, bpmnDetails.wfName)
 
 	executionIds := make(map[int]string, len(executionParams))
 
@@ -345,11 +404,11 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 			// wait for the fatal err to appear
 			support.WaitForChan(d.test, d.fatalErr, 20*time.Second)
 
-			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", wfName, workflowId, executionId)
+			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", bpmnDetails.wfName, workflowId, executionId)
 			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, d.test)
 		}
 	}
-	return wfName, workflowId, executionIds, processCompletionChannel
+	return workflowId, executionIds, processCompletionChannel
 }
 
 func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *testing.T) {

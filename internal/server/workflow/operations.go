@@ -2297,9 +2297,13 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 			retryState.Vars = vars
 		}
 	} else {
-		history, err := s.historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, elementId)
+		history, err := s.historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, priorElementId)
 		if err != nil {
 			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+		}
+
+		if history == nil {
+			return fmt.Errorf("cannot find prior element to retry")
 		}
 
 		retryState = WorkfFlowStateFrom(history)
@@ -2329,6 +2333,11 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 
 	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx)), retryState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)
+	}
+
+	// delete the FatalError from the fatal err KV!
+	if err := s.DeleteFatalError(ctx, fatalErr.WorkflowState); err != nil {
+		return fmt.Errorf("job retry failed to delete fatal err: %w", err)
 	}
 
 	return nil

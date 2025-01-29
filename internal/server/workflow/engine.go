@@ -1231,11 +1231,6 @@ func (s *Engine) processActivityRetry(ctx context.Context) error {
 			return false, fmt.Errorf("job retry failed to publish workflow state: %w", err)
 		}
 
-		// delete the FatalError from the fatal err KV!
-		if err := s.operations.DeleteFatalError(ctx, state); err != nil {
-			return false, fmt.Errorf("job retry failed to delete fatal err: %w", err)
-		}
-
 		return true, nil
 	}, s.operations.SignalFatalErrorPause)
 
