@@ -7,11 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/nats-io/nats.go/jetstream"
-	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/nats-io/nats.go/jetstream"
+	model2 "gitlab.com/shar-workflow/shar/internal/model"
 
 	"github.com/nats-io/nats.go"
 	"github.com/segmentio/ksuid"
@@ -86,13 +87,13 @@ type Server struct {
 }
 
 // New creates a new telemetry server.
-func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType jetstream.StorageType, exp Exporter) *Server {
+func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType jetstream.StorageType, exp Exporter, cfg *config.Settings) *Server {
 	// Define our resource
 	res := resource.NewWithAttributes(
 		semconv.SchemaURL,
 		semconv.ServiceNameKey.String(service),
-		attribute.String("environment", environment),
-		attribute.Int64("ID", id),
+		attribute.String("environment", cfg.Environment),
+		attribute.String("host.id", cfg.HostID),
 	)
 
 	if err := setup.Nats(ctx, nc, js, storageType, NatsConfig, true, namespace.Default); err != nil {
@@ -108,7 +109,6 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 			"workflow_state",
 			metric.WithDescription("how many workflow state messages have been received, tagged by subject"),
 		)
-
 	if err != nil {
 		slog.Error("err getting meter provider meter counter", "err", err.Error())
 	}
