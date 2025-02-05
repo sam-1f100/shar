@@ -41,9 +41,7 @@ import (
 )
 
 const (
-	service     = "shar"
-	environment = "production"
-	id          = 1
+	service = "shar"
 )
 
 // NatsConfig holds the current configuration of the SHAR Telemetry Server
