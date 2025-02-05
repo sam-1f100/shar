@@ -4,6 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/client"
@@ -14,14 +24,6 @@ import (
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/telemetry/config"
-	"os"
-	"path/filepath"
-	"reflect"
-	"strconv"
-	"strings"
-	"sync"
-	"testing"
-	"time"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/stretchr/testify/assert"
@@ -34,7 +36,6 @@ import (
 	server2 "gitlab.com/shar-workflow/shar/telemetry/server"
 	zensvr "gitlab.com/shar-workflow/shar/zen-shar/server"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
 )
 
 const (
@@ -109,9 +110,9 @@ func NewIntegration(trace bool, packageName string, WithTelemetry server2.Export
 
 // Setup - sets up the test NATS and SHAR servers.
 func (s *Integration) Setup() {
-	//t.Setenv(NATS_SERVER_IMAGE_URL_ENV_VAR_NAME, "nats:2.9.20")
-	//t.Setenv(SHAR_SERVER_IMAGE_URL_ENV_VAR_NAME, "local/shar-server:0.0.1-SNAPSHOT")
-	//t.Setenv(NATS_PERSIST_ENV_VAR_NAME, "true")
+	// t.Setenv(NATS_SERVER_IMAGE_URL_ENV_VAR_NAME, "nats:2.9.20")
+	// t.Setenv(SHAR_SERVER_IMAGE_URL_ENV_VAR_NAME, "local/shar-server:0.0.1-SNAPSHOT")
+	// t.Setenv(NATS_PERSIST_ENV_VAR_NAME, "true")
 
 	if s.TestRunnable != nil {
 		runnable, skipReason := s.TestRunnable()
@@ -122,10 +123,10 @@ func (s *Integration) Setup() {
 
 	if IsSharContainerised() && !IsNatsContainerised() {
 		s.setupContainerServersFailedFn("invalid shar/nats server container/in process combination")
-		//the combo of in container shar/in process nats will lead to problems as
-		//in container shar will persist nats data to disk - an issue if subsequent tests
-		//try to run against a nats instance that has previously written state to disk
-		//This might cause issues as data from different tests might interfere with each other
+		// the combo of in container shar/in process nats will lead to problems as
+		// in container shar will persist nats data to disk - an issue if subsequent tests
+		// try to run against a nats instance that has previously written state to disk
+		// This might cause issues as data from different tests might interfere with each other
 	}
 
 	if IsNatsPersist() && !IsNatsContainerised() {
@@ -144,7 +145,7 @@ func (s *Integration) Setup() {
 		zensvrOptions = append(zensvrOptions, zensvr.WithNatsPersistHostPath(natsStateDirForTest))
 	}
 
-	//zensvrOptions = append(zensvrOptions,zensvr.WithSharServerTelemetry("console"))
+	// zensvrOptions = append(zensvrOptions,zensvr.WithSharServerTelemetry("console"))
 	ss, nmSpc, err := zensvr.GetServers(20, s.authZFn, s.authNFn, zensvrOptions...)
 
 	level := slog.LevelDebug
@@ -187,7 +188,7 @@ func (s *Integration) Setup() {
 			slog.Error("###failed to init metrics", "err", err.Error())
 		}
 
-		s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, s.WithTelemetry)
+		s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, s.WithTelemetry, cfg)
 
 		err = s.testTelemetry.Listen()
 		s.telemtryFailedHandlerFn(err)
@@ -204,7 +205,7 @@ func (s *Integration) natsStateDirForTestableUnit(name string) string {
 	natsPersistHostRootForTest := fmt.Sprintf("%snats-store/%s/", os.Getenv("TMPDIR"), name)
 	slog.Info(fmt.Sprintf("### natsPersistHostRootForTest is %s ", natsPersistHostRootForTest))
 
-	//dir name is the dir creation time epoch millis, sorted asc, if it exists
+	// dir name is the dir creation time epoch millis, sorted asc, if it exists
 	dataDirectories, err := os.ReadDir(natsPersistHostRootForTest)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -231,12 +232,12 @@ func (s *Integration) natsStateDirForTestableUnit(name string) string {
 		}
 	}
 
-	if latestDir == 0 { //there are no prior data dirs, need to create one
+	if latestDir == 0 { // there are no prior data dirs, need to create one
 		latestDir = now.UnixMilli()
 	}
 
 	natsStateDirForTest := fmt.Sprintf("%s%d/", natsPersistHostRootForTest, latestDir)
-	if err := os.MkdirAll(filepath.Dir(natsStateDirForTest), 0777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(natsStateDirForTest), 0o777); err != nil {
 		panic(fmt.Errorf("failed creating nats state dir: %w", err))
 	}
 
@@ -333,7 +334,7 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 			ns.PrefixWith(namespace, messages.KvTaskSpecVersions),
 			ns.PrefixWith(namespace, messages.KvProcess),
 			ns.PrefixWith(namespace, messages.KvClients):
-			//noop
+			// noop
 		default:
 			if len(keys) > 0 {
 				sc := spew.ConfigState{
