@@ -15,6 +15,7 @@ type Settings struct {
 	JetStreamDomain      string `env:"SHAR_JETSTREAM_DOMAIN" envDefault:""`
 	HostID               string `env:"HOST_ID" envDefault:"localhost"`
 	Environment          string `env:"ENVIRONMENT" envDefault:"dev"`
+	SplashEnabled        string `env:"SHAR_TELEMETRY_SPLASH" envDefault:"true"`
 }
 
 // GetEnvironment pulls the active settings into a settings struct.
