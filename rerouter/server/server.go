@@ -11,6 +11,7 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"os"
 	"time"
 )
 
@@ -20,6 +21,7 @@ type Server struct {
 	processHeadersKV jetstream.KeyValue
 	headerCap        jetstream.Consumer
 	headerConsumeCtx jetstream.ConsumeContext
+	Models           map[string][]byte
 }
 
 func (s Server) Start() {
@@ -70,11 +72,22 @@ func New(ctx context.Context, nc *natz.NatsConnConfiguration, transforms *Transf
 	if err != nil {
 		panic(fmt.Errorf("create ristretto cache: %w", err))
 	}
+	models := make(map[string][]byte)
+	for k, v := range transforms.Models {
+		b, err := os.ReadFile(v)
+		if err != nil {
+			return nil, fmt.Errorf("read model %s: %w", v, err)
+		}
+		models[k] = b
+	}
 	s := &Server{
+		Models:     models,
 		Transforms: transforms,
 		cache:      ristrettoCache,
 	}
-	transforms.initialize(s)
+	if err := transforms.initialize(s); err != nil {
+		return nil, fmt.Errorf("transform initialize: %w", err)
+	}
 	js, err := jetstream.New(nc.Conn)
 	if err != nil {
 		return nil, err

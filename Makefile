@@ -28,6 +28,11 @@ proto: .FORCE
 	#build/natz-proto-gen-go proto/shar-workflow/models.proto --module-namespace="gitlab.com/shar-workflow/shar" --output-package="internal/natsrpc" --message-prefix "WORKFLOW.Api."
 	cd model/protodoc && go build
 	model/protodoc/protodoc
+	@echo "\033[92mBuild Models\033[0m"
+	mkdir -p build/pb
+	protoc proto/shar-workflow/models.proto --descriptor_set_out=build/pb/shar-models.pb
+	cp build/pb/shar-models.pb integration/rerouter
+	cp build/pb/shar-models.pb rerouter/cmd/rerouter/models
 server: .FORCE proto
 	@echo "\033[92mCopying files\033[0m"
 	mkdir -p build/server
@@ -67,7 +72,7 @@ clean: .FORCE
 generated-code: proto .FORCE
 	mockery
 ci-pipeline-test: clean configure test .FORCE
-test: proto generated-code server tracing examples .FORCE
+test: proto generated-code server tracing examples pb .FORCE
 	golangci-lint cache clean
 	@echo "\033[92mLinting\033[0m"
 	golangci-lint run -v -E gosec -E revive -E ireturn --timeout 5m0s

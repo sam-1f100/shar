@@ -1,6 +1,6 @@
 syntax = "proto3";
 option go_package = "gitlab.com/shar-workflow/shar/model";
-
+package shar;
 
 //import "google/protobuf/timestamp.proto";
 //import "google/protobuf/duration.proto";
@@ -1027,5 +1027,5 @@ message TaskState {
 }
 
 message TestMessage {
-  string WorkflowNumber = 1;
+  string workflowNumber = 1;
 }

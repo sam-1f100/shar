@@ -1,6 +1,9 @@
+models:
+  "shar" : "models/shar-models.pb"
 transforms:
   - name: "JobExecute"
     input:
       - "WORKFLOW.*.Job.Execute.*"
     output:
       subject: "TEST.{{subj:2}}.{{subj:3}}.{{subj:4}}.{{subj:1}}"
+    transform:

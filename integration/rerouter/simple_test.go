@@ -10,7 +10,6 @@ import (
 	"gitlab.com/shar-workflow/shar/rerouter/server"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	sharserver "gitlab.com/shar-workflow/shar/server/server"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"google.golang.org/protobuf/proto"
 	"os"
 	"reflect"
@@ -38,8 +37,8 @@ func TestSimple(t *testing.T) {
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
-	trace := tracer.Trace(tst.NatsURL)
-	defer trace.Close()
+	//trace := tracer.Trace(tst.NatsURL)
+	//defer trace.Close()
 
 	// create a re-router server
 	cfg, err := os.ReadFile("transform.yaml")
@@ -49,15 +48,19 @@ func TestSimple(t *testing.T) {
 		panic(err)
 	}
 
-	tf := &server.TransformConfig{}
-	if err := yaml.Unmarshal(cfg, tf); err != nil {
-		panic(err)
-	}
-
 	nc, err := sharserver.ConnectNats("", tst.NatsURL, []nats.Option{nats.MaxReconnects(-1)}, false)
 	if err != nil {
 		panic(fmt.Errorf("connect nats: %w", err))
 	}
+
+	tf := &server.TransformConfig{}
+	if err := yaml.Unmarshal(cfg, tf); err != nil {
+		panic(err)
+	}
+	require.NoError(t, err)
+	routing, err := server.New(ctx, nc, tf)
+	require.NoError(t, err)
+	routing.Start()
 
 	sub, err := nc.Conn.Subscribe("RIZE.>", func(msg *nats.Msg) {
 		fmt.Println(msg.Subject)
@@ -73,10 +76,6 @@ func TestSimple(t *testing.T) {
 	})
 	require.NoError(t, err)
 	defer sub.Unsubscribe()
-
-	routing, err := server.New(ctx, nc, tf)
-	require.NoError(t, err)
-	routing.Start()
 
 	rr, err := server.New(ctx, nc, tf)
 	if err != nil {

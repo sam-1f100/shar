@@ -2,21 +2,27 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/prototransform"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 )
 
 type TransformConfig struct {
-	Transforms []Transform `yaml:"transforms"`
+	Models     map[string]string `yaml:"models"`
+	Transforms []Transform       `yaml:"transforms"`
 }
 
-type TransformOutput struct {
-	Subject string `yaml:"subject"`
+type ProtoTransform struct {
+	Input  string            `yaml:"input"`
+	Output string            `yaml:"output"`
+	Fields map[string]string `yaml:"fields"`
 }
 
 type TransformMapping struct {
@@ -26,10 +32,9 @@ type TransformMapping struct {
 }
 
 type Transform struct {
-	Name                  string           `yaml:"name"`
-	Input                 []string         `yaml:"input"`
-	Output                TransformOutput  `yaml:"output"`
-	Mapping               TransformMapping `yaml:"mapping"`
+	Name                  string          `yaml:"name"`
+	Input                 []string        `yaml:"input"`
+	Output                TransformOutput `yaml:"output"`
 	parts                 []domainTransform
 	buffer                [][2]int
 	newSubject            []rune
@@ -38,6 +43,12 @@ type Transform struct {
 	structure             bool
 	mapped                bool
 	server                *Server
+	protoTransform        *prototransform.Transformer
+}
+
+type TransformOutput struct {
+	Subject        string          `yaml:"subject"`
+	ProtoTransform *ProtoTransform `yaml:"proto_transform"`
 }
 
 type domainTransform struct {
@@ -54,7 +65,14 @@ const (
 	ProcessInstanceHeader
 )
 
-func (tc *TransformConfig) initialize(s *Server) {
+func (tc *TransformConfig) initialize(s *Server) error {
+	for k, v := range tc.Models {
+		b, err := os.ReadFile(v)
+		if err != nil {
+			return fmt.Errorf("failed to read proto model file %s: %w", v, err)
+		}
+		s.Models[k] = b
+	}
 	for k, t := range tc.Transforms {
 		ret := make([]domainTransform, 0, 32)
 		ft := [32][2]int{}
@@ -107,7 +125,50 @@ func (tc *TransformConfig) initialize(s *Server) {
 		tc.Transforms[k].parts = ret
 		tc.Transforms[k].newSubject = make([]rune, 0, 256)
 		tc.Transforms[k].server = s
+		if tr := &tc.Transforms[k]; tr.Output.ProtoTransform != nil {
+			models := make(map[string][]byte)
+			inMessage := tr.Output.ProtoTransform.Input
+			outMessage := tr.Output.ProtoTransform.Output
+			tr.structure = true
+			if pos := strings.Index(tr.Output.ProtoTransform.Input, "."); pos > -1 {
+				//inMessage = tr.Output.ProtoTransform.Input[pos+1:]
+				ns := tr.Output.ProtoTransform.Input[:pos]
+				rawModel := s.Models[ns]
+				if rawModel == nil {
+					if ns != "shar" {
+						return fmt.Errorf("model %s not found", ns)
+					}
+				} else {
+					models[ns] = rawModel
+				}
+			}
+			if pos := strings.Index(tr.Output.ProtoTransform.Output, "."); pos > -1 {
+				//outMessage = tr.Output.ProtoTransform.Output[pos+1:]
+				ns := tr.Output.ProtoTransform.Output[:pos]
+				rawModel := s.Models[ns]
+				if rawModel == nil {
+					if ns != "shar" {
+						return fmt.Errorf("model %s not found", ns)
+					}
+				} else {
+					models[ns] = rawModel
+				}
+			}
+			arr := make([][]byte, 0, 32)
+			for _, i := range models {
+				arr = append(arr, i)
+			}
+			key := inMessage + "-" + outMessage
+			fields := make(map[string]map[string]string)
+			fields[key] = tr.Output.ProtoTransform.Fields
+			pt, err := prototransform.NewTransformer(fields, arr...)
+			if err != nil {
+				return fmt.Errorf("create proto transform: %w", err)
+			}
+			tr.protoTransform = &pt
+		}
 	}
+	return nil
 }
 
 func (t *Transform) Execute(ctx context.Context, msg jetstream.Msg) *nats.Msg {
@@ -161,10 +222,23 @@ func (t *Transform) Execute(ctx context.Context, msg jetstream.Msg) *nats.Msg {
 		return nil
 	}
 	msgSubj := string(newSubject[:len(newSubject)-1])
+	data := msg.Data()
+	if t.structure {
+		//for from, to := range t.Output.ProtoTransform.
+		str, err := t.protoTransform.TransformProtoBytes(ctx, t.Output.ProtoTransform.Input, msg.Data(), t.Output.ProtoTransform.Output)
+		if err != nil {
+			slog.Error("transformer", "error", err)
+			return nil
+		}
+		data, err = proto.Marshal(str)
+		if err != nil {
+			slog.Error("marshal proto", "error", err)
+		}
+	}
 	return &nats.Msg{
 		Subject: msgSubj,
 		Reply:   msg.Reply(),
 		Header:  msg.Headers(),
-		Data:    msg.Data(),
+		Data:    data,
 	}
 }

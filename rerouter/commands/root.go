@@ -64,7 +64,7 @@ var RootCmd = &cobra.Command{
 
 		ctx := context.Background()
 
-		server.New(ctx, nc, tf)
+		server.New(ctx, nc, tf, models)
 	},
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 
