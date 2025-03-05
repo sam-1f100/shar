@@ -372,26 +372,8 @@ enum ProcessHistoryType {
 
 message ProcessHistoryEntry {
   ProcessHistoryType itemType = 1;
-  optional string workflowId = 2;
-  optional string executionId = 3;
-  optional string elementId = 4;
-  optional string elementName = 15;
-  optional string processInstanceId = 5;
-  optional CancellationState cancellationState = 6;
-  bytes vars = 7;
-  optional WorkflowTimer timer = 8;
-  optional Error error = 9;
-  int64 unixTimeNano = 10;
-  optional string execute = 11;
-  repeated string id = 12;
-  bool compensating = 14;
-  string processId = 16;
-  map<string,SatisfiesGateway> satisfiesGatewayExpectation = 17; // SatisfiesGatewayExpectation - a list of gateways, and pathway covered that satisfy their expectations.
-  map<string,GatewayExpectations> gatewayExpectations = 18; // GatewayExpectations - a list of dynamic gateway expectations set during traversing from a divergent gateway with a reciprocal.
-  string workflowName = 19;
-  string previousActivity = 20; // PreviousActivity - the ID of the last activity
-  string previousElement = 21; // PreviousElement - the ID of the last element.
-  string elementType = 22; // ElementType - the type of element for this history entry
+  WorkflowState workflowState = 2;
+  bool compensating = 3;
 }
 
 message ProcessHistory {

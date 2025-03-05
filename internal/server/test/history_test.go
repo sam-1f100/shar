@@ -51,6 +51,6 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 		processHistoryEntry, err := historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, elementId)
 		require.NoError(t, err)
 		//assert we have the expected history entry
-		assert.Equal(t, trackingId, processHistoryEntry.Id[0])
+		assert.Equal(t, trackingId, processHistoryEntry.WorkflowState.Id[0])
 	}
 }

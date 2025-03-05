@@ -9,7 +9,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
-	"maps"
 	"strconv"
 	"strings"
 )
@@ -37,26 +36,8 @@ func (s *HistoryOperations) RecordHistory(ctx context.Context, state *model.Work
 	id := common.TrackingID(state.Id)
 	trackingId := id.ID()
 	e := &model.ProcessHistoryEntry{
-		Id:                          id,
-		ItemType:                    historyType,
-		WorkflowId:                  &state.WorkflowId,
-		ExecutionId:                 &state.ExecutionId,
-		ElementId:                   &state.ElementId,
-		ElementName:                 &state.ElementName,
-		ProcessInstanceId:           &state.ProcessInstanceId,
-		CancellationState:           &state.State,
-		Vars:                        state.Vars,
-		Timer:                       state.Timer,
-		Error:                       state.Error,
-		UnixTimeNano:                state.UnixTimeNano,
-		Execute:                     state.Execute,
-		ProcessId:                   state.ProcessId,
-		SatisfiesGatewayExpectation: maps.Clone(state.SatisfiesGatewayExpectation),
-		GatewayExpectations:         maps.Clone(state.GatewayExpectations),
-		WorkflowName:                state.WorkflowName,
-		PreviousElement:             state.PreviousElement,
-		PreviousActivity:            state.PreviousActivity,
-		ElementType:                 state.ElementType,
+		ItemType:      historyType,
+		WorkflowState: state,
 	}
 	newId := fmt.Sprintf("%s.%s.%d", state.ProcessInstanceId, trackingId, historyType)
 	if err := common.SaveObj(ctx, nsKVs.WfHistory, newId, e); err != nil {
@@ -281,7 +262,7 @@ func (s *HistoryOperations) GetProcessHistoryItemForElement(ctx context.Context,
 			if err := common.LoadObj(ctx, kvs.WfHistory, key, historyItem); err != nil {
 				return nil, fmt.Errorf("getting history item: %w", err)
 			}
-			if *historyItem.ElementId == elementId {
+			if historyItem.WorkflowState.ElementId == elementId {
 				return historyItem, nil
 			}
 		}

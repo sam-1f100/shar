@@ -609,7 +609,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	if err != nil {
 		return fmt.Errorf("complete job processor failed to get old state: %w", err)
 	}
-	oldState := WorkfFlowStateFrom(activityStart)
+	oldState := activityStart.WorkflowState
 
 	if err := vars.OutputVars(ctx, c.exprEngine, job.Vars, &oldState.Vars, el.OutputTransform); err != nil {
 		return fmt.Errorf("complete job processor failed to transform variables: %w", err)
@@ -633,28 +633,6 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	return nil
 }
 
-// WorkfFlowStateFrom creates a workflowState from a processhistory entry
-func WorkfFlowStateFrom(activityStart *model.ProcessHistoryEntry) *model.WorkflowState {
-	return &model.WorkflowState{
-		Id:                          activityStart.Id,
-		WorkflowId:                  *activityStart.WorkflowId,
-		ExecutionId:                 *activityStart.ExecutionId,
-		ElementId:                   *activityStart.ElementId,
-		ProcessInstanceId:           *activityStart.ProcessInstanceId,
-		State:                       *activityStart.CancellationState,
-		Vars:                        activityStart.Vars,
-		Timer:                       activityStart.Timer,
-		Error:                       activityStart.Error,
-		UnixTimeNano:                activityStart.UnixTimeNano,
-		Execute:                     activityStart.Execute,
-		ProcessId:                   activityStart.ProcessId,
-		SatisfiesGatewayExpectation: activityStart.SatisfiesGatewayExpectation,
-		GatewayExpectations:         activityStart.GatewayExpectations,
-		WorkflowName:                activityStart.WorkflowName,
-		ElementType:                 activityStart.ElementType,
-	}
-}
-
 func engineErr(ctx context.Context, msg string, err error, z ...any) error {
 	log := logx.FromContext(ctx)
 	z = append(z, "error", err.Error())
@@ -671,7 +649,7 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 		log.Warn("old var state not found", slog.Any("error", err))
 	} else if err != nil {
 		return fmt.Errorf("activity complete processor failed to get old state: %w", err)
-	} else if *old.CancellationState == model.CancellationState_obsolete && state.State == model.CancellationState_obsolete {
+	} else if old.WorkflowState.State == model.CancellationState_obsolete && state.State == model.CancellationState_obsolete {
 		return nil
 	}
 

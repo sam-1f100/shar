@@ -2086,7 +2086,7 @@ func (s *Operations) GetCompensationInputVariables(ctx context.Context, processI
 	if err != nil {
 		return nil, fmt.Errorf("get compensation history entry: %w", err)
 	}
-	return entry.Vars, nil
+	return entry.WorkflowState.Vars, nil
 }
 
 // GetCompensationOutputVariables is a method of the Operations struct that retrieves the original output variables
@@ -2097,7 +2097,7 @@ func (s *Operations) GetCompensationOutputVariables(ctx context.Context, process
 	if err != nil {
 		return nil, fmt.Errorf("get compensation history entry: %w", err)
 	}
-	return entry.Vars, nil
+	return entry.WorkflowState.Vars, nil
 }
 
 // HandleWorkflowError handles a workflow error by looking up the error definitions in the workflow,
@@ -2169,7 +2169,7 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 	if err != nil {
 		return fmt.Errorf("get activity start state for handle workflow error: %w", err)
 	}
-	if err := vars.OutputVars(ctx, c.exprEngine, inVars, &activityStart.Vars, caughtError.OutputTransform); err != nil {
+	if err := vars.OutputVars(ctx, c.exprEngine, inVars, &activityStart.WorkflowState.Vars, caughtError.OutputTransform); err != nil {
 		return &errors.ErrWorkflowFatal{Err: err}
 	}
 	if err := c.PublishWorkflowState(ctx, messages.WorkflowTraversalExecute, &model.WorkflowState{
@@ -2180,7 +2180,7 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 		//WorkflowInstanceId: state.WorkflowInstanceId,
 		ExecutionId:       state.ExecutionId,
 		Id:                common.TrackingID(state.Id).Pop().Pop(),
-		Vars:              activityStart.Vars,
+		Vars:              activityStart.WorkflowState.Vars,
 		WorkflowName:      wf.Name,
 		ProcessInstanceId: state.ProcessInstanceId,
 		ProcessId:         state.ProcessId,
@@ -2306,7 +2306,7 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 			return fmt.Errorf("cannot find prior element to retry")
 		}
 
-		retryState = WorkfFlowStateFrom(history)
+		retryState = history.WorkflowState
 
 		if vars != nil {
 			vrs := model2.NewServerVars()
