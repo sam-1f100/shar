@@ -967,6 +967,7 @@ func (c *Client) RegisterProcessComplete(processId string, fn task2.ProcessTermi
 	return nil
 }
 
+// RegisterFatalErrorListener registers a fatal err callback fn
 func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener func(ctx context.Context, fatalError *model.FatalError)) {
 	c.fatalErrorListeners[processId] = fatalErrListener
 }
