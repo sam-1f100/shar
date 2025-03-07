@@ -50,6 +50,7 @@ import (
 
 // HeartBeatInterval defines the time between client heartbeats.
 const HeartBeatInterval = 1 * time.Second
+const fatalErrorConsumerNamePrefix = "FatalErrorConsumer_"
 
 type jobClient struct {
 	cl                *Client
@@ -146,6 +147,7 @@ type Client struct {
 	listenTasks                     map[string]struct{}
 	msgListenTasks                  map[string]struct{}
 	proCompleteTasks                map[string]*task2.FnDef
+	fatalErrorListeners             map[string]task2.FatalErrorListenerFn
 	txJS                            jetstream.JetStream
 	txCon                           *nats.Conn
 	concurrency                     int
@@ -189,6 +191,7 @@ func New(option ...ConfigurationOption) *Client {
 		listenTasks:                     make(map[string]struct{}),
 		msgListenTasks:                  make(map[string]struct{}),
 		proCompleteTasks:                make(map[string]*task2.FnDef),
+		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		userTaskSpec:                    make(map[string]*model.TaskSpec),
 		ns:                              ns.Default,
 		concurrency:                     10,
@@ -289,6 +292,18 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 		return fmt.Errorf("setting up end event queue")
 	}
 
+	fatalErrConsumerConfig := &jetstream.ConsumerConfig{
+		Durable:       fatalErrorConsumerNamePrefix + c.ns,
+		Description:   "Processing queue for fatal errors end",
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		AckWait:       30 * time.Second,
+		FilterSubject: subj.NS(messages.WorkflowSystemProcessFatalError, c.ns),
+		MaxAckPending: 65535,
+	}
+	if err := setup.EnsureConsumer(ctx, js, "WORKFLOW", *fatalErrConsumerConfig, false, c.storageType); err != nil {
+		return fmt.Errorf("fatal error consumer")
+	}
+
 	return nil
 }
 
@@ -375,6 +390,9 @@ func (c *Client) Listen(ctx context.Context) error {
 	}
 	c.listenTerm(ctx)
 	if err := c.listenProcessTerminate(ctx); err != nil {
+		return c.clientErr(ctx, err)
+	}
+	if err := c.listenFatalError(ctx); err != nil {
 		return c.clientErr(ctx, err)
 	}
 	if err := c.startHeart(ctx); err != nil {
@@ -611,6 +629,25 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 	}, nil)
 	if err != nil {
 		return fmt.Errorf("listen workflow complete process: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) listenFatalError(ctx context.Context) error {
+	closer := make(chan struct{}, 1)
+	err := common.Process(ctx, c.js, "WORKFLOW", fatalErrorConsumerNamePrefix+c.ns, closer, subj.NS(messages.WorkflowSystemProcessFatalError, c.ns), fatalErrorConsumerNamePrefix+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+		fatalErr := &model.FatalError{}
+		if err := proto.Unmarshal(msg.Data(), fatalErr); err != nil {
+			log.Error("proto unmarshal error", "error", err)
+			return true, fmt.Errorf("listenFatalError unmarshalling proto: %w", err)
+		}
+		if listenFatalErrFn, ok := c.fatalErrorListeners[fatalErr.WorkflowState.ProcessId]; ok {
+			listenFatalErrFn(ctx, fatalErr)
+		}
+		return true, nil
+	}, nil)
+	if err != nil {
+		return fmt.Errorf("listen fatal errors: %w", err)
 	}
 	return nil
 }
@@ -928,6 +965,10 @@ func (c *Client) clientErr(_ context.Context, err error) error {
 func (c *Client) RegisterProcessComplete(processId string, fn task2.ProcessTerminateFn) error {
 	c.proCompleteTasks[processId] = &task2.FnDef{Fn: fn, Type: task2.ExecutionTypeVars}
 	return nil
+}
+
+func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener func(ctx context.Context, fatalError *model.FatalError)) {
+	c.fatalErrorListeners[processId] = fatalErrListener
 }
 
 // GetProcessHistory gets the history for a process.

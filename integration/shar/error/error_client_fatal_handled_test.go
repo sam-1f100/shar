@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/subj"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"google.golang.org/protobuf/proto"
 	"log/slog"
 	"os"
 	"testing"
@@ -44,7 +42,7 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 		{startVars: model.NewVars(), expectingFailure: true},
 	}
 
-	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 	wfName := "TestHandleFatalError"
 	workflowId, executionIds, _ := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
 		processId: "SimpleProcess",
@@ -109,7 +107,7 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 		{startVars: newVars2, expectingFailure: true},
 	}
 
-	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 	wfName := "TestHandleFatalError"
 	workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
 		processId: "SimpleProcess",
@@ -186,7 +184,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			{startVars: newVars2, expectingFailure: true},
 		}
 
-		fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+		fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 
 		wfName := "ExclusiveGatewayRetry"
 
@@ -361,6 +359,11 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 		processCompletionChannel <- processCompletion{vars}
 	})
 	require.NoError(d.test, err)
+
+	cl.RegisterFatalErrorListener(processId, func(ctx context.Context, fatalError *model.FatalError) {
+		d.fatalErr <- fatalError
+	})
+
 	// Load BPMN workflow
 	b, err := os.ReadFile(bpmnDetails.bpmnFile)
 	require.NoError(d.test, err)
@@ -386,15 +389,9 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 		}()
 
 		if executionParam.expectingFailure {
-			support.ListenForMsg(support.ExpectedMessage{
-				T:             d.test,
-				NatsUrl:       tst.NatsURL,
-				Subject:       subj.NS(messages.WorkflowSystemProcessFatalError, ns),
-				CreateModelFn: func() proto.Message { return &model.FatalError{} },
-				MsgReceived:   d.fatalErr,
+			support.WaitForChan(d.test, d.fatalErr, 20*time.Second, func(fatalErr *model.FatalError) {
+				require.Equal(d.test, executionId, fatalErr.WorkflowState.ExecutionId)
 			})
-			// wait for the fatal err to appear
-			support.WaitForChan(d.test, d.fatalErr, 20*time.Second)
 
 			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", bpmnDetails.wfName, workflowId, executionId)
 			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, d.test)
@@ -415,7 +412,7 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
-	d := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan struct{})}
+	d := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 
 	// Register service tasks
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "../simple/simple_test_pause_on_retry_exhausted.yaml", d.willResultInRetryExhaustion)
@@ -429,8 +426,13 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 		panic(err)
 	}
 
+	processID := "SimpleProcess"
+	cl.RegisterFatalErrorListener(processID, func(ctx context.Context, fatalError *model.FatalError) {
+		d.fatalErr <- fatalError
+	})
+
 	// Launch the workflow
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: model.NewVars()})
+	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processID, Vars: model.NewVars()})
 	require.NoError(t, err)
 
 	workflowId := getWorkflowIdFrom(t, ctx, cl, wfName)
@@ -441,16 +443,10 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 		require.NoError(t, err)
 	}()
 
-	support.ListenForMsg(support.ExpectedMessage{
-		T:             t,
-		NatsUrl:       tst.NatsURL,
-		Subject:       subj.NS(messages.WorkflowSystemProcessFatalError, ns),
-		CreateModelFn: func() proto.Message { return &model.FatalError{} },
-		MsgReceived:   d.fatalErr,
-	})
-
 	// wait for the fatal err to appear
-	support.WaitForChan(t, d.fatalErr, 20*time.Second)
+	support.WaitForChan(t, d.fatalErr, 20*time.Second, func(ele *model.FatalError) {
+		require.Equal(t, executionId, ele.WorkflowState.ExecutionId)
+	})
 
 	expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", wfName, workflowId, executionId)
 	tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, t)
@@ -458,7 +454,7 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 
 type fatalErrorHandledHandlerDef struct {
 	test     *testing.T
-	fatalErr chan struct{}
+	fatalErr chan *model.FatalError
 }
 
 func willPanicAndCauseWorkflowFatalError(_ context.Context, _ task.JobClient, v model.Vars) (model.Vars, error) {
