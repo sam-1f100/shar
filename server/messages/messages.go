@@ -72,7 +72,7 @@ const (
 	WorkflowJobGatewayTaskReEnter     = "WORKFLOW.%s.State.Job.ReEnter.Gateway"           // WorkflowJobGatewayTaskReEnter is the state message subject for re entering an existing gateway task.
 	WorkflowJobGatewayTaskAbort       = "WORKFLOW.%s" + StateJobAbortGateway              // WorkflowJobGatewayTaskAbort is the state message subject for aborting a gateway task.
 	WorkflowJobGatewayTaskAwait       = "WORKFLOW.%s" + StateJobAwaitGateway              // WorkflowJobGatewayTaskAwait is the state message subject for waiting for all branches of a convergent gateway task.
-	WorkflowJobRetry                  = "WORKFLOW.%s.State.Job.Retry"                     //WorkflowJobRetry is the state message to attempt retry of a prior failed job
+	WorkflowActivityRetry             = "WORKFLOW.%s.State.Activity.Retry"                //WorkflowActivityRetry is the state message to attempt retry of a prior failed activity (initially a servicetask/job)
 	WorkflowLog                       = "WORKFLOW.%s" + StateLog                          // WorkflowLog is the state message subject for logging messages to a workflow activity.
 	WorkflowLogAll                    = "WORKFLOW.%s" + StateLog + ".*"                   // WorkflowLogAll is the wildcard state message subject for all logging messages.
 	WorkflowMessage                   = "WORKFLOW.%s.Message"                             // WorkflowMessage is the state message subject for all workflow messages.

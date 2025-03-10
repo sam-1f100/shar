@@ -41,6 +41,9 @@ type ProcessTerminateFn func(ctx context.Context, vars model.Vars, wfError *mode
 // SenderFn provides the signature for functions that can act as Workflow Message senders.
 type SenderFn func(ctx context.Context, client MessageClient, vars model.Vars) error
 
+// FatalErrorListenerFn is the signature of fatal error listener functions
+type FatalErrorListenerFn func(ctx context.Context, fatalError *model.FatalError)
+
 // ExecutionType defines the style of execution required for a function e.g. Strongly Typed, or vars Map[string]interface
 type ExecutionType int
 
