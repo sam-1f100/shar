@@ -122,15 +122,15 @@ func (idx *Index) Start() error {
 					defer txn.Discard()
 					for _, key := range indexKeys {
 						if err := txn.Set(key, []byte(u.Key())); err != nil {
-							return fmt.Errorf("delete key: %w", err)
+							return fmt.Errorf("put key: %w", err)
 						}
 					}
 					if err := txn.Commit(); err != nil {
-						return fmt.Errorf("commit deletes: %w", err)
+						return fmt.Errorf("commit puts: %w", err)
 					}
 					return nil
 				}(); err != nil {
-					slog.Error("delete index keys", "error", err)
+					slog.Error("put index keys", "error", err)
 				}
 			default:
 				slog.Error("unhandled operation", "opcode", u.Operation())
@@ -188,7 +188,7 @@ func (idx *Index) Fetch(ctx context.Context, prefix []byte, opts ...FetchOptsFn)
 		defer txn.Discard()
 		it := txn.NewIterator(opts)
 		defer it.Close()
-		defer close(retErr)
+		defer close(retErr) //this signals to clients things are "done" and there are no more items to recv
 		it.Seek(prefix)
 		if applyOpts.skip > 0 {
 			for i := 0; i < applyOpts.skip; i++ {

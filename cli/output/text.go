@@ -62,11 +62,11 @@ func (c *Text) OutputExecutionStatus(executionID string, states map[string][]*mo
 	for p, sts := range states {
 		ll = append(ll, pterm.LeveledListItem{Level: 0, Text: "Process ID: " + p})
 		for _, st := range sts {
-			ll = append(ll, pterm.LeveledListItem{Level: 0, Text: "Tracking ID: " + common.TrackingID(st.Id).ID()})
+			ll = append(ll, pterm.LeveledListItem{Level: 0, Text: "Tracking ID: " + common.TrackingID(st.WorkflowState.Id).ID()})
 			ll = append(ll, pterm.LeveledListItem{Level: 1, Text: "Element"})
-			ll = append(ll, pterm.LeveledListItem{Level: 2, Text: "ID: " + *st.ElementId})
-			ll = append(ll, pterm.LeveledListItem{Level: 1, Text: "Executing: " + readStringPtr(st.Execute)})
-			ll = append(ll, pterm.LeveledListItem{Level: 1, Text: "Since: " + time.Unix(0, st.UnixTimeNano).Format("“2006-01-02T15:04:05.999999999Z07:00”")})
+			ll = append(ll, pterm.LeveledListItem{Level: 2, Text: "ID: " + st.WorkflowState.ElementId})
+			ll = append(ll, pterm.LeveledListItem{Level: 1, Text: "Executing: " + readStringPtr(st.WorkflowState.Execute)})
+			ll = append(ll, pterm.LeveledListItem{Level: 1, Text: "Since: " + time.Unix(0, st.WorkflowState.UnixTimeNano).Format("“2006-01-02T15:04:05.999999999Z07:00”")})
 		}
 	}
 	root := putils.TreeFromLeveledList(ll)

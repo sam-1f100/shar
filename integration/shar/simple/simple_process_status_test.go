@@ -79,7 +79,7 @@ func (d *testSimpleProcessStatsHandlerDef) integrationSimple(ctx context.Context
 
 	slog.Info("###", "processHistory", processHistory)
 	assert.True(d.t, slices.IndexFunc(processHistory, func(entry *model.ProcessHistoryEntry) bool {
-		return *entry.Execute == "SimpleProcess"
+		return *entry.WorkflowState.Execute == "SimpleProcess"
 	}) >= 0, "expected process instance status to be svc task SimpleProcess")
 
 	fmt.Println("Hi")

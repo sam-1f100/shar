@@ -69,12 +69,14 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		return nil, fmt.Errorf("create natsService: %w", err)
 	}
 
-	workflowOperations, err := workflow.NewOperations(natsService, natsConnConfig)
+	historyOperations := workflow.NewHistoryOperations(natsService)
+
+	workflowOperations, err := workflow.NewOperations(natsService, historyOperations, natsConnConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
 	}
 
-	engine, err := workflow.New(natsService, workflowOperations, defaultServerOptions)
+	engine, err := workflow.New(natsService, workflowOperations, historyOperations, defaultServerOptions)
 	if err != nil {
 		slog.Error("create workflow engine", slog.String("error", err.Error()))
 		return nil, fmt.Errorf("create workflow engine: %w", err)
@@ -83,7 +85,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	listener := api.NewListener(natsConnConfig, defaultServerOptions)
 
 	auth := api.NewSharAuth(defaultServerOptions.ApiAuthorizer, defaultServerOptions.ApiAuthenticator, workflowOperations)
-	endpoints := api.NewEndpoints(workflowOperations, auth, listener)
+	endpoints := api.NewEndpoints(workflowOperations, historyOperations, auth, listener)
 
 	if err != nil {
 		return nil, fmt.Errorf("create api: %w", err)
