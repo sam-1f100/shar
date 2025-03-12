@@ -137,8 +137,8 @@ const (
 	WorkflowJobGatewayTaskAbort       = "WORKFLOW.%s" + StateJobAbortGateway
 	// WorkflowJobGatewayTaskAwait is the state message subject for waiting for all branches of a convergent gateway task.
 	WorkflowJobGatewayTaskAwait       = "WORKFLOW.%s" + StateJobAwaitGateway
-	//WorkflowJobRetry is the state message to attempt retry of a prior failed job
-	WorkflowJobRetry                  = "WORKFLOW.%s.State.Job.Retry"
+	//WorkflowActivityRetry is the state message to attempt retry of a prior failed activity (initially a servicetask/job)
+	WorkflowActivityRetry             = "WORKFLOW.%s.State.Activity.Retry"
 	// WorkflowLog is the state message subject for logging messages to a workflow activity.
 	WorkflowLog                       = "WORKFLOW.%s" + StateLog
 	// WorkflowLogAll is the wildcard state message subject for all logging messages.
