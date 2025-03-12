@@ -3,17 +3,13 @@ default: clean configure proto server tracing cli zen-shar
 configure:
 	@echo "\033[92mConfigure\033[0m"
 	go version
-	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.5
-	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
-	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.7
-	go install github.com/vektra/mockery/v2@v2.53.2
-	go install gotest.tools/gotestsum@v0.2.2
 	mkdir -p build
 	curl --insecure https://gitlab.com/shar-workflow/nats-proto-gen-go/-/archive/main/nats-proto-gen-go-main.tar.gz --output build/nats-proto-gen-go-main.tar.gz
 	cd build && rm -rf nats-proto-gen-go-main protogen
 	cd build && tar -zxvf nats-proto-gen-go-main.tar.gz #&& rm natz-proto-gen-go-main.tar.gz
 	cd build && mv nats-proto-gen-go-main protogen
 	cd build/protogen/cmd/nats-proto-gen-go && go build && cp nats-proto-gen-go ../../../
+	go install tool
 	#rm -rf natz-proto-gen-go
 
 all: proto server tracing cli zen-shar
