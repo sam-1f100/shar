@@ -7,19 +7,21 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/nats-io/nats.go/jetstream"
-	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
+	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -40,9 +42,14 @@ import (
 )
 
 const (
-	service     = "shar"
-	environment = "production"
-	id          = 1
+	service = "shar"
+)
+
+// The following variables are set by -ldflags at build time.
+var (
+	VersionTag string
+	CommitHash string
+	BuildDate  string
 )
 
 // NatsConfig holds the current configuration of the SHAR Telemetry Server
@@ -86,13 +93,49 @@ type Server struct {
 }
 
 // New creates a new telemetry server.
-func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType jetstream.StorageType, exp Exporter) *Server {
+func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType jetstream.StorageType, exp Exporter, cfg *config.Settings) *Server {
+	// Print the details to stdout of the current SHAR telemetry server if splash is enabled:
+	if cfg.SplashEnabled == "true" {
+		fmt.Printf(`
+███████╗██╗  ██╗ █████╗ ██████╗                                               
+██╔════╝██║  ██║██╔══██╗██╔══██╗                                              
+███████╗███████║███████║██████╔╝                                              
+╚════██║██╔══██║██╔══██║██╔══██╗                                              
+███████║██║  ██║██║  ██║██║  ██║                                              
+╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝                                              
+████████╗███████╗██╗     ███████╗███╗   ███╗███████╗████████╗██████╗ ██╗   ██╗
+╚══██╔══╝██╔════╝██║     ██╔════╝████╗ ████║██╔════╝╚══██╔══╝██╔══██╗╚██╗ ██╔╝
+   ██║   █████╗  ██║     █████╗  ██╔████╔██║█████╗     ██║   ██████╔╝ ╚████╔╝ 
+   ██║   ██╔══╝  ██║     ██╔══╝  ██║╚██╔╝██║██╔══╝     ██║   ██╔══██╗  ╚██╔╝  
+   ██║   ███████╗███████╗███████╗██║ ╚═╝ ██║███████╗   ██║   ██║  ██║   ██║   
+   ╚═╝   ╚══════╝╚══════╝╚══════╝╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝   ╚═╝   
+		` + "\n")
+
+		t := table.NewWriter()
+		t.SetStyle(table.StyleLight)
+		t.SetOutputMirror(os.Stdout)
+		t.AppendHeader(table.Row{"FIELD", "VALUE"})
+		t.Style().Options.SeparateRows = true
+		t.AppendRows([]table.Row{
+			{"Environment                ", cfg.Environment},
+			{"Build Time             ", BuildDate},
+			{"Commit SHA             ", CommitHash},
+			{"Host             ", cfg.HostID},
+			{"Nats URL               ", cfg.NatsURL},
+			{"Nats Jetstream Domain    ", cfg.JetStreamDomain},
+			{"Log Level    ", cfg.LogLevel},
+			{"Telemetry Endpoint     ", cfg.OTLPEndpoint},
+		}, table.RowConfig{AutoMerge: false})
+		t.AppendSeparator()
+		t.Render()
+	}
+
 	// Define our resource
 	res := resource.NewWithAttributes(
 		semconv.SchemaURL,
 		semconv.ServiceNameKey.String(service),
-		attribute.String("environment", environment),
-		attribute.Int64("ID", id),
+		attribute.String("environment", cfg.Environment),
+		attribute.String("host.id", cfg.HostID),
 	)
 
 	if err := setup.Nats(ctx, nc, js, storageType, NatsConfig, true, namespace.Default); err != nil {
@@ -108,7 +151,6 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 			"workflow_state",
 			metric.WithDescription("how many workflow state messages have been received, tagged by subject"),
 		)
-
 	if err != nil {
 		slog.Error("err getting meter provider meter counter", "err", err.Error())
 	}
