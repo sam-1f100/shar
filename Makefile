@@ -5,8 +5,8 @@ configure:
 	go version
 	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.34.1
 	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.3.0
-	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.61.0
-	go install github.com/vektra/mockery/v2@v2.43.1
+	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.6
+	go install github.com/vektra/mockery/v2@v2.53.1
 	go install gotest.tools/gotestsum@latest
 	mkdir -p build
 	curl --insecure https://gitlab.com/shar-workflow/nats-proto-gen-go/-/archive/main/nats-proto-gen-go-main.tar.gz --output build/nats-proto-gen-go-main.tar.gz
@@ -72,7 +72,7 @@ clean: .FORCE
 generated-code: proto .FORCE
 	mockery
 ci-pipeline-test: clean configure test .FORCE
-test: proto generated-code server tracing examples pb .FORCE
+test: proto generated-code server tracing examples .FORCE
 	golangci-lint cache clean
 	@echo "\033[92mLinting\033[0m"
 	golangci-lint run -v -E gosec -E revive -E ireturn --timeout 5m0s

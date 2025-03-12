@@ -13,6 +13,8 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -23,6 +25,7 @@ var RootCmd = &cobra.Command{
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	Run: func(cmd *cobra.Command, args []string) {
+		fmt.Println(os.Getwd())
 		cfg, err := config.GetEnvironment()
 		if err != nil {
 			log.Fatal(err)
@@ -64,7 +67,14 @@ var RootCmd = &cobra.Command{
 
 		ctx := context.Background()
 
-		server.New(ctx, nc, tf, models)
+		svr, err := server.New(ctx, nc, tf)
+		if err != nil {
+			panic(fmt.Errorf("create server: %w", err))
+		}
+		defer svr.Stop()
+		sigChan := make(chan os.Signal,1)
+		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+		<-sigChan
 	},
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 

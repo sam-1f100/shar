@@ -91,8 +91,8 @@ func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) (chan 
 }
 
 func (c *Client) getUserTaskSpec(ctx context.Context, uid string) (*model.TaskSpec, error) {
-	if spec, ok := c.userTaskSpec[uid]; ok {
-		c.userTaskSpec[uid] = spec
+	if spec, ok := c.taskSpec[uid]; ok {
+		c.taskSpec[uid] = spec
 		return spec, nil
 	}
 	spec, err := c.GetTaskSpecByUID(ctx, uid)

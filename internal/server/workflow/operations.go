@@ -22,6 +22,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/common/version"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	"gitlab.com/shar-workflow/shar/internal"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
 	"gitlab.com/shar-workflow/shar/model"
@@ -1406,7 +1407,7 @@ func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string,
 	state.UnixTimeNano = time.Now().UnixNano()
 
 	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
-	msg.Header.Set("embargo", strconv.Itoa(c.Embargo))
+	msg.Header.Set(internal.EmbargoNatsHeader, strconv.Itoa(c.Embargo))
 	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
 	msg.Header.Set("Type", "*model.WorkflowState")
 	if c.headers != nil {
@@ -1445,7 +1446,7 @@ func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string,
 		log.Error("publish message", "error", err, slog.String("nats.msg.id", c.ID), slog.Any("state", state), slog.String("subject", msg.Subject))
 		return fmt.Errorf("publish workflow state message: %w", err)
 	}
-	
+
 	if stateName == subj.NS(messages.WorkflowJobUserTaskExecute, subj.GetNS(ctx)) {
 		if err := s.createUserTask(ctx, state); err != nil {
 			return fmt.Errorf("open user task during publish workflow state: %w", err)

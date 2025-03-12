@@ -33,7 +33,7 @@ func (cvah *ContextVarAwareHandler) Enabled(ctx context.Context, level slog.Leve
 
 // Handle implementation of slog.Handler interface
 func (cvah *ContextVarAwareHandler) Handle(ctx context.Context, r slog.Record) error {
-	for ctxVarKey, _ := range cvah.contextVarKeys {
+	for ctxVarKey := range cvah.contextVarKeys {
 		ctxVarVal := ctx.Value(ctxVarKey)
 		if ctxVarVal != nil {
 			r.Add(fmt.Sprintf("%v", ctxVarKey), ctxVarVal)

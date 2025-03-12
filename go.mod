@@ -25,7 +25,7 @@ require (
 	github.com/relvacode/iso8601 v1.4.0
 	github.com/segmentio/ksuid v1.0.4
 	github.com/spf13/cobra v1.8.1
-	github.com/stretchr/testify v1.9.0
+	github.com/stretchr/testify v1.10.0
 	github.com/testcontainers/testcontainers-go v0.33.0
 	github.com/vmihailenco/msgpack/v5 v5.4.1
 	github.com/yoheimuta/go-protoparser v3.4.0+incompatible

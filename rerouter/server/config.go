@@ -14,54 +14,67 @@ import (
 	"strings"
 )
 
+// TransformConfig represents the configuration structure for message transformations.
+// Models is a map of model names to file paths containing proto model definitions.
+// Transforms is a list of Transform rules for modifying message subjects and content.
 type TransformConfig struct {
 	Models     map[string]string `yaml:"models"`
 	Transforms []Transform       `yaml:"transforms"`
 }
 
+// ProtoTransform represents a transformation configuration for proto messages with specified input, output, and field mappings.
 type ProtoTransform struct {
 	Input  string            `yaml:"input"`
 	Output string            `yaml:"output"`
 	Fields map[string]string `yaml:"fields"`
 }
 
+// TransformMapping defines the structure for mapping transformations between a proto source and a target with specified fields.
 type TransformMapping struct {
 	ProtoSource string            `yaml:"proto-source"`
 	TargetName  string            `yaml:"target-name"`
 	Fields      map[string]string `yaml:"fields"`
 }
 
+// Transform represents a configuration for modifying messages, including their subject and content, based on specific rules.
 type Transform struct {
-	Name                  string          `yaml:"name"`
-	Input                 []string        `yaml:"input"`
-	Output                TransformOutput `yaml:"output"`
+	Name                  string          `yaml:"name"`   // Name is the name of the transform configuration, as specified in the YAML file.
+	Input                 []string        `yaml:"input"`  // Input defines the list of input subjects for the transform, as specified in the YAML configuration.
+	Output                TransformOutput `yaml:"output"` // Output defines the configuration for the transformed output, including the subject and optional ProtoTransform details.
 	parts                 []domainTransform
 	buffer                [][2]int
 	newSubject            []rune
 	subject               bool
 	useSharProcessHeaders bool
 	structure             bool
-	mapped                bool
-	server                *Server
-	protoTransform        *prototransform.Transformer
+	//mapped                bool
+	server         *Server
+	protoTransform *prototransform.Transformer
 }
 
+// TransformOutput represents the configuration for the output of a transformation, including subject and proto options.
 type TransformOutput struct {
-	Subject        string          `yaml:"subject"`
-	ProtoTransform *ProtoTransform `yaml:"proto_transform"`
+	Subject        string          `yaml:"subject"`         // Subject defines the output subject for the transformed message as specified in the YAML configuration.
+	ProtoTransform *ProtoTransform `yaml:"proto_transform"` // ProtoTransform defines the configuration for transforming proto messages, including input, output, and field mappings.
 }
 
 type domainTransform struct {
-	Type        TransformType
+	Type        TransformType // TransformType represents the type of transformation applied to a domainTransform.
 	IntParam    int64
-	StringParam []rune
+	StringParam []rune // StringParam represents a slice of runes used to store string-related transformation parameters.
 }
+
+// TransformType defines an integer type representing various transformation types.
 type TransformType int
 
 const (
-	OriginalSubject TransformType = iota
+	// OriginalSubject represents the default unmodified subject in a transformation process.
+	OriginalSubject       TransformType = iota
+	// Constant represents a transform type used for including constant string values within a subject transformation process.
 	Constant
+	// Namespace represents a transform type used for namespace-based transformations within a subject.
 	Namespace
+	// ProcessInstanceHeader represents a transform type for including process instance headers within a subject transformation.
 	ProcessInstanceHeader
 )
 
@@ -154,23 +167,24 @@ func (tc *TransformConfig) initialize(s *Server) error {
 					models[ns] = rawModel
 				}
 			}
-			arr := make([][]byte, 0, 32)
-			for _, i := range models {
-				arr = append(arr, i)
-			}
+			//arr := make([][]byte, 0, 32)
+			//for _, i := range models {
+			//	arr = append(arr, i)
+			//}
 			key := inMessage + "-" + outMessage
 			fields := make(map[string]map[string]string)
 			fields[key] = tr.Output.ProtoTransform.Fields
-			pt, err := prototransform.NewTransformer(fields, arr...)
-			if err != nil {
-				return fmt.Errorf("create proto transform: %w", err)
-			}
-			tr.protoTransform = &pt
+			//pt, err := prototransform.NewTransformer(fields, arr...)
+			//if err != nil {
+			//	return fmt.Errorf("create proto transform: %w", err)
+			//}
+			//tr.protoTransform = &pt
 		}
 	}
 	return nil
 }
 
+// Execute processes a jetstream message, transforming its subject and optionally its data, returning a new nats.Msg.
 func (t *Transform) Execute(ctx context.Context, msg jetstream.Msg) *nats.Msg {
 	sr := []rune(msg.Subject())
 	l := len(sr)

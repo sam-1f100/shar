@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"log/slog"
 	"maps"
@@ -319,7 +320,7 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					continue
 				}
 				//          log.Debug("Process:"+traceName, slog.String("subject", msg[0].Subject))
-				if embargo := m.Headers().Get("embargo"); embargo != "" && embargo != "0" {
+				if embargo := m.Headers().Get(internal.EmbargoNatsHeader); embargo != "" && embargo != "0" {
 					e, err := strconv.Atoi(embargo)
 					if err != nil {
 						log.Error("bad embargo value", "error", err)
