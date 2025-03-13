@@ -1,0 +1,35 @@
+version: "1.0"
+kind: ServiceTask
+metadata:
+  type: SimpleSlice2
+  version: "0.1"
+  short: Sample simple process
+  description: An example process for integration tests
+  labels:
+  - test
+  - simple
+behaviour:
+  estimatedMaxDuration: 2343255
+  defaultRetry:
+    number: 30
+    strategy: 30000
+    initMilli: 30000
+    intervalMilli: 10000
+    maxMilli: 120000
+    defaultExceeded:
+      action: 3
+parameters:
+  input:
+  - name: ints
+    short: a set of ints
+    description: A test value to check that workflow variables are carried across.
+    type: int
+    collection: true
+    mandatory: true
+    validateExpr: =param["number"] matches "[0-9]*"
+    example: = 0
+  output:
+  - name: lastInt
+    short: a single int
+    type: int
+    example: = 1

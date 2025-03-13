@@ -51,6 +51,14 @@ func get[V any](vars *ClientVars, key string) (V, error) { //nolint:ireturn
 	if vars.vals[key] == nil {
 		return v, fmt.Errorf("workflow var %s found nil", key)
 	}
+	if t := reflect.TypeOf(v); t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.Slice {
+		vx := reflect.ValueOf(vars.vals[key]).Interface().([]interface{})
+		ret := reflect.MakeSlice(reflect.TypeOf(v).Elem(), len(vx), len(vx))
+		for i := 0; i < len(vx); i++ {
+			ret.Index(i).Set(reflect.ValueOf(vx[i]))
+		}
+		return ret.Interface().(V), nil
+	}
 
 	v, ok := vars.vals[key].(V)
 	if !ok {
@@ -66,6 +74,16 @@ func (vars *ClientVars) GetString(key string) (string, error) {
 	v, err := get[string](vars, key)
 	if err != nil {
 		return "", fmt.Errorf("getString: %w", err)
+	}
+	return v, nil
+}
+
+// GetStrings validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetStrings(key string) ([]string, error) {
+	v, err := get[[]string](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
 	}
 	return v, nil
 }
@@ -97,6 +115,16 @@ func (vars *ClientVars) GetInt64(key string) (int64, error) {
 	}
 }
 
+// GetInt64s validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetInt64s(key string) ([]int64, error) {
+	v, err := get[[]int64](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
+}
+
 // GetBool validates that a key has an underlying value in the map[int]interface{} vars
 // and safely returns the result.
 func (vars *ClientVars) GetBool(key string) (bool, error) {
@@ -107,14 +135,39 @@ func (vars *ClientVars) GetBool(key string) (bool, error) {
 	return v, nil
 }
 
+// GetBools validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetBools(key string) ([]bool, error) {
+	v, err := get[[]bool](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
+}
+
 // GetFloat64 validates that a key has an underlying value in the map[int]interface{} vars
 // and safely returns the result.
 func (vars *ClientVars) GetFloat64(key string) (float64, error) {
 	return get[float64](vars, key)
 }
 
+// GetFloat64s validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetFloat64s(key string) ([]float64, error) {
+	v, err := get[[]float64](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
+}
+
 // SetString sets a string value for the specified key in the Vars map.
 func (vars *ClientVars) SetString(key string, value string) {
+	vars.vals[key] = value
+}
+
+// SetStrings sets a string value for the specified key in the Vars map.
+func (vars *ClientVars) SetStrings(key string, value []string) {
 	vars.vals[key] = value
 }
 
@@ -123,13 +176,28 @@ func (vars *ClientVars) SetInt64(key string, value int64) {
 	vars.vals[key] = value
 }
 
+// SetInt64s sets an int64 value for the specified key in the Vars map.
+func (vars *ClientVars) SetInt64s(key string, value []int64) {
+	vars.vals[key] = value
+}
+
 // SetFloat64 sets a float64 value for the specified key in the Vars map.
 func (vars *ClientVars) SetFloat64(key string, value float64) {
 	vars.vals[key] = value
 }
 
+// SetFloat64s sets a float64 value for the specified key in the Vars map.
+func (vars *ClientVars) SetFloat64s(key string, value []float64) {
+	vars.vals[key] = value
+}
+
 // SetBool sets a boolean value for the specified key in the Vars map.
 func (vars *ClientVars) SetBool(key string, value bool) {
+	vars.vals[key] = value
+}
+
+// SetBools sets a boolean value for the specified key in the Vars map.
+func (vars *ClientVars) SetBools(key string, value []bool) {
 	vars.vals[key] = value
 }
 
