@@ -15,12 +15,21 @@ import (
 // ServerVars manages server variables with a map of key-value pairs.
 type ServerVars struct {
 	Vals map[string]any
+	spec *model.TaskSpec
 }
 
 // NewServerVars creates and returns a new instance of Vars,
 func NewServerVars() *ServerVars {
 	return &ServerVars{
 		Vals: make(map[string]any),
+	}
+}
+
+// NewServerVarsWithSpec creates and returns a new instance of Vars,
+func NewServerVarsWithSpec(spec *model.TaskSpec) *ServerVars {
+	return &ServerVars{
+		Vals: make(map[string]any),
+		spec: spec,
 	}
 }
 
@@ -34,6 +43,15 @@ func Get[V any](vars *ServerVars, key string) (V, error) { //nolint:ireturn
 		return v, fmt.Errorf("workflow var %s found nil", key)
 	}
 
+	typ := new(V)
+	if reflect.TypeOf(typ).Elem().Kind() == reflect.Slice {
+		vx := reflect.ValueOf(vars.Vals[key]).Interface().([]interface{})
+		ret := reflect.MakeSlice(reflect.TypeOf(typ).Elem(), len(vx), len(vx))
+		for i := 0; i < len(vx); i++ {
+			ret.Index(i).Set(reflect.ValueOf(vx[i]))
+		}
+		return ret.Interface().(V), nil
+	}
 	v, ok := vars.Vals[key].(V)
 	if !ok {
 		return v, fmt.Errorf("workflow var %s not present: %w", key, model.ErrVarNotFound)
@@ -48,6 +66,16 @@ func (vars *ServerVars) GetString(key string) (string, error) {
 	v, err := Get[string](vars, key)
 	if err != nil {
 		return "", fmt.Errorf("getString: %w", err)
+	}
+	return v, nil
+}
+
+// GetStrings validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ServerVars) GetStrings(key string) ([]string, error) {
+	v, err := Get[[]string](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getString: %w", err)
 	}
 	return v, nil
 }
@@ -79,6 +107,16 @@ func (vars *ServerVars) GetInt64(key string) (int64, error) {
 	}
 }
 
+// GetInt64s validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ServerVars) GetInt64s(key string) ([]int64, error) {
+	v, err := Get[[]int64](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getString: %w", err)
+	}
+	return v, nil
+}
+
 // GetBool validates that a key has an underlying value in the map[int]interface{} vars
 // and safely returns the result.
 func (vars *ServerVars) GetBool(key string) (bool, error) {
@@ -89,14 +127,39 @@ func (vars *ServerVars) GetBool(key string) (bool, error) {
 	return v, nil
 }
 
+// GetBools validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ServerVars) GetBools(key string) ([]bool, error) {
+	v, err := Get[[]bool](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getString: %w", err)
+	}
+	return v, nil
+}
+
 // GetFloat64 validates that a key has an underlying value in the map[int]interface{} vars
 // and safely returns the result.
 func (vars *ServerVars) GetFloat64(key string) (float64, error) {
 	return Get[float64](vars, key)
 }
 
+// GetFloat64s validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ServerVars) GetFloat64s(key string) ([]float64, error) {
+	v, err := Get[[]float64](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getString: %w", err)
+	}
+	return v, nil
+}
+
 // SetString sets a string value for the specified key in the Vars map.
 func (vars *ServerVars) SetString(key string, value string) {
+	vars.Vals[key] = value
+}
+
+// SetStrings sets a string value for the specified key in the Vars map.
+func (vars *ServerVars) SetStrings(key string, value []string) {
 	vars.Vals[key] = value
 }
 
@@ -105,13 +168,28 @@ func (vars *ServerVars) SetInt64(key string, value int64) {
 	vars.Vals[key] = value
 }
 
+// SetInt64s sets a string value for the specified key in the Vars map.
+func (vars *ServerVars) SetInt64s(key string, value []int64) {
+	vars.Vals[key] = value
+}
+
 // SetFloat64 sets a float64 value for the specified key in the Vars map.
 func (vars *ServerVars) SetFloat64(key string, value float64) {
 	vars.Vals[key] = value
 }
 
+// SetFloat64s sets a string value for the specified key in the Vars map.
+func (vars *ServerVars) SetFloat64s(key string, value []float64) {
+	vars.Vals[key] = value
+}
+
 // SetBool sets a boolean value for the specified key in the Vars map.
 func (vars *ServerVars) SetBool(key string, value bool) {
+	vars.Vals[key] = value
+}
+
+// SetBools sets a string value for the specified key in the Vars map.
+func (vars *ServerVars) SetBools(key string, value []bool) {
 	vars.Vals[key] = value
 }
 

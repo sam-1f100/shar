@@ -9,6 +9,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -55,7 +56,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 				}
 				for m := range msg.Messages() {
 					//				log.Debug("Process:"+traceName, slog.String("subject", msg[0].Subject))
-					embargoA := m.Headers().Get("embargo")
+					embargoA := m.Headers().Get(internal.EmbargoNatsHeader)
 					if embargoA == "" {
 						embargoA = "0"
 					}
