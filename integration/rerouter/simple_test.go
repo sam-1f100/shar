@@ -1,5 +1,5 @@
 package simple
-/*
+
 import (
 	"context"
 	"fmt"
@@ -25,7 +25,7 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 )
 
-func _TestSimple(t *testing.T) {
+func TestSimple(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
 	ctx := context.Background()
@@ -112,7 +112,7 @@ func _TestSimple(t *testing.T) {
 	time.Sleep(2 * time.Second)
 }
 
-type _testSimpleHandlerDef struct {
+type testSimpleHandlerDef struct {
 	t                *testing.T
 	finished         chan struct{}
 	trackingReceived chan struct{}
@@ -139,4 +139,3 @@ func (d *testSimpleHandlerDef) processEnd(_ context.Context, vars model.Vars, _ 
 	assert.Equal(d.t, int64(42), processVar)
 	close(d.finished)
 }
-*/

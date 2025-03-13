@@ -1,4 +1,7 @@
 with-expecter: True
+resolve-type-alias: False
+disable-version-string: True
+issue-845-fix: True
 inpackage: True
 dir: "{{.InterfaceDir}}"
 mockname: "Mock{{.InterfaceName}}"

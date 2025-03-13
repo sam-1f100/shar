@@ -9,14 +9,13 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"maps"
 	"os"
 	"strconv"
 	"strings"
 )
 
-// TransformConfig represents the configuration structure for message transformations.
-// Models is a map of model names to file paths containing proto model definitions.
-// Transforms is a list of Transform rules for modifying message subjects and content.
+// TransformConfig represents a configuration for managing message transformations and model mappings.
 type TransformConfig struct {
 	Models     map[string]string `yaml:"models"`
 	Transforms []Transform       `yaml:"transforms"`
@@ -27,13 +26,6 @@ type ProtoTransform struct {
 	Input  string            `yaml:"input"`
 	Output string            `yaml:"output"`
 	Fields map[string]string `yaml:"fields"`
-}
-
-// TransformMapping defines the structure for mapping transformations between a proto source and a target with specified fields.
-type TransformMapping struct {
-	ProtoSource string            `yaml:"proto-source"`
-	TargetName  string            `yaml:"target-name"`
-	Fields      map[string]string `yaml:"fields"`
 }
 
 // Transform represents a configuration for modifying messages, including their subject and content, based on specific rules.
@@ -69,7 +61,7 @@ type TransformType int
 
 const (
 	// OriginalSubject represents the default unmodified subject in a transformation process.
-	OriginalSubject       TransformType = iota
+	OriginalSubject TransformType = iota
 	// Constant represents a transform type used for including constant string values within a subject transformation process.
 	Constant
 	// Namespace represents a transform type used for namespace-based transformations within a subject.
@@ -171,14 +163,35 @@ func (tc *TransformConfig) initialize(s *Server) error {
 			//for _, i := range models {
 			//	arr = append(arr, i)
 			//}
-			key := inMessage + "-" + outMessage
-			fields := make(map[string]map[string]string)
-			fields[key] = tr.Output.ProtoTransform.Fields
-			//pt, err := prototransform.NewTransformer(fields, arr...)
-			//if err != nil {
-			//	return fmt.Errorf("create proto transform: %w", err)
-			//}
-			//tr.protoTransform = &pt
+			//key := inMessage + "-" + outMessage
+			//fields := make(map[string]map[string]string)
+			//fields[key] = tr.Output.ProtoTransform.Fields
+			mappings := &prototransform.TransformMappings{
+				TransformMappings: []prototransform.TransformMapping{
+					{
+						FromMessageName: inMessage,
+						ToMessageName:   outMessage,
+						FieldMappings:   nil,
+					},
+				},
+			}
+			for key, value := range tr.Output.ProtoTransform.Fields {
+				mappings.TransformMappings[0].FieldMappings = append(mappings.TransformMappings[0].FieldMappings,
+					prototransform.FieldMapping{
+						FromFieldName: key,
+						ToFieldName:   value,
+					},
+				)
+			}
+			m := make([][]byte, 0, len(models))
+			for v := range maps.Values(s.Models) {
+				m = append(m, v)
+			}
+			pt, err := prototransform.NewTransformer(mappings, m...)
+			if err != nil {
+				return fmt.Errorf("create proto transform: %w", err)
+			}
+			tr.protoTransform = &pt
 		}
 	}
 	return nil

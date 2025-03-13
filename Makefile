@@ -4,13 +4,7 @@ configure:
 	@echo "\033[92mConfigure\033[0m"
 	go version
 	mkdir -p build
-	curl --insecure https://gitlab.com/shar-workflow/nats-proto-gen-go/-/archive/main/nats-proto-gen-go-main.tar.gz --output build/nats-proto-gen-go-main.tar.gz
-	cd build && rm -rf nats-proto-gen-go-main protogen
-	cd build && tar -zxvf nats-proto-gen-go-main.tar.gz #&& rm natz-proto-gen-go-main.tar.gz
-	cd build && mv nats-proto-gen-go-main protogen
-	cd build/protogen/cmd/nats-proto-gen-go && go build && cp nats-proto-gen-go ../../../
 	go install tool
-	#rm -rf natz-proto-gen-go
 
 all: proto server tracing cli zen-shar
 
