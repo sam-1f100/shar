@@ -11,6 +11,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
@@ -54,8 +55,9 @@ func TestBackoffRetryExhausted(t *testing.T) {
 			// Launch the workflow
 			vars, err := model.NewVarsFromMap(map[string]any{instanceNameVarName: instanceName})
 			require.NoError(t, err)
-			_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: vars})
+			execId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: vars})
 			require.NoError(t, err)
+			slog.Info("###launched", "instanceName", instanceName, "execId", execId)
 		}()
 	}
 

@@ -1732,10 +1732,12 @@ func (s *Operations) destroyProcessInstance(ctx context.Context, state *model.Wo
 		return fmt.Errorf("destroy process instance failed to delete process instance: %w", err)
 	}
 
+	slog.Info("%%%about to publish to PRocessTerminated", "state.ExecutionId", state.ExecutionId)
 	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated, state); err != nil {
 		return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
 	}
 	if len(e.ProcessInstanceId) == 0 {
+		slog.Info("%%%about to publish to ExecutionComplete", "state.ExecutionId", state.ExecutionId)
 		if err := s.PublishWorkflowState(ctx, messages.WorkflowExecutionComplete, state); err != nil {
 			return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
 		}

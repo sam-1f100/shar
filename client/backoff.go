@@ -64,6 +64,7 @@ func (c *Client) backoff(ctx context.Context, msg jetstream.Msg) error {
 		}()
 		switch retryBehaviour.DefaultExceeded.Action {
 		case model.RetryErrorAction_FailWorkflow:
+			slog.Info("###about to cancelPRocessInstance in client", "state.ExecutionId", state.ExecutionId)
 			if err := c.CancelProcessInstance(ctx, state.ProcessInstanceId); err != nil {
 				return fmt.Errorf("cancelling process instance: %w", err)
 			}
