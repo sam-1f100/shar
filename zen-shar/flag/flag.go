@@ -1,15 +1,21 @@
 package flag
 
 const (
-	Server           = "server"   // Server is the name of the server flag.
-	LogLevel         = "loglevel" // LogLevel is the name of the log level flag.
-	ServerShort      = "s"        // ServerShort is the short name of the server flag.
-	LogLevelShort    = "l"        // LogLevelShort is the short name of the log level flag.
-	Concurrency      = "parallel" // Concurrency is the name of the concurrency flag.
-	ConcurrencyShort = "p"        // ConcurrencyShort is the short name of the concurrency flag.
+	// Server is the name of the server flag.
+	Server           = "server"
+	// LogLevel is the name of the log level flag.
+	LogLevel         = "loglevel"
+	// ServerShort is the short name of the server flag.
+	ServerShort      = "s"
+	// LogLevelShort is the short name of the log level flag.
+	LogLevelShort    = "l"
+	// Concurrency is the name of the concurrency flag.
+	Concurrency      = "parallel"
+	// ConcurrencyShort is the short name of the concurrency flag.
+	ConcurrencyShort = "p"
 )
 
-// Set is a container for all of the flag messages used by zen-shar
+// Set is a container for all the flag messages used by zen-shar
 type Set struct {
 	Server         string   // Server - the NATS server URL setting
 	LogLevel       string   // LogLevel - the Log level setting
@@ -19,4 +25,5 @@ type Set struct {
 	Concurrency    int      // Concurrency - the number of concurrent threads processing each message type.
 }
 
-var Value Set // Value contains the runtime values for flags
+// Value contains the runtime values for flags
+var Value Set

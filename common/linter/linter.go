@@ -12,14 +12,19 @@ import (
 type MessageType uint8
 
 const (
-	MessageTypeError   MessageType = iota // MessageTypeError - an error linter message.
-	MessageTypeWarning                    // MessageTypeWarning - a warning linter message.
-	MessageTypeInfo                       // MessageTypeInfo -
+	// MessageTypeError - an error linter message.
+	MessageTypeError   MessageType = iota
+	// MessageTypeWarning - a warning linter message.
+	MessageTypeWarning
+	// MessageTypeInfo -
+	MessageTypeInfo
 )
 
 var (
-	ErrMissingEndEvent       = errors2.New("missing end event")       // ErrMissingEndEvent indicates that a procewss terminates without an end event.
-	ErrMissingOpeningGateway = errors2.New("missing opening gateway") // ErrMissingOpeningGateway indicates that a gateway is being closed and no corresponding open exists.
+	// ErrMissingEndEvent indicates that a procewss terminates without an end event.
+	ErrMissingEndEvent       = errors2.New("missing end event")
+	// ErrMissingOpeningGateway indicates that a gateway is being closed and no corresponding open exists.
+	ErrMissingOpeningGateway = errors2.New("missing opening gateway")
 )
 
 // Message - a linter finding

@@ -5,6 +5,8 @@ linters:
     - gosec
     - wrapcheck
 linters-settings:
+  gci:
+    no-inline-comments: false
   revive:
     rules:
       - name: exported

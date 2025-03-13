@@ -164,7 +164,7 @@ type Client struct {
 	SendMiddleware                  []middleware2.Send    `json:"send_middleware,omitempty"`
 	ReceiveMiddleware               []middleware2.Receive `json:"receive_middleware,omitempty"`
 	cache                           cache.Backend[string, any]
-	userTaskSpec                    map[string]*model.TaskSpec
+	taskSpec                        map[string]*model.TaskSpec
 	logger                          *slog.Logger
 }
 
@@ -192,7 +192,7 @@ func New(option ...ConfigurationOption) *Client {
 		msgListenTasks:                  make(map[string]struct{}),
 		proCompleteTasks:                make(map[string]*task2.FnDef),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
-		userTaskSpec:                    make(map[string]*model.TaskSpec),
+		taskSpec:                        make(map[string]*model.TaskSpec),
 		ns:                              ns.Default,
 		concurrency:                     10,
 		version:                         ver,
@@ -365,6 +365,7 @@ func (c *Client) registerTaskFunction(ctx context.Context, spec *model.TaskSpec,
 			return fmt.Errorf("task '%s' already registered: %w", spec.Metadata.Type, errors2.ErrServiceTaskAlreadyRegistered)
 		}
 		c.SvcTasks[spec.Metadata.Uid] = def
+		c.taskSpec[spec.Metadata.Uid] = spec
 		c.listenTasks[spec.Metadata.Uid] = struct{}{}
 	}
 	return nil
