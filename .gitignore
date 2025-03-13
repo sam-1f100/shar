@@ -37,3 +37,4 @@ build/
 /cli/cmd/shar/shar
 /report.xml
 /model/protodoc/protodoc
+/integration/shar/bundle/bundle.tar.gz

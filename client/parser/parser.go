@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"github.com/antchfx/xmlquery"
@@ -24,10 +26,13 @@ const bpmnNS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 
 // Parse parses BPMN, and turns it into a SHAR state machine
 func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rdr io.Reader) (*model.Workflow, error) {
-
+	raw, err := io.ReadAll(rdr)
+	if err != nil {
+		return nil, fmt.Errorf("read bytes: %w", err)
+	}
 	msgs := make(map[string]string)
 	errs := make(map[string]string)
-	doc, err := xmlquery.Parse(rdr)
+	doc, err := xmlquery.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("parse xml: %w", err)
 	}
@@ -79,7 +84,12 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		common.IndexProcessElements(process.Elements, elesById)
 		findConvergentGatewayOutputTransforms(elesById, populateConvergentGatewayOutputTransforms)
 	}
-
+	compressed, err := compress(raw)
+	if err != nil {
+		return nil, fmt.Errorf("compress bpmn source: %w", err)
+	}
+	wf.GzipSource = compressed
+	wf.Name = name
 	return wf, nil
 }
 
@@ -573,4 +583,17 @@ func parseFlowInOut(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) {
 		targets.Target = elo
 		el.Outbound = targets
 	}
+}
+
+func compress(data []byte) ([]byte, error) {
+	rdr := bytes.NewReader(data)
+	compressed := &bytes.Buffer{}
+	archiver := gzip.NewWriter(compressed)
+	if _, err := io.Copy(archiver, rdr); err != nil {
+		return nil, fmt.Errorf("fasiled to compress source: %w", err)
+	}
+	if err := archiver.Close(); err != nil {
+		return nil, fmt.Errorf("fasiled to complete source compression: %w", err)
+	}
+	return compressed.Bytes(), nil
 }
