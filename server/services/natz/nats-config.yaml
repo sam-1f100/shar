@@ -7,6 +7,7 @@ streams:
         - WORKFLOW.System.Workflow.DisableLaunchAttempted
         - WORKFLOW.System.Process.Pause
         - WORKFLOW.System.Process.Error
+        - WORKFLOW.*.System.ProcessInstance.Create
         - WORKFLOW.*.System.Process.FatalError
         - WORKFLOW.*.State.Job.Abort.*
         - WORKFLOW.*.State.Job.Complete.*
@@ -25,7 +26,7 @@ streams:
         - WORKFLOW.*.State.Job.Await.Gateway
         - WORKFLOW.*.State.Job.Execute.Timer
         - WORKFLOW.*.State.Job.Execute.UserTask
-        - WORKFLOW.*.State.Job.Retry
+        - WORKFLOW.*.State.Activity.Retry
         - WORKFLOW.*.State.Log.*
         - WORKFLOW.*.Message
         - WORKFLOW.*.State.Process.Complete
@@ -108,11 +109,11 @@ streams:
           filter_subject: WORKFLOW.*.State.Job.Complete.*
           max_ack_pending: 65535
       - nats-config:
-          durable_name: JobRetryConsumer
+          durable_name: ActivityRetryConsumer
           description: Job retry processing queue
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.State.Job.Retry
+          filter_subject: WORKFLOW.*.State.Activity.Retry
           max_ack_pending: 65535
       - nats-config:
           durable_name: ActivityConsumer

@@ -3,18 +3,8 @@ default: clean configure proto server tracing cli zen-shar
 configure:
 	@echo "\033[92mConfigure\033[0m"
 	go version
-	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.34.1
-	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.3.0
-	go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.61.0
-	go install github.com/vektra/mockery/v2@v2.43.1
-	go install gotest.tools/gotestsum@latest
 	mkdir -p build
-	curl --insecure https://gitlab.com/shar-workflow/nats-proto-gen-go/-/archive/main/nats-proto-gen-go-main.tar.gz --output build/nats-proto-gen-go-main.tar.gz
-	cd build && rm -rf nats-proto-gen-go-main protogen
-	cd build && tar -zxvf nats-proto-gen-go-main.tar.gz #&& rm natz-proto-gen-go-main.tar.gz
-	cd build && mv nats-proto-gen-go-main protogen
-	cd build/protogen/cmd/nats-proto-gen-go && go build && cp nats-proto-gen-go ../../../
-	#rm -rf natz-proto-gen-go
+	go install tool
 
 all: proto server tracing cli zen-shar
 
@@ -28,6 +18,11 @@ proto: .FORCE
 	#build/natz-proto-gen-go proto/shar-workflow/models.proto --module-namespace="gitlab.com/shar-workflow/shar" --output-package="internal/natsrpc" --message-prefix "WORKFLOW.Api."
 	cd model/protodoc && go build
 	model/protodoc/protodoc
+	@echo "\033[92mBuild Models\033[0m"
+	mkdir -p build/pb
+	protoc proto/shar-workflow/models.proto --descriptor_set_out=build/pb/shar-models.pb
+	cp build/pb/shar-models.pb integration/rerouter
+	cp build/pb/shar-models.pb rerouter/cmd/rerouter/models
 server: .FORCE proto
 	@echo "\033[92mCopying files\033[0m"
 	mkdir -p build/server

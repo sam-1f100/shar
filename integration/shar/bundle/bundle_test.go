@@ -79,7 +79,7 @@ func TestBundle(t *testing.T) {
 			fmt.Printf("ProcessInstanceStatus: %+v\n", pi)
 
 			for _, st := range pi {
-				assert.NotEqual(t, st.CancellationState, model.CancellationState_errored)
+				assert.NotEqual(t, st.WorkflowState.State, model.CancellationState_errored)
 			}
 		}
 

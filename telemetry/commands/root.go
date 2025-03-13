@@ -3,6 +3,11 @@ package commands
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/spf13/cobra"
@@ -15,10 +20,6 @@ import (
 	"gitlab.com/shar-workflow/shar/telemetry/flags"
 	"gitlab.com/shar-workflow/shar/telemetry/server"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -27,7 +28,6 @@ var RootCmd = &cobra.Command{
 	Short: "SHAR Telemetry Server",
 	Long:  ``,
 	Run: func(cmd *cobra.Command, args []string) {
-
 		// Get the configuration
 		cfg, err := config.GetEnvironment()
 		if err != nil {
@@ -113,7 +113,7 @@ var RootCmd = &cobra.Command{
 		logx.SetDefault("shar", common.NewTextHandler(lev, addSource))
 
 		// Start the server
-		svr := server.New(ctx, nc, js, jetstream.FileStorage, exp)
+		svr := server.New(ctx, nc, js, jetstream.FileStorage, exp, cfg)
 		if err := svr.Listen(); err != nil {
 			panic(err)
 		}
@@ -126,7 +126,6 @@ var RootCmd = &cobra.Command{
 		<-sigChan
 	},
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
-
 	},
 }
 
@@ -136,7 +135,6 @@ func Execute() {
 	RootCmd.AddCommand(show_nats_config.RootCmd)
 	RootCmd.Flags().StringVar(&flags.Value.NatsConfig, flags.NatsConfig, "", "provides a path to a nats configuration file.  The current config file can be obtained using 'show-nats-config'")
 	err := RootCmd.Execute()
-
 	if err != nil {
 		os.Exit(1)
 	}

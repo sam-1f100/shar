@@ -118,6 +118,7 @@ func (idx *UserTaskIndexer) indexFunc(kvName string, entry jetstream.KeyValueEnt
 // Start initializes and starts all indexers for user tasks.
 func (idx *UserTaskIndexer) Start(ctx context.Context) error {
 	idx.watcherMx.Lock()
+
 	for k, v := range idx.indexer {
 		if err := v.Start(); err != nil {
 			slog.ErrorContext(ctx, "start indexer", "kv", k, "error", err)

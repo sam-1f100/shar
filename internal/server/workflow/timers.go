@@ -9,6 +9,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -55,7 +56,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 				}
 				for m := range msg.Messages() {
 					//				log.Debug("Process:"+traceName, slog.String("subject", msg[0].Subject))
-					embargoA := m.Headers().Get("embargo")
+					embargoA := m.Headers().Get(internal.EmbargoNatsHeader)
 					if embargoA == "" {
 						embargoA = "0"
 					}
@@ -125,7 +126,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 							continue
 						}
 						activityID := common.TrackingID(state.Id).ID()
-						_, err = s.operations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, activityID, model.ProcessHistoryType_activityExecute)
+						_, err = s.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, activityID, model.ProcessHistoryType_activityExecute)
 						if errors2.Is(err, jetstream.ErrKeyNotFound) {
 							if err := m.Ack(); err != nil {
 								log.Error("ack message after state not found", "error", err)

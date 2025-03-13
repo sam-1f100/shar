@@ -27,7 +27,7 @@ func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.Get
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.GetActiveEntries(ctx, req.Id, wch, errs)
+	s.historyOperations.GetActiveEntries(ctx, req.Id, wch, errs)
 
 }
 
@@ -342,7 +342,7 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 		return
 	}
-	s.operations.GetProcessHistory(ctx, req.Id, wch, errs)
+	s.historyOperations.GetProcessHistory(ctx, req.Id, wch, errs)
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
@@ -414,12 +414,12 @@ func validateGetFatalErrorRequest(req *model.GetFatalErrorRequest) error {
 }
 
 func (s *Endpoints) retryActivity(ctx context.Context, req *model.RetryActivityRequest) (*model.RetryActivityResponse, error) {
-	ctx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowState.WorkflowName)
+	ctx, _, err := s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId)
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	if err := s.operations.RetryActivity(ctx, req.WorkflowState); err != nil {
+	if err := s.operations.RetryActivity(ctx, req.ProcessInstanceId, req.ElementId, req.Vars, req.PriorElementId); err != nil {
 		return nil, fmt.Errorf("failed retrying activity: %w", err)
 	}
 	return &model.RetryActivityResponse{}, nil
@@ -456,7 +456,7 @@ func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskReq
 	}
 
 	if err := validation.ValidateTaskSpec(req.Spec); err != nil {
-		return nil, fmt.Errorf("validaet service task: %w", err)
+		return nil, fmt.Errorf("validate service task: %w", err)
 	}
 
 	uid, err := s.operations.PutTaskSpec(ctx, req.Spec)
