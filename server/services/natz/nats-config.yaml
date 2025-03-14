@@ -32,7 +32,7 @@ streams:
         - WORKFLOW.*.State.Process.Complete
         - WORKFLOW.*.State.Process.Compensate
         - WORKFLOW.*.State.Process.Execute
-        - WORKFLOW.*.State.Process.Terminated
+        - WORKFLOW.*.State.Process.Terminated.*
         - WORKFLOW.*.Timers.WorkflowExecute
         - WORKFLOW.*.State.Traversal.Complete
         - WORKFLOW.*.State.Traversal.Execute
@@ -92,7 +92,7 @@ streams:
           description: Process terminate processing queue
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.State.Process.Terminated
+          filter_subject: WORKFLOW.*.State.Process.Terminated.*
           max_ack_pending: 65535
       - nats-config:
           durable_name: ProcessCompensateConsumer

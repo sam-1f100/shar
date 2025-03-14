@@ -283,7 +283,7 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 		Description:   "Processing queue for process end",
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		AckWait:       30 * time.Second,
-		FilterSubject: subj.NS(messages.WorkflowProcessTerminated, c.ns),
+		FilterSubject: subj.NS(messages.WorkflowProcessTerminated, c.ns) + ".*",
 		MaxAckPending: 65535,
 	}
 	if err := setup.EnsureConsumer(ctx, js, "WORKFLOW", *cdef, false, c.storageType); err != nil {
@@ -590,8 +590,13 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 }
 
 func (c *Client) listenProcessTerminate(ctx context.Context) error {
-	closer := make(chan struct{}, 1)
-	err := common.Process(ctx, c.js, "WORKFLOW", "ProcessTerminateConsumer_"+c.ns, closer, subj.NS(messages.WorkflowProcessTerminated, c.ns), "ProcessTerminateConsumer_"+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	closer := make(chan struct{}, 1) //This should be c.closer!!!
+	//TODO this needs to look at the
+	// * look at registered process complete functions
+	// * create ephemeral consumers for each
+	// * pull from these consumers and invoke the registered function
+
+	err := common.Process(ctx, c.js, "WORKFLOW", "ProcessTerminateConsumer_"+c.ns, closer, subj.NS(messages.WorkflowProcessTerminated, c.ns)+".*", "ProcessTerminateConsumer_"+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		st := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), st); err != nil {
 			log.Error("proto unmarshal error", "error", err)

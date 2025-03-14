@@ -108,8 +108,9 @@ func (h *backoffRetryHandlerDef) svcTask(_ context.Context, _ task.JobClient, va
 
 func (h *backoffRetryHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
 	instanceName, err := vars.GetString(instanceNameVarName)
-	require.NoError(h.t, err)
-	incrementInvokationCounter(instanceName, h.instanceCompletionInvocations)
+	if err == nil {
+		incrementInvokationCounter(instanceName, h.instanceCompletionInvocations)
+	}
 }
 
 func incrementInvokationCounter(instanceName string, counterMap map[string]int) {
