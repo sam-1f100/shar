@@ -374,6 +374,11 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 	workflowId := getWorkflowIdFrom(d.test, ctx, cl, bpmnDetails.wfName)
 
 	executionIds := make(map[int]string, len(executionParams))
+	// Listen for service tasks
+	go func() {
+		err := cl.Listen(ctx)
+		require.NoError(d.test, err)
+	}()
 
 	for i, executionParam := range executionParams {
 		// Launch the workflow
@@ -381,12 +386,6 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 		require.NoError(d.test, err)
 
 		executionIds[i] = executionId
-
-		// Listen for service tasks
-		go func() {
-			err := cl.Listen(ctx)
-			require.NoError(d.test, err)
-		}()
 
 		if executionParam.expectingFailure {
 			support.WaitForChan(d.test, d.fatalErr, 20*time.Second, func(fatalErr *model.FatalError) {
