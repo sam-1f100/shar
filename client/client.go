@@ -279,12 +279,13 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 		return fmt.Errorf("server version: %w", err)
 	}
 
+	processId := "*"
 	fatalErrConsumerConfig := &jetstream.ConsumerConfig{
 		Durable:       fatalErrorConsumerNamePrefix + c.ns,
 		Description:   "Processing queue for fatal errors end",
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		AckWait:       30 * time.Second,
-		FilterSubject: subj.NS(messages.WorkflowSystemProcessFatalError, c.ns),
+		FilterSubject: subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
 		MaxAckPending: 65535,
 	}
 	if err := setup.EnsureConsumer(ctx, js, "WORKFLOW", *fatalErrConsumerConfig, false, c.storageType); err != nil {
@@ -678,7 +679,8 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 
 func (c *Client) listenFatalError(ctx context.Context) error {
 	closer := make(chan struct{}, 1)
-	err := common.Process(ctx, c.js, "WORKFLOW", fatalErrorConsumerNamePrefix+c.ns, closer, subj.NS(messages.WorkflowSystemProcessFatalError, c.ns), fatalErrorConsumerNamePrefix+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	processId := "tempFoo"
+	err := common.Process(ctx, c.js, "WORKFLOW", fatalErrorConsumerNamePrefix+c.ns, closer, subj.NS(messages.WorkflowSystemProcessFatalError, c.ns)+"."+processId, fatalErrorConsumerNamePrefix+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		fatalErr := &model.FatalError{}
 		if err := proto.Unmarshal(msg.Data(), fatalErr); err != nil {
 			log.Error("proto unmarshal error", "error", err)
