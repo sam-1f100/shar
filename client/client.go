@@ -578,67 +578,101 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 	}
 }
 
+type messageSpec[Msg proto.Message] struct {
+	messageDescription string
+	filterSubject      string
+	maxConcurrency     int
+	createMessageFn    func() Msg
+	handleMessageFn    func(ctx context.Context, m Msg)
+}
+
 func (c *Client) listenProcessTerminate(ctx context.Context) error {
 	for processId, processTerminatedFnDef := range c.proCompleteTasks {
-		cfg := jetstream.ConsumerConfig{
-			Description:   "Processing queue for process terminated",
-			AckPolicy:     jetstream.AckExplicitPolicy,
-			AckWait:       30 * time.Second,
-			FilterSubject: subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
-			MaxAckPending: 65535,
-		}
-		consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
-		if err != nil {
-			return fmt.Errorf("starting process terminate listeners: %w", err)
-		}
+		messageSpec := messageSpec[*model.WorkflowState]{
+			messageDescription: "process complete",
+			filterSubject:      subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
+			maxConcurrency:     4,
+			createMessageFn: func() *model.WorkflowState {
+				return &model.WorkflowState{}
+			},
+			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+				v := model.NewVars()
+				if err := v.Decode(ctx, wfState.Vars); err != nil {
+					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))
+				}
+				fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
+				fn(ctx, v, wfState.Error, wfState.State)
 
-		messagesContext, err := consumer.Messages(jetstream.PullMaxMessages(1))
-		if err != nil {
-			return fmt.Errorf("getting messages context: %w", err)
+			},
 		}
+		err := handle(ctx, c, messageSpec)
+		if err != nil {
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
+		}
+	}
+	return nil
+}
 
-		go func() {
-			for {
-				select {
-				case <-c.closer:
-					messagesContext.Stop()
-					return
-				default:
+func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messageSpec[Msg]) error {
+	cfg := jetstream.ConsumerConfig{
+		Description:   "ephemeral consumer for " + messageSpec.messageDescription,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		AckWait:       30 * time.Second,
+		FilterSubject: messageSpec.filterSubject,
+		MaxAckPending: 65535,
+	}
+	consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
+	if err != nil {
+		return fmt.Errorf("starting message handler: %w", err)
+	}
+
+	messagesContext, err := consumer.Messages(jetstream.PullMaxMessages(1))
+	if err != nil {
+		return fmt.Errorf("getting messages context: %w", err)
+	}
+
+	sem := make(chan struct{}, messageSpec.maxConcurrency)
+	go func() {
+		for {
+			select {
+			case <-c.closer:
+				messagesContext.Stop()
+				return
+			default:
+				sem <- struct{}{}
+				go func() {
 					msg, err := messagesContext.Next()
 					if err != nil {
-						c.logger.ErrorContext(ctx, "fetching process complete message", "err", err)
+						c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
+						return
 					}
-					st := &model.WorkflowState{}
-					if err := proto.Unmarshal(msg.Data(), st); err != nil {
+
+					defer func() {
+						err = msg.Ack()
+						if err != nil {
+							c.logger.ErrorContext(ctx, "acking "+messageSpec.messageDescription+" msg", "error", err)
+						}
+						<-sem
+					}()
+
+					message := messageSpec.createMessageFn()
+					if err := proto.Unmarshal(msg.Data(), message); err != nil {
 						c.logger.ErrorContext(ctx, "proto unmarshal error", "error", err)
-					}
-					callCtx := context.WithValue(ctx, keys.ContextKey(keys.ProcessInstanceID), st.ProcessInstanceId)
-					v := model.NewVars()
-					if err := v.Decode(callCtx, st.Vars); err != nil {
-						c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))
+						return
 					}
 
 					for _, i := range c.ReceiveMiddleware {
 						var err error
-						if callCtx, err = i(callCtx, msg); err != nil {
+						if ctx, err = i(ctx, msg); err != nil {
 							slog.Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
 							continue
 						}
 					}
-
-					fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
-					fn(callCtx, v, st.Error, st.State)
-
-					err = msg.Ack()
-					if err != nil {
-						c.logger.ErrorContext(ctx, "acking process terminate msg", "error", err)
-					}
-				}
+					messageSpec.handleMessageFn(ctx, message)
+				}()
 			}
-		}()
-
-	}
-
+		}
+	}()
 	return nil
 }
 
