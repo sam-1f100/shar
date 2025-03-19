@@ -619,6 +619,7 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 		Description:   "ephemeral consumer for " + messageSpec.messageDescription,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		AckWait:       30 * time.Second,
+		DeliverPolicy: jetstream.DeliverNewPolicy,
 		FilterSubject: messageSpec.filterSubject,
 		MaxAckPending: 65535,
 	}
