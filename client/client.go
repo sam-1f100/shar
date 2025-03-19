@@ -642,18 +642,17 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 			default:
 				sem <- struct{}{}
 				go func() {
+					defer func() { <-sem }()
 					msg, err := messagesContext.Next()
 					if err != nil {
 						c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
 						return
 					}
-
 					defer func() {
 						err = msg.Ack()
 						if err != nil {
 							c.logger.ErrorContext(ctx, "acking "+messageSpec.messageDescription+" msg", "error", err)
 						}
-						<-sem
 					}()
 
 					message := messageSpec.createMessageFn()
@@ -678,21 +677,20 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 }
 
 func (c *Client) listenFatalError(ctx context.Context) error {
-	closer := make(chan struct{}, 1)
-	processId := "tempFoo"
-	err := common.Process(ctx, c.js, "WORKFLOW", fatalErrorConsumerNamePrefix+c.ns, closer, subj.NS(messages.WorkflowSystemProcessFatalError, c.ns)+"."+processId, fatalErrorConsumerNamePrefix+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
-		fatalErr := &model.FatalError{}
-		if err := proto.Unmarshal(msg.Data(), fatalErr); err != nil {
-			log.Error("proto unmarshal error", "error", err)
-			return true, fmt.Errorf("listenFatalError unmarshalling proto: %w", err)
+	for processId, fatalErrorMessageHandlerFn := range c.fatalErrorListeners {
+		messageSpec := messageSpec[*model.FatalError]{
+			messageDescription: "fatal error",
+			filterSubject:      subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
+			maxConcurrency:     4,
+			createMessageFn: func() *model.FatalError {
+				return &model.FatalError{}
+			},
+			handleMessageFn: fatalErrorMessageHandlerFn,
 		}
-		if listenFatalErrFn, ok := c.fatalErrorListeners[fatalErr.WorkflowState.ProcessId]; ok {
-			listenFatalErrFn(ctx, fatalErr)
+		err := handle(ctx, c, messageSpec)
+		if err != nil {
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
 		}
-		return true, nil
-	}, nil)
-	if err != nil {
-		return fmt.Errorf("listen fatal errors: %w", err)
 	}
 	return nil
 }
