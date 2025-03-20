@@ -47,17 +47,16 @@ func TestExclusiveRun(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("Process_0ljss15", g.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("carried", 32768)
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0ljss15", Vars: launchVars})
 	require.NoError(t, err)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	support.WaitForChan(t, g.finished, time.Second*20)
 	tst.AssertCleanKV(ns, t, 60*time.Second)

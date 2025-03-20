@@ -60,18 +60,16 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	launchVars.SetFloat64("payeeAccountBalance", 125.00)
 	launchVars.SetFloat64("recipientAccountBalance", 100.00)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
 
 	go func() {
 		tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
 	}()
 
 	support.WaitForChan(t, d.trackingReceived, 20*time.Second)
@@ -124,18 +122,16 @@ func TestBankAccountCompensation(t *testing.T) {
 	launchVars.SetFloat64("payeeAccountBalance", 125.00)
 	launchVars.SetFloat64("recipientAccountBalance", 100.00)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	executionID, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
 
 	go func() {
 		tst.TrackingUpdatesFor(ns, executionID, d.trackingReceived, 20*time.Second, t)
-	}()
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
 	}()
 
 	support.WaitForChan(t, d.trackingReceived, 20*time.Second)

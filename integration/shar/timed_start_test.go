@@ -38,22 +38,20 @@ func TestTimedStart(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "timed_start_test_SimpleProcess.yaml", d.integrationSimple)
 	require.NoError(t, err)
 
+	// A hook to watch for completion
+	err = cl.RegisterProcessComplete("Process_1hikszy", d.processEnd)
+	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../testdata/timed-start-workflow.bpmn")
 	require.NoError(t, err)
 
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "TimedStartTest", LaunchHeaders: map[string]string{wfHeaderName: wfHeaderVal}, WorkflowBPMN: b})
 	require.NoError(t, err)
-
-	// A hook to watch for completion
-	err = cl.RegisterProcessComplete("Process_1hikszy", d.processEnd)
-	require.NoError(t, err)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	for i := 1; i <= 3; i++ {
 		support.WaitForChan(t, d.finished, 30*time.Second)

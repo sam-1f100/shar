@@ -1458,7 +1458,7 @@ func (s *Operations) signaFatalError(ctx context.Context, state *model.WorkflowS
 		HandlingStrategy: handlingStrategy,
 		WorkflowState:    state,
 	}
-	err := s.PublishMsg(ctx, subj.NS(messages.WorkflowSystemProcessFatalError, subj.GetNS(ctx)), fataError)
+	err := s.PublishMsg(ctx, subj.NS(messages.WorkflowSystemProcessFatalError, subj.GetNS(ctx))+"."+state.ProcessId, fataError)
 	if err != nil {
 		log.Error("failed publishing fatal err", "err", err)
 	}
@@ -1732,7 +1732,7 @@ func (s *Operations) destroyProcessInstance(ctx context.Context, state *model.Wo
 		return fmt.Errorf("destroy process instance failed to delete process instance: %w", err)
 	}
 
-	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated, state); err != nil {
+	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated+"."+state.ProcessId, state); err != nil {
 		return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
 	}
 	if len(e.ProcessInstanceId) == 0 {

@@ -47,16 +47,15 @@ func TestExclusiveGatewayDecision(t *testing.T) {
 	err = cl.RegisterProcessComplete("Process_1k2x28n", d.processEnd)
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("carried", 32768)
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_1k2x28n", Vars: launchVars})
 	require.NoError(t, err)
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }

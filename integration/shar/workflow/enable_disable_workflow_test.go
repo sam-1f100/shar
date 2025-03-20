@@ -45,10 +45,8 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	// start client listener
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
 
 	// disable workflow
 	err = cl.DisableWorkflowExecution(ctx, wfName)

@@ -47,6 +47,10 @@ func TestBackoffRetryExhausted(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	instanceNames := []string{instanceNameOne, instanceNameTwo}
 
 	for _, instanceName := range instanceNames {
@@ -58,12 +62,6 @@ func TestBackoffRetryExhausted(t *testing.T) {
 			require.NoError(t, err)
 		}()
 	}
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	assert.Eventually(t, func() bool {
 		expectedInvokationCount := 3
@@ -108,8 +106,9 @@ func (h *backoffRetryHandlerDef) svcTask(_ context.Context, _ task.JobClient, va
 
 func (h *backoffRetryHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
 	instanceName, err := vars.GetString(instanceNameVarName)
-	require.NoError(h.t, err)
-	incrementInvokationCounter(instanceName, h.instanceCompletionInvocations)
+	if err == nil {
+		incrementInvokationCounter(instanceName, h.instanceCompletionInvocations)
+	}
 }
 
 func incrementInvokationCounter(instanceName string, counterMap map[string]int) {

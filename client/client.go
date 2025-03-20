@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,7 +31,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
-	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
@@ -48,7 +48,6 @@ import (
 
 // HeartBeatInterval defines the time between client heartbeats.
 const HeartBeatInterval = 1 * time.Second
-const fatalErrorConsumerNamePrefix = "FatalErrorConsumer_"
 
 type jobClient struct {
 	cl                *Client
@@ -276,30 +275,6 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 	_, err = c.GetServerVersion(ctx)
 	if err != nil {
 		return fmt.Errorf("server version: %w", err)
-	}
-
-	cdef := &jetstream.ConsumerConfig{
-		Durable:       "ProcessTerminateConsumer_" + c.ns,
-		Description:   "Processing queue for process end",
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       30 * time.Second,
-		FilterSubject: subj.NS(messages.WorkflowProcessTerminated, c.ns),
-		MaxAckPending: 65535,
-	}
-	if err := setup.EnsureConsumer(ctx, js, "WORKFLOW", *cdef, false, c.storageType); err != nil {
-		return fmt.Errorf("setting up end event queue")
-	}
-
-	fatalErrConsumerConfig := &jetstream.ConsumerConfig{
-		Durable:       fatalErrorConsumerNamePrefix + c.ns,
-		Description:   "Processing queue for fatal errors end",
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       30 * time.Second,
-		FilterSubject: subj.NS(messages.WorkflowSystemProcessFatalError, c.ns),
-		MaxAckPending: 65535,
-	}
-	if err := setup.EnsureConsumer(ctx, js, "WORKFLOW", *fatalErrConsumerConfig, false, c.storageType); err != nil {
-		return fmt.Errorf("fatal error consumer")
 	}
 
 	return nil
@@ -589,64 +564,119 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 	}
 }
 
+type messageSpec[Msg proto.Message] struct {
+	messageDescription string
+	filterSubject      string
+	maxConcurrency     int
+	createMessageFn    func() Msg
+	handleMessageFn    func(ctx context.Context, m Msg)
+}
+
 func (c *Client) listenProcessTerminate(ctx context.Context) error {
-	closer := make(chan struct{}, 1)
-	err := common.Process(ctx, c.js, "WORKFLOW", "ProcessTerminateConsumer_"+c.ns, closer, subj.NS(messages.WorkflowProcessTerminated, c.ns), "ProcessTerminateConsumer_"+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
-		st := &model.WorkflowState{}
-		if err := proto.Unmarshal(msg.Data(), st); err != nil {
-			log.Error("proto unmarshal error", "error", err)
-			return true, fmt.Errorf("listenProcessTerminate unmarshalling proto: %w", err)
+	for processId, processTerminatedFnDef := range c.proCompleteTasks {
+		messageSpec := messageSpec[*model.WorkflowState]{
+			messageDescription: "process complete",
+			filterSubject:      subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
+			maxConcurrency:     4,
+			createMessageFn: func() *model.WorkflowState {
+				return &model.WorkflowState{}
+			},
+			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+				v := model.NewVars()
+				if err := v.Decode(ctx, wfState.Vars); err != nil {
+					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))
+				}
+				fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
+				fn(ctx, v, wfState.Error, wfState.State)
+
+			},
 		}
-		callCtx := context.WithValue(ctx, keys.ContextKey(keys.ProcessInstanceID), st.ProcessInstanceId)
-		v := model.NewVars()
-		if err := v.Decode(callCtx, st.Vars); err != nil {
-			return true, fmt.Errorf("listenProcessTerminate decoding vars: %w", err)
+		err := handle(ctx, c, messageSpec)
+		if err != nil {
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
 		}
-		if def, ok := c.proCompleteTasks[st.ProcessId]; ok {
-			switch def.Type {
-			case task2.ExecutionTypeVars:
-				fn := def.Fn.(task2.ProcessTerminateFn)
-				fn(callCtx, v, st.Error, st.State)
-				/* Typed Execution
-				case task2.ExecutionTypeTyped:
-					typ := reflect.TypeOf(def.Fn).In(1)
-					val := coerceVarsToType(typ, v, def.InMapping)
-					params := []reflect.Value{
-						reflect.ValueOf(ctx),
-						reflect.ValueOf(val.Elem().Interface()),
-						reflect.ValueOf(st.Error),
-						reflect.ValueOf(st.State),
-					}
-					fn := reflect.ValueOf(def.Fn)
-					fn.Call(params)
-				*/
-			default:
-				return true, fmt.Errorf("unknown processterminate function type: %d", def.Type)
-			}
-		}
-		return true, nil
-	}, nil)
-	if err != nil {
-		return fmt.Errorf("listen workflow complete process: %w", err)
 	}
 	return nil
 }
 
-func (c *Client) listenFatalError(ctx context.Context) error {
-	closer := make(chan struct{}, 1)
-	err := common.Process(ctx, c.js, "WORKFLOW", fatalErrorConsumerNamePrefix+c.ns, closer, subj.NS(messages.WorkflowSystemProcessFatalError, c.ns), fatalErrorConsumerNamePrefix+c.ns, 4, c.ReceiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
-		fatalErr := &model.FatalError{}
-		if err := proto.Unmarshal(msg.Data(), fatalErr); err != nil {
-			log.Error("proto unmarshal error", "error", err)
-			return true, fmt.Errorf("listenFatalError unmarshalling proto: %w", err)
-		}
-		if listenFatalErrFn, ok := c.fatalErrorListeners[fatalErr.WorkflowState.ProcessId]; ok {
-			listenFatalErrFn(ctx, fatalErr)
-		}
-		return true, nil
-	}, nil)
+func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messageSpec[Msg]) error {
+	cfg := jetstream.ConsumerConfig{
+		Description:   "ephemeral consumer for " + messageSpec.messageDescription,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		AckWait:       30 * time.Second,
+		DeliverPolicy: jetstream.DeliverNewPolicy,
+		FilterSubject: messageSpec.filterSubject,
+		MaxAckPending: 65535,
+	}
+	consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
 	if err != nil {
-		return fmt.Errorf("listen fatal errors: %w", err)
+		return fmt.Errorf("starting message handler: %w", err)
+	}
+
+	messagesContext, err := consumer.Messages(jetstream.PullMaxMessages(1))
+	if err != nil {
+		return fmt.Errorf("getting messages context: %w", err)
+	}
+
+	sem := make(chan struct{}, messageSpec.maxConcurrency)
+	go func() {
+		for {
+			select {
+			case <-c.closer:
+				messagesContext.Stop()
+				return
+			default:
+				sem <- struct{}{}
+				go func() {
+					defer func() { <-sem }()
+					msg, err := messagesContext.Next()
+					if err != nil {
+						c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
+						return
+					}
+					defer func() {
+						err = msg.Ack()
+						if err != nil {
+							c.logger.ErrorContext(ctx, "acking "+messageSpec.messageDescription+" msg", "error", err)
+						}
+					}()
+
+					message := messageSpec.createMessageFn()
+					if err := proto.Unmarshal(msg.Data(), message); err != nil {
+						c.logger.ErrorContext(ctx, "proto unmarshal error", "error", err)
+						return
+					}
+
+					for _, i := range c.ReceiveMiddleware {
+						var err error
+						if ctx, err = i(ctx, msg); err != nil {
+							slog.Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
+							continue
+						}
+					}
+					messageSpec.handleMessageFn(ctx, message)
+				}()
+			}
+		}
+	}()
+	return nil
+}
+
+func (c *Client) listenFatalError(ctx context.Context) error {
+	for processId, fatalErrorMessageHandlerFn := range c.fatalErrorListeners {
+		messageSpec := messageSpec[*model.FatalError]{
+			messageDescription: "fatal error",
+			filterSubject:      subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
+			maxConcurrency:     4,
+			createMessageFn: func() *model.FatalError {
+				return &model.FatalError{}
+			},
+			handleMessageFn: fatalErrorMessageHandlerFn,
+		}
+		err := handle(ctx, c, messageSpec)
+		if err != nil {
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
+		}
 	}
 	return nil
 }

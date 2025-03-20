@@ -44,15 +44,14 @@ func TestEndEventError(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("Process_07lm3kx", d.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks and process completion events
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_07lm3kx"})
 	require.NoError(t, err)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	// wait for the workflow to complete
 	support.WaitForChan(t, d.finished, 20*time.Second)
