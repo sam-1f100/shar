@@ -59,11 +59,11 @@ func TestMultiWorkflow(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
 	require.NoError(t, err)
+
 	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	n := 100
 	mx := sync.Mutex{}
 	instances := make(map[string]struct{})

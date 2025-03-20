@@ -52,6 +52,10 @@ func TestVarsWithAtCharacters(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ProcessWithSvcTaskAtSymbol", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("ClientID_number", 123)
@@ -69,12 +73,6 @@ func TestVarsWithAtCharacters(t *testing.T) {
 		Vars:      launchVars,
 	})
 	require.NoError(t, err)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)

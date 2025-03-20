@@ -235,6 +235,7 @@ func (s *Endpoints) cancelProcessInstance(ctx context.Context, req *model.Cancel
 	state := &model.WorkflowState{
 		ExecutionId:       instance.ExecutionId,
 		ProcessInstanceId: instance.ProcessInstanceId,
+		ProcessId:         instance.ProcessId,
 		State:             req.State,
 		Error:             req.Error,
 	}

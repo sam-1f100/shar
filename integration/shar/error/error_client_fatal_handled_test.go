@@ -374,6 +374,9 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 	workflowId := getWorkflowIdFrom(d.test, ctx, cl, bpmnDetails.wfName)
 
 	executionIds := make(map[int]string, len(executionParams))
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(d.test, err)
 
 	for i, executionParam := range executionParams {
 		// Launch the workflow
@@ -381,12 +384,6 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 		require.NoError(d.test, err)
 
 		executionIds[i] = executionId
-
-		// Listen for service tasks
-		go func() {
-			err := cl.Listen(ctx)
-			require.NoError(d.test, err)
-		}()
 
 		if executionParam.expectingFailure {
 			support.WaitForChan(d.test, d.fatalErr, 20*time.Second, func(fatalErr *model.FatalError) {
@@ -431,17 +428,15 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 		d.fatalErr <- fatalError
 	})
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processID, Vars: model.NewVars()})
 	require.NoError(t, err)
 
 	workflowId := getWorkflowIdFrom(t, ctx, cl, wfName)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	// wait for the fatal err to appear
 	support.WaitForChan(t, d.fatalErr, 20*time.Second, func(ele *model.FatalError) {

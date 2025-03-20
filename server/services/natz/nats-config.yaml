@@ -8,7 +8,7 @@ streams:
         - WORKFLOW.System.Process.Pause
         - WORKFLOW.System.Process.Error
         - WORKFLOW.*.System.ProcessInstance.Create
-        - WORKFLOW.*.System.Process.FatalError
+        - WORKFLOW.*.System.Process.FatalError.*
         - WORKFLOW.*.State.Job.Abort.*
         - WORKFLOW.*.State.Job.Complete.*
         - WORKFLOW.*.State.Activity.Abort
@@ -32,7 +32,7 @@ streams:
         - WORKFLOW.*.State.Process.Complete
         - WORKFLOW.*.State.Process.Compensate
         - WORKFLOW.*.State.Process.Execute
-        - WORKFLOW.*.State.Process.Terminated
+        - WORKFLOW.*.State.Process.Terminated.*
         - WORKFLOW.*.Timers.WorkflowExecute
         - WORKFLOW.*.State.Traversal.Complete
         - WORKFLOW.*.State.Traversal.Execute
@@ -92,7 +92,7 @@ streams:
           description: Process terminate processing queue
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.State.Process.Terminated
+          filter_subject: WORKFLOW.*.State.Process.Terminated.*
           max_ack_pending: 65535
       - nats-config:
           durable_name: ProcessCompensateConsumer
@@ -196,7 +196,7 @@ streams:
           description: Tracking queue for process fatal errors
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.System.Process.FatalError
+          filter_subject: WORKFLOW.*.System.Process.FatalError.*
           max_ack_pending: 65535
 buckets:
   - nats-config:

@@ -52,6 +52,11 @@ func TestUserTask(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("TestUserTasks", d.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("OrderId", 68)
@@ -59,12 +64,6 @@ func TestUserTask(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	time.Sleep(200 * time.Millisecond)
 
@@ -154,6 +153,11 @@ func TestUserTaskNoOpen(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("TestUserTasks", d.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("OrderId", 68)
@@ -161,12 +165,6 @@ func TestUserTaskNoOpen(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	time.Sleep(200 * time.Millisecond)
 
