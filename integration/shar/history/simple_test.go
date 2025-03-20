@@ -69,18 +69,16 @@ func TestHistory(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 	require.NoError(t, err)
 
 	go func() {
 		tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
 	}()
 
 	support.WaitForChan(t, d.trackingReceived, 20*time.Second)

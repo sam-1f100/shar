@@ -40,17 +40,16 @@ func TestWorkflowErrorMockTaskUnhandled(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	newVars := model.NewVars()
 	newVars.SetInt64("carried", 32768)
 	newVars.SetString("errorCode", "100")
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: newVars})
 	require.NoError(t, err)
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }

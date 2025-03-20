@@ -44,6 +44,10 @@ func TestSimpleHeaders(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	processHeaderName := "testheader"
 	processHeaderVal := "testval"
@@ -62,12 +66,6 @@ func TestSimpleHeaders(t *testing.T) {
 
 	assert.True(t, hasProcessHeader)
 	assert.Equal(t, processHeaderVal, actualProcessHeaderVal)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	support.WaitForChan(t, d.finished, 20*time.Second)
 

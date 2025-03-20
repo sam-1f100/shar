@@ -76,8 +76,8 @@ func TestSimple(t *testing.T) {
 	})
 	require.NoError(t, err)
 	defer func() {
-	err := sub.Unsubscribe()
-	require.NoError(t, err)
+		err := sub.Unsubscribe()
+		require.NoError(t, err)
 	}()
 
 	// Register a service task
@@ -95,15 +95,13 @@ func TestSimple(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", LaunchHeaders: client.LaunchHeaders{"TenantID": "exampleID"}})
 	require.NoError(t, err)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	tst.AssertExpectedKVKey(ns, messages.KvTracking, executionId, 20*time.Second, t)
 

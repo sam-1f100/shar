@@ -50,10 +50,8 @@ func TestConcurrentMessaging(t *testing.T) {
 	require.NoError(t, err)
 
 	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
 
 	handlers.instComplete = make(map[string]struct{})
 	n := 200
