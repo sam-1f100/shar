@@ -74,7 +74,7 @@ func (a *sharAuth) authorize(ctx context.Context, workflowName string) (context.
 func (a *sharAuth) authFromJobID(ctx context.Context, trackingID string) (context.Context, *model.WorkflowState, error) {
 	job, err := a.operations.GetJob(ctx, trackingID)
 	if err != nil {
-		return ctx, nil, fmt.Errorf("get job for authorization: %w", err)
+		return ctx, nil, fmt.Errorf("get job %s for authorization: %w",trackingID, err)
 	}
 	w, err := a.operations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {

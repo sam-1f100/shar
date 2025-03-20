@@ -66,6 +66,7 @@ type NamespaceKvs struct {
 	WfClients         jetstream.KeyValue
 	WfFatalError      jetstream.KeyValue
 	WfUserTaskState   jetstream.KeyValue
+	WfIterator        jetstream.KeyValue
 }
 
 // NewNatsService constructs a new NatsService

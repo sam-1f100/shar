@@ -849,6 +849,9 @@ func (s *Operations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTa
 							continue
 						}
 						if _, ok := j.InputTransform[val.Name]; !ok {
+							if j.Iteration != nil && j.Iteration.Iterator == val.Name {
+								continue
+							}
 							return fmt.Errorf("mandatory input parameter %s was expected for service task %s", val.Name, j.Id)
 						}
 					}
@@ -873,6 +876,9 @@ func (s *Operations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTa
 							continue
 						}
 						if _, ok := outVars[val.Name]; !ok {
+							if j.Iteration != nil && j.Iteration.CollateFrom == val.Name {
+								continue
+							}
 							return fmt.Errorf("mandatory output parameter %s was expected for service task %s", val.Name, j.Id)
 						}
 					}
@@ -1205,6 +1211,7 @@ func (s *Operations) GetJob(ctx context.Context, trackingID string) (*model.Work
 	}
 
 	job := &model.WorkflowState{}
+	fmt.Println("Load Job", trackingID)
 	if err := common.LoadObj(ctx, nsKVs.Job, trackingID, job); err == nil {
 		return job, nil
 	} else if errors2.Is(err, jetstream.ErrKeyNotFound) {
@@ -1223,7 +1230,7 @@ func (s *Operations) DeleteJob(ctx context.Context, trackingID string) error {
 	if err != nil {
 		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
-
+	fmt.Println("Delete Job", trackingID)
 	if err := common.Delete(ctx, nsKVs.Job, trackingID); err != nil {
 		return fmt.Errorf("delete job: %w", err)
 	}
@@ -1991,9 +1998,15 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 	if el.Version != nil {
 		job.ExecuteVersion = *el.Version
 	}
+	job.Vars = nil
 	// skip if this job type requires no input transformation
 	if el.Type != element.MessageIntermediateCatchEvent {
-		job.Vars = nil
+		if el.Iteration != nil {
+			err2 := s.addIterationVariables(ctx, v, job, el)
+			if err2 != nil {
+				return err2
+			}
+		}
 		if err := vars.InputVars(ctx, s.exprEngine, v, &job.Vars, el); err != nil {
 			return &errors.ErrWorkflowFatal{Err: fmt.Errorf("start job failed to get input variables: %w", err)}
 		}
@@ -2029,33 +2042,13 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 
 	// create the job
 	_, err := s.createJob(ctx, job)
+	fmt.Println("Create Job", common.TrackingID(job.Id).ID())
 	if err != nil {
 		return fmt.Errorf("create job: %w", err)
 	}
-	/*
-		//Save Iterator State
-		common.SaveLargeObj
 
-		// Multi-instance
-		if el.Iteration != nil {
-			if el.Iteration.Execute == model.ThreadingType_Sequential {
-				// Launch as usual, just with iteration parameters
-				seqVars, err := vars.Decode(ctx, job.Vars)
-				if err != nil {
-					return &errors.ErrWorkflowFatal{Err: fmt.Errorf("start job failed to decode input variables: %w", err)}
-				}
-				collection, ok := seqVars[el.Iteration.Collection]
-				if !ok {
-					return &errors.ErrWorkflowFatal{Err: fmt.Errorf("start job failed to decode input variables: %w", err)}
-				}
-				seqVars[el.Iteration.Iterator] = getCollectionIndex[collection]
-			} else if model.ThreadingType_Parallel {
-
-			}
-		}
-	*/
-	// Single instance launch
-	if el.Iteration == nil {
+	// Single instance launch or Sequential
+	if el.Iteration == nil || (el.Iteration != nil && el.Iteration.Execute == model.ThreadingType_Sequential) {
 		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
 			return fmt.Errorf("start job failed to publish: %w", err)
 		}
@@ -2064,7 +2057,30 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 		}
 		// finally tell the engine that the job is ready for a client
 		return nil
+	} else { // Parallel instance launch
+		if el.Iteration.Execute == model.ThreadingType_Parallel {
+			panic("not implemented")
+		}
 	}
+	return nil
+}
+
+func (s *Operations) addIterationVariables(ctx context.Context, activityVars []byte, job *model.WorkflowState, el *model.Element) error {
+	sv := model2.NewServerVars()
+	err := sv.Decode(ctx, activityVars)
+	if err != nil {
+		return fmt.Errorf("decode variables: %w", err)
+	}
+	if job.Iterator == nil {
+		col, err := s.exprEngine.Eval(ctx, el.Iteration.Collection, sv.Vals)
+		if err != nil {
+			return fmt.Errorf("evaluate collection: %w", err)
+		}
+		ln := reflect.ValueOf(col).Len()
+		job.Iterator = &model.Iterator{Counter: 0, Max: int64(ln)}
+	}
+	indexed := el.Iteration.Collection + "[" + strconv.FormatInt(job.Iterator.Counter, 10) + "]"
+	el.InputTransform[el.Iteration.Iterator] = indexed
 	return nil
 }
 
@@ -2174,7 +2190,7 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 	if err != nil {
 		return fmt.Errorf("get activity start state for handle workflow error: %w", err)
 	}
-	if err := vars.OutputVars(ctx, c.exprEngine, inVars, &activityStart.WorkflowState.Vars, caughtError.OutputTransform); err != nil {
+	if err := vars.OutputVars(ctx, c.exprEngine, inVars, &activityStart.WorkflowState.Vars, &model.Element{OutputTransform: caughtError.OutputTransform}); err != nil {
 		return &errors.ErrWorkflowFatal{Err: err}
 	}
 	if err := c.PublishWorkflowState(ctx, messages.WorkflowTraversalExecute, &model.WorkflowState{
@@ -2444,4 +2460,47 @@ func (s *Operations) makeExecutable(ctx context.Context, workflowName string, is
 	}
 
 	return nil
+}
+
+func (c *Operations) SequentialIterateJob(ctx context.Context, oldJob *model.WorkflowState) error {
+	job := common.CopyWorkflowState(oldJob)
+	activity, err := c.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute)
+	if err != nil {
+		return fmt.Errorf("get process history item: %w", err)
+	}
+	var subject string
+	switch activity.WorkflowState.ElementType {
+	case element.ServiceTask:
+		subject = messages.WorkflowJobServiceTaskExecute + "." + job.GetExecuteVersion()
+	}
+	wf, err := c.GetWorkflow(ctx, activity.WorkflowState.WorkflowId)
+	if err != nil {
+		return fmt.Errorf("get workflow: %w", err)
+	}
+	el := common.SeekElement(wf, activity.WorkflowState.ElementId)
+	if err := c.addIterationVariables(ctx, activity.WorkflowState.Vars, job, el); err != nil {
+		return fmt.Errorf("get iteration variables: %w", err)
+	}
+	job.Iterator.Counter++
+	job.Id = common.TrackingID(job.Id).Pop()
+	if err := c.startJob(ctx, subject, job, el, activity.WorkflowState.Vars); err != nil {
+		return fmt.Errorf("start job: %w", err)
+	}
+	return nil
+}
+
+func (c *Operations) getIterationCollection(ctx context.Context, processInstanceID string, activityID string, expr string) (any, error) {
+	entry, err := c.historyOperations.GetProcessHistoryItem(ctx, processInstanceID, activityID, model.ProcessHistoryType_activityExecute)
+	if err != nil {
+		return fmt.Println("get process history item: %w", err)
+	}
+	sv := model2.NewServerVars()
+	if err := sv.Decode(ctx, entry.WorkflowState.Vars); err != nil {
+		return nil, fmt.Errorf("decode vars: %w", err)
+	}
+	col, err := expression.EvalAny(ctx, c.exprEngine, expr, sv.Vals)
+	if err != nil {
+		return nil, fmt.Errorf("evaluate collection expression: %w", err)
+	}
+	return col, nil
 }

@@ -27,6 +27,7 @@ import (
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -314,6 +315,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 
 	newState := common.CopyWorkflowState(traversal)
 	newState.Id = activityID
+
 	// tell the world we are going to execute an activity
 	if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowActivityExecute, newState); err != nil {
 		return engineErr(ctx, "publish workflow status", err, apErrFields(pi.ExecutionId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
@@ -367,7 +369,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 	switch el.Type {
 	case element.StartEvent:
 		initVars := make([]byte, 0)
-		err := vars.OutputVars(ctx, c.exprEngine, traversal.Vars, &initVars, el.OutputTransform)
+		err := vars.OutputVars(ctx, c.exprEngine, traversal.Vars, &initVars, el)
 		if err != nil {
 			return fmt.Errorf("get output vars for start event: %w", err)
 		}
@@ -519,7 +521,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 			if len(outputTransform) > 0 {
 				// Transform if requested
 				finalVars := make([]byte, 0)
-				if err := vars.OutputVars(ctx, c.exprEngine, newState.Vars, &finalVars, els[newState.ElementId].OutputTransform); err != nil {
+				if err := vars.OutputVars(ctx, c.exprEngine, newState.Vars, &finalVars, els[newState.ElementId]); err != nil {
 					return fmt.Errorf("transform output vars: %w", err)
 				}
 				newState.Vars = finalVars
@@ -607,12 +609,37 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("complete job processor failed to get old state: %w", err)
+		return fmt.Errorf("complete job processor get old state: %w", err)
 	}
 	oldState := activityStart.WorkflowState
 
-	if err := vars.OutputVars(ctx, c.exprEngine, job.Vars, &oldState.Vars, el.OutputTransform); err != nil {
-		return fmt.Errorf("complete job processor failed to transform variables: %w", err)
+	if err := vars.OutputVars(ctx, c.exprEngine, job.Vars, &oldState.Vars, el); err != nil {
+		return fmt.Errorf("complete job processor transform variables: %w", err)
+	}
+	if job.Iterator != nil {
+		if el.Iteration.Execute == model.ThreadingType_Sequential {
+			if err := c.collateSequential(ctx, job, el); err != nil {
+				return fmt.Errorf("sequentially collate: %w", err)
+			}
+			if job.Iterator.Counter < job.Iterator.Max-1 {
+				if err := c.operations.SequentialIterateJob(ctx, job); err != nil {
+					return fmt.Errorf("iterate sequential job: %w", err)
+				}
+
+				if err := c.historyOperations.RecordHistoryJobComplete(ctx, job); err != nil {
+					return fmt.Errorf("complete job processor record history job complete: %w", err)
+				}
+
+				if err := c.operations.DeleteJob(ctx, common.TrackingID(job.Id).ID()); err != nil {
+					return fmt.Errorf("complete job processor delete job: %w", err)
+				}
+				return nil
+			}
+			if err := mergeSequentialIterationResult(ctx, el, job, oldState); err != nil {
+				return fmt.Errorf("merge sequential iteration result: %w", err)
+			}
+			job.Iterator = nil
+		}
 	}
 	completeActivityState := common.CopyWorkflowState(oldState)
 	completeActivityState.Id = newID
@@ -620,16 +647,69 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	completeActivityState.ElementId = el.Id
 	completeActivityState.ElementType = el.Type
 	if err := c.completeActivity(ctx, completeActivityState); err != nil {
-		return fmt.Errorf("complete job processor failed to complete activity: %w", err)
+		return fmt.Errorf("complete job processor complete activity: %w", err)
 	}
 
 	if err := c.historyOperations.RecordHistoryJobComplete(ctx, job); err != nil {
-		return fmt.Errorf("complete job processor failed to record history job complete: %w", err)
+		return fmt.Errorf("complete job processor record history job complete: %w", err)
 	}
 
 	if err := c.operations.DeleteJob(ctx, common.TrackingID(job.Id).ID()); err != nil {
-		return fmt.Errorf("complete job processor failed to delete job: %w", err)
+		return fmt.Errorf("complete job processor delete job: %w", err)
 	}
+	return nil
+}
+
+func mergeSequentialIterationResult(ctx context.Context, el *model.Element, job *model.WorkflowState, destination *model.WorkflowState) error {
+	lv := model2.NewServerVars()
+	if err := lv.Decode(ctx, destination.Vars); err != nil {
+		return fmt.Errorf("decode job variables: %w", err)
+	}
+	rv := model2.NewServerVars()
+	if err := rv.Decode(ctx, job.Iterator.Result); err != nil {
+		return fmt.Errorf("decode iteration result variables: %w", err)
+	}
+	lv.Vals[el.Iteration.CollateAs] = rv.Vals[el.Iteration.CollateAs]
+	var err error
+	destination.Vars, err = lv.Encode(ctx)
+	if err != nil {
+		return fmt.Errorf("encode post iteration result: %w", err)
+	}
+	return nil
+}
+
+func (c *Engine) collateSequential(ctx context.Context, job *model.WorkflowState, el *model.Element) error {
+	vars := model2.NewServerVars()
+	if err := vars.Decode(ctx, job.Vars); err != nil {
+		return fmt.Errorf("decode workflow state variables: %w")
+	}
+	collated := model2.NewServerVars()
+	if err := collated.Decode(ctx, job.Iterator.Result); err != nil {
+		return fmt.Errorf("decode collated variable: %w")
+	}
+	as := el.Iteration.CollateAs
+	val, err := c.exprEngine.Eval(ctx, el.Iteration.CollateFrom, vars.Vals)
+	if err != nil {
+		return fmt.Errorf("evaluate result for collation: %w")
+	}
+	var sl reflect.Value
+	typ := reflect.SliceOf(reflect.TypeOf(val))
+	output, ok := collated.Vals[as]
+	if !ok {
+		sl = reflect.MakeSlice(typ, 0, 1)
+
+	} else {
+		sl = reflect.ValueOf(output)
+	}
+	nv := reflect.Append(sl, reflect.ValueOf(val))
+	mp := reflect.ValueOf(collated.Vals)
+	idx := reflect.ValueOf(as)
+	mp.SetMapIndex(idx, nv)
+	b, err := collated.Encode(ctx)
+	if err != nil {
+		return fmt.Errorf("encode collated values: %w", err)
+	}
+	job.Iterator.Result = b
 	return nil
 }
 
@@ -825,7 +905,7 @@ func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.Workflo
 				log.Error("start events record process start", "error", err)
 				return false, 0, fmt.Errorf("publish initial traversal: %w", err)
 			}
-			if err := vars.OutputVars(ctx, c.exprEngine, newTimer.Vars, &newTimer.Vars, el.OutputTransform); err != nil {
+			if err := vars.OutputVars(ctx, c.exprEngine, newTimer.Vars, &newTimer.Vars, el); err != nil {
 				log.Error("merging variables", "error", err)
 				return false, 0, nil
 			}

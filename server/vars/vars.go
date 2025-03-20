@@ -7,6 +7,7 @@ import (
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
+	"reflect"
 )
 
 // InputVars returns a set of variables matching an input requirement after transformation through expressions contained in an element.
@@ -34,9 +35,19 @@ func InputVars(ctx context.Context, eng expression.Engine, oldVarsBin []byte, ne
 	return nil
 }
 
+func getCollectionOrdinal(val any, ordinal int) any {
+	v := reflect.ValueOf(val)
+	l := v.Len()
+	if l == 0 {
+		return nil
+	}
+	return v.Index(ordinal).Interface()
+}
+
 // OutputVars merges one variable set into another based upon any expressions contained in an element.
-func OutputVars(ctx context.Context, eng expression.Engine, newVarsBin []byte, mergeVarsBin *[]byte, transform map[string]string) error {
-	if transform != nil {
+func OutputVars(ctx context.Context, eng expression.Engine, newVarsBin []byte, mergeVarsBin *[]byte, el *model.Element) error {
+	if el.OutputTransform != nil || el.Iteration != nil {
+
 		localVars := model2.NewServerVars()
 		if err := localVars.Decode(ctx, newVarsBin); err != nil {
 			return fmt.Errorf("decode new output variables: %w", err)
@@ -48,7 +59,15 @@ func OutputVars(ctx context.Context, eng expression.Engine, newVarsBin []byte, m
 				return fmt.Errorf("decode merge output variables: %w", err)
 			}
 		}
-		for k, v := range transform {
+
+		if el.Iteration != nil && el.Iteration.Iterator != "" {
+			if el.OutputTransform == nil {
+				el.OutputTransform = make(map[string]string)
+			}
+			el.OutputTransform[el.Iteration.CollateAs] = el.Iteration.CollateFrom
+		}
+
+		for k, v := range el.OutputTransform {
 			res, err := expression.EvalAny(ctx, eng, v, localVars.Vals)
 			if err != nil {
 				return fmt.Errorf("evaluate output transform expression: %w", err)

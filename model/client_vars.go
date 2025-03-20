@@ -60,6 +60,15 @@ func get[V any](vars *ClientVars, key string) (V, error) { //nolint:ireturn
 		return ret.Interface().(V), nil
 	}
 
+	if t := reflect.TypeOf(vars.vals[key]); t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Interface {
+		vx := reflect.ValueOf(vars.vals[key]).Interface().([]interface{})
+		ret := reflect.MakeSlice(reflect.TypeOf(v), len(vx), len(vx))
+		for i := 0; i < len(vx); i++ {
+			ret.Index(i).Set(reflect.ValueOf(vx[i]))
+		}
+		return ret.Interface().(V), nil
+	}
+
 	v, ok := vars.vals[key].(V)
 	if !ok {
 		return v, fmt.Errorf("workflow var %s not present: %w", key, ErrVarNotFound)

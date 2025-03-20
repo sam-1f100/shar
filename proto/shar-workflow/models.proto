@@ -245,9 +245,9 @@ message Iteration {
 }
 
 message Iterator {
-  string id = 1;
-  repeated bytes value = 2;
-  repeated bytes collated = 3;
+  int64 counter = 1;
+  int64 max = 2;
+  bytes result = 3;
 }
 
 enum GatewayType {
@@ -332,6 +332,7 @@ message WorkflowState {
   string elementName = 25; // ElementName - the human readable name of this element
   string previousActivity = 26; // PreviousActivity - the ID of the last activity
   string previousElement = 27; // PreviousElement - the ID of the last element.
+  Iterator iterator = 28; // Iterator - used for loop processing
 }
 
 message Compensation {

@@ -265,6 +265,9 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, i 
 		parseFlowInOut(doc, i, el)
 		parseDocumentation(i, el)
 		parseElementErrors(doc, i, el)
+		if err := parseIteration(doc, i, el); err != nil {
+			return fmt.Errorf("parse iteration: %w", err)
+		}
 		if err := parseZeebeExtensions(doc, el, i); err != nil {
 			return fmt.Errorf("parse zebee extensions: %w", err)
 		}
@@ -275,6 +278,26 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, i 
 			return fmt.Errorf("parse subscription: %w", err)
 		}
 		pr.Elements = append(pr.Elements, el)
+	}
+	return nil
+}
+
+func parseIteration(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) error {
+	if def := i.SelectElement("bpmn:multiInstanceLoopCharacteristics"); def != nil {
+		el.Iteration = &model.Iteration{
+			Collection:  "",
+			Iterator:    "",
+			CollateAs:   "",
+			CollateFrom: "",
+			Until:       nil,
+			Execute:     model.ThreadingType_Parallel,
+		}
+		if seq := def.SelectAttr("isSequential"); seq == "true" {
+			el.Iteration.Execute = model.ThreadingType_Sequential
+		}
+		if err := parseZeebeExtensions(doc, el, def); err != nil {
+			return fmt.Errorf("parsing zebee extensions: %w", err)
+		}
 	}
 	return nil
 }
