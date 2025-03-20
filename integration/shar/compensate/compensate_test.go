@@ -54,6 +54,10 @@ func TestCompensate(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "Compensator", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("compensate", 1)
@@ -62,12 +66,6 @@ func TestCompensate(t *testing.T) {
 
 	go func() {
 		tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
 	}()
 
 	support.WaitForChan(t, d.trackingReceived, 20*time.Second)

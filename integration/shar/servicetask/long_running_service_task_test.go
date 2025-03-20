@@ -52,18 +52,16 @@ func TestLongRunningServiceTaskShouldOnlyBeExecutedOnce(t *testing.T) {
 	//reduce ack wait to make test complete in reasonable time
 	setSvcTaskConsumerAckWait(ctx, t, svcTaskConsumerAckTimeout, svcTaskConsumerName)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	pid1 := "pid1"
 	startVars, err := model.NewVarsFromMap(map[string]any{pidVarName: pid1})
 	require.NoError(t, err)
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: startVars})
 	require.NoError(t, err)
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)

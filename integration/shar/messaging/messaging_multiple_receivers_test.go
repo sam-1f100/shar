@@ -51,6 +51,10 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	newVars := model.NewVars()
 	newVars.SetInt64("orderId", 57)
 
@@ -61,11 +65,6 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 		return
 	}
 
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 	support.WaitForChan(t, handlers.finished, 20*time.Second)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
