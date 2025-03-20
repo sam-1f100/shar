@@ -31,7 +31,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
-	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
@@ -49,7 +48,6 @@ import (
 
 // HeartBeatInterval defines the time between client heartbeats.
 const HeartBeatInterval = 1 * time.Second
-const fatalErrorConsumerNamePrefix = "FatalErrorConsumer_"
 
 type jobClient struct {
 	cl                *Client
@@ -277,19 +275,6 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 	_, err = c.GetServerVersion(ctx)
 	if err != nil {
 		return fmt.Errorf("server version: %w", err)
-	}
-
-	processId := "*"
-	fatalErrConsumerConfig := &jetstream.ConsumerConfig{
-		Durable:       fatalErrorConsumerNamePrefix + c.ns,
-		Description:   "Processing queue for fatal errors end",
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       30 * time.Second,
-		FilterSubject: subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
-		MaxAckPending: 65535,
-	}
-	if err := setup.EnsureConsumer(ctx, js, "WORKFLOW", *fatalErrConsumerConfig, false, c.storageType); err != nil {
-		return fmt.Errorf("fatal error consumer")
 	}
 
 	return nil
