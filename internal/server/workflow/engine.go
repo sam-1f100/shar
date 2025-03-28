@@ -151,6 +151,10 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 	state.PreviousActivity = common.TrackingID(state.Id).ID()
 	state.PreviousElement = state.ElementId
 
+	if state.ElementId == "Gateway_01xjq2a" {
+		slog.Info("####IDssssInTraverse", "id", state.PreviousActivity, "state.ExecutionId", state.ExecutionId, "state.ProcessInstanceId", state.ProcessInstanceId)
+	}
+
 	ctx, log := logx.ContextWith(ctx, "engine.traverse")
 	if outbound == nil {
 		return nil
@@ -196,9 +200,32 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 	reciprocatedDivergentGateway := elem.Type == element.Gateway && elem.Gateway.Direction == model.GatewayDirection_divergent && elem.Gateway.ReciprocalId != ""
 
 	divergentGatewayReciprocalInstanceId := ksuid.New().String()
+	//TODO! this will become the gateway subject suffix
 
 	// Check traversals from a reciprocated divergent gateway
 	if reciprocatedDivergentGateway {
+		// TODO do we really need to set this on the wf state in such a complex form???
+		// ... it's probably like this because we can have nested gateways...
+		// assuming we have a gateway pair within a gateway pair within a gateway pair...
+		// can we set this in the &model.Gateway
+		// so the wfState data looks like this
+		//wfState {
+		//  GatewayExpections[divergentGatewayReciprocalInstanceId] = model.GatewayExpectations{
+		//    ExpectedPaths: []string{gatewayPath1,gatewayPath2...gatewayPathN}
+		//  }
+		//}
+		// TODO
+		// can we perhaps rename this to something like
+		//wfState {
+		//	GatewayInstancePaths[gatewayInstanceId] =
+		//    [pathId1, pathId2, pathIdN] ==> these are flow ids
+		//}
+
+		// we probably only really need the expected paths saved on
+		// the model.Gateway?
+		// in the gateway processor, we just check the length of the expected
+		// paths to determine if all branches of the gateways have arrived...
+
 		expectedPaths := make([]string, 0, len(targets))
 		for k := range targets {
 			expectedPaths = append(expectedPaths, k)
@@ -206,14 +233,18 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		if state.GatewayExpectations == nil {
 			state.GatewayExpectations = make(map[string]*model.GatewayExpectations)
 		}
+		//TODO this expectedPaths is used to determine whether all branches of a gateway have
+		// actually been completed.
 		state.GatewayExpectations[divergentGatewayReciprocalInstanceId] = &model.GatewayExpectations{
 			ExpectedPaths: expectedPaths,
 		}
+		//***********
 
 		gw := &model.Gateway{
 			MetExpectations: make(map[string]string),
-			Vars:            [][]byte{state.Vars},
-			Visits:          0,
+			//TODO can we call this ArrivedPaths
+			Vars:   [][]byte{state.Vars},
+			Visits: 0,
 		}
 		gwIID := divergentGatewayReciprocalInstanceId
 
@@ -222,6 +253,22 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		if err != nil {
 			return fmt.Errorf("traverse get kvs for ns: %w", err)
 		}
+
+		//TODO ! with nats wg, this will be replaced with publishing a message to
+		// WORKFLOW.State.Execute.Gateway.<gwIID>
+		// we'd probably need to keep track of HISTORY here too if we want to be able to
+		// rebuild the state of the gateway accumulator when we wish to retry from a point
+		// within the gateway...
+		// can we use the convergent gateway element id + ksuuid as the tracking id???
+		// would this allow us to easily lookup all of the prior gateway messages from history
+		// related to the convergent gateway element id???
+		// processInstanceId.trackingId.historyType where historyType might be "gatewayBaseVar" (for divergent gateway id)
+		// and "gatewayPathVar" (populated with tracking id of elements arriving at convergent gateway)
+		// the tracking id will provide an ordering key if we need it...
+		// we'd need to group the history items by the convergent gateway element id (maybe need
+		// to pre-process the entry for the divergent gateway and switch the elementId appropriately?)
+		// then extract the gateway instance Id
+
 		if err := common.SaveObj(ctx, nsKVs.WfGateway, gwIID, gw); err != nil {
 			return fmt.Errorf("%s failed to save gateway to KV: %w", errors.Fn(), err)
 		}
@@ -245,7 +292,7 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 			ws.ElementName = els[ws.ElementId].Name
 		}
 
-		// Check traversals that lead to solitary convergent gateways
+		// Check traversals that lead to solitary convergent gateways (ie there is only a convergent gateway)
 		if target.Type == element.Gateway && target.Gateway.Direction == model.GatewayDirection_convergent && target.Gateway.ReciprocalId == "" {
 			if ws.SatisfiesGatewayExpectation == nil {
 				ws.SatisfiesGatewayExpectation = make(map[string]*model.SatisfiesGateway)
@@ -260,6 +307,28 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 			if ws.SatisfiesGatewayExpectation == nil {
 				ws.SatisfiesGatewayExpectation = make(map[string]*model.SatisfiesGateway)
 			}
+			//TODO we key by the convergent gateway id and the SatisfiesGateway structure is the id that is the key to
+			// this particular model.Gateway in the kv
+			// this SatisfiedGateway is determine which gateway instance id to lookup...
+			// so we are effectively mapping
+			// wfState{
+			//  SatisfiesGatewayExpectation[gatewayReciprocalElementId] = model.SatisfiesGateway{
+			//    InstanceTracking: []string{"divergentGatewayReciprocalInstanceId,branchId"}
+			//                                |==> This is the key to the Gateway KV
+			//  }
+			//}
+			//TODO
+			// can we simplify the model.SatisfiesGateway.InstanceTracking field and just make it a
+			// single string value???
+			// could we perhaps also simplify and rename this to
+			//wfState {
+			//  GatewayInstancePathInfo: GatewayPathInfo{
+			//    ConvergentGatewayElementId string (this is either target.id or convergentGatewayId)
+			//    GatewayInstanceId string
+			//    PathId string
+			//  }
+			//}
+
 			if _, ok := ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId]; !ok {
 				ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId] = &model.SatisfiesGateway{InstanceTracking: make([]string, 0)}
 			}

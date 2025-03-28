@@ -79,3 +79,7 @@ func TestNatsWaitgroup(t *testing.T) {
 	assert.Equal(t, r.key, "ABC")
 	assert.Equal(t, r.value, uint64(2))
 }
+
+func TestNatsWaitGroupCompletesOnlyOnce(t *testing.T) {
+	t.Fatalf("implement me")
+}
