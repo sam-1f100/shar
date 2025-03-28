@@ -1318,7 +1318,7 @@ func (c *Client) Retry(ctx context.Context, processInstanceId string, elementId 
 	return c.RetryFromPriorElement(ctx, processInstanceId, elementId, vars, "")
 }
 
-// Retry will attempt re-execution of the fatally errored service task with elementId in the processInstanceId from the priorElementId
+// RetryFromPriorElement will attempt re-execution of the fatally errored service task with elementId in the processInstanceId from the priorElementId
 func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
 	req := &model.RetryActivityRequest{
 		ProcessInstanceId: processInstanceId,
