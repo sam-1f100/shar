@@ -1313,12 +1313,12 @@ func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceI
 	return res.Headers, nil
 }
 
-// Retry will attempt execution of the activity specified within WorkflowState
+// Retry will attempt re-execution of the fatally errored service task with elementId in the processInstanceId
 func (c *Client) Retry(ctx context.Context, processInstanceId string, elementId string, vars []byte) error {
 	return c.RetryFromPriorElement(ctx, processInstanceId, elementId, vars, "")
 }
 
-// RetryFromPriorElement will attempt execution of the activity specified by priorElementId for the given fatally errored process
+// Retry will attempt re-execution of the fatally errored service task with elementId in the processInstanceId from the priorElementId
 func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
 	req := &model.RetryActivityRequest{
 		ProcessInstanceId: processInstanceId,
