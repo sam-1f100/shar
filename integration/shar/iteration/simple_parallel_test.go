@@ -6,6 +6,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"os"
 	"testing"
 	"time"
@@ -30,6 +31,8 @@ func TestSimpleParallel(t *testing.T) {
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
+	sub := tracer.Trace(tst.NatsURL)
+	defer sub.Close()
 	// Register a service task
 	d := &testSimpleParallelHandlerDef{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}
 
@@ -74,10 +77,10 @@ func (d *testSimpleParallelHandlerDef) integrationSimple(_ context.Context, _ ta
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(32768), carried)
-	localVar, err := vars.GetInt64("localVar")
+	localVar, err := vars.GetInt64("seq")
 	require.NoError(d.t, err)
-	assert.Equal(d.t, int64(42), localVar)
-	vars.SetBool("Success", true)
+	fmt.Println("SEQ: ", localVar)
+	vars.SetInt64("seq", localVar+10)
 	return vars, nil
 }
 
@@ -85,8 +88,8 @@ func (d *testSimpleParallelHandlerDef) processEnd(_ context.Context, vars model.
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(32768), carried)
-	processVar, err := vars.GetInt64("processVar")
+	processVar, err := vars.GetInt64s("results")
 	require.NoError(d.t, err)
-	assert.Equal(d.t, int64(42), processVar)
+	assert.Len(d.t, processVar,10)
 	close(d.finished)
 }

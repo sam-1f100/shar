@@ -75,7 +75,6 @@ func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlqu
 			}
 			//<zeebe:loopCharacteristics inputCollection="=a" inputElement="b" outputCollection="c" outputElement="=d" />
 			if e := x.SelectElement("zeebe:loopCharacteristics"); e != nil {
-				el.Iteration = &model.Iteration{}
 				if e := x.SelectElement("zeebe:loopCharacteristics/@inputCollection"); e != nil {
 					el.Iteration.Collection = e.InnerText()
 				}

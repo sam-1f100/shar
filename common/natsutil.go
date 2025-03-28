@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"log/slog"
@@ -13,7 +14,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	version2 "github.com/hashicorp/go-version"
@@ -336,6 +336,7 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 				}
 
 				executeCtx, executeLog := logx.NatsMessageLoggingEntrypoint(context.Background(), "server", m.Headers())
+				executeCtx = context.WithValue(executeCtx, ctxkey.Subject, m.Subject())
 				executeCtx = header.Copy(ctx, executeCtx)
 				executeCtx = subj.SetNS(executeCtx, m.Headers().Get(header.SharNamespace))
 
@@ -911,8 +912,6 @@ func SafeDelete(ctx context.Context, kv jetstream.KeyValue, key string) error {
 	return nil
 }
 
-var waitGroupOnce sync.Once
-
 type waitgroupOpts struct {
 	lockTimeout          time.Duration
 	ephemeral            bool
@@ -950,7 +949,7 @@ func WithCompletionBuffer(name string, duration time.Duration) WaitGroupOpt {
 // An optional completion buffer can be provided which prevents resubmission of completed subjects.
 // Once constructed, messages matching the prefix will trigger off the supplied function.  If the function returns true, the
 // message will be consumed, and any other messages with the same subject will be deleted.
-func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, name string, stream string, groupPrefix string, rcvFn func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error), opts ...WaitGroupOpt) (jetstream.ConsumeContext, error) { // nolint:ireturn
+func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, name string, stream string, rcvFn func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error), opts ...WaitGroupOpt) (jetstream.ConsumeContext, error) { // nolint:ireturn
 	cfg := waitgroupOpts{
 		lockTimeout:          time.Second * 30,
 		ephemeral:            false,
@@ -968,28 +967,26 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 	)
 	const lockKVname = "NatsWaitGroupLock"
 	// Create the lock key-value store if necessary.
-	waitGroupOnce.Do(func() {
-		storageType := jetstream.FileStorage
-		if cfg.ephemeral {
-			storageType = jetstream.MemoryStorage
-		}
-		lockKV, lockKVErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
-			Bucket:      lockKVname,
+	storageType := jetstream.FileStorage
+	if cfg.ephemeral {
+		storageType = jetstream.MemoryStorage
+	}
+	lockKV, lockKVErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+		Bucket:      lockKVname,
+		Description: "",
+		TTL:         cfg.lockTimeout,
+		Storage:     storageType,
+		Compression: true,
+	})
+	if cfg.completionBufferName != "" {
+		completionBufferKV, cbErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+			Bucket:      cfg.completionBufferName,
 			Description: "",
-			TTL:         cfg.lockTimeout,
+			TTL:         cfg.completionBuffer,
 			Storage:     storageType,
 			Compression: true,
 		})
-		if cfg.completionBufferName != "" {
-			completionBufferKV, cbErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
-				Bucket:      cfg.completionBufferName,
-				Description: "",
-				TTL:         cfg.completionBuffer,
-				Storage:     storageType,
-				Compression: true,
-			})
-		}
-	})
+	}
 	if lockKVErr != nil {
 		return nil, fmt.Errorf("create waitgroup lock KV: %v", lockKVErr)
 	}
@@ -1006,17 +1003,11 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 			return nil, fmt.Errorf("get completion buffer KV: %v", completionBufferKV)
 		}
 	}
-	// Define the consumer used to capture messages.
-	cCfg := jetstream.ConsumerConfig{
-		Name:        name,
-		Durable:     name,
-		Description: "",
-	}
 	str, err := js.Stream(ctx, stream)
 	if err != nil {
 		return nil, fmt.Errorf("get stream %s: %w", stream, err)
 	}
-	con, err := str.CreateOrUpdateConsumer(ctx, cCfg)
+	con, err := str.Consumer(ctx, name)
 	if err != nil {
 		return nil, fmt.Errorf("create/update consumer: %w", err)
 	}

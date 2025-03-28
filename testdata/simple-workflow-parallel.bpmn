@@ -22,7 +22,7 @@
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_1f45p7m</bpmn:incoming>
       <bpmn:outgoing>Flow_0ot1m1x</bpmn:outgoing>
-      <bpmn:multiInstanceLoopCharacteristics isSequential="true">
+      <bpmn:multiInstanceLoopCharacteristics>
         <bpmn:extensionElements>
           <zeebe:loopCharacteristics inputCollection="=intSequence" inputElement="seq" outputCollection="results" outputElement="=seq" />
         </bpmn:extensionElements>

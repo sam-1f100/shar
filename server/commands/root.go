@@ -70,7 +70,7 @@ var RootCmd = &cobra.Command{
 
 		logx.SetDefault("shar", common.NewMultiHandler(handlers))
 
-		options := []option.Option{option.Concurrency(cfg.Concurrency), option.NatsUrl(cfg.NatsURL), option.GrpcPort(cfg.Port)}
+		options := []option.Option{option.Concurrency(cfg.Concurrency), option.NatsUrl(cfg.NatsURL), option.GrpcPort(cfg.Port), option.WithShowSplash()}
 
 		if cfg.JetStreamDomain != "" {
 			options = append(options, option.WithJetStreamDomain(cfg.JetStreamDomain))

@@ -1211,7 +1211,6 @@ func (s *Operations) GetJob(ctx context.Context, trackingID string) (*model.Work
 	}
 
 	job := &model.WorkflowState{}
-	fmt.Println("Load Job", trackingID)
 	if err := common.LoadObj(ctx, nsKVs.Job, trackingID, job); err == nil {
 		return job, nil
 	} else if errors2.Is(err, jetstream.ErrKeyNotFound) {
@@ -1991,7 +1990,7 @@ func (s *Operations) ListExecutableProcesses(ctx context.Context, wch chan<- *mo
 	}
 }
 
-// startJob launches a user/service task
+// startJob launches a user/service task - the input workflow state ID is an activity ID.
 func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte, opts ...PublishOpt) error {
 	job.Execute = &el.Execute
 	// el.Version is only used for versioned tasks such as service tasks
@@ -2000,7 +1999,7 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 	}
 	job.Vars = nil
 	// skip if this job type requires no input transformation
-	if el.Type != element.MessageIntermediateCatchEvent {
+	if el.Type != element.MessageIntermediateCatchEvent || (el.Iteration != nil && el.Iteration.Execute == model.ThreadingType_Sequential) {
 		if el.Iteration != nil {
 			err2 := s.addIterationVariables(ctx, v, job, el)
 			if err2 != nil {
@@ -2040,15 +2039,15 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 		}
 	}
 
-	// create the job
-	_, err := s.createJob(ctx, job)
-	fmt.Println("Create Job", common.TrackingID(job.Id).ID())
-	if err != nil {
-		return fmt.Errorf("create job: %w", err)
-	}
-
 	// Single instance launch or Sequential
 	if el.Iteration == nil || (el.Iteration != nil && el.Iteration.Execute == model.ThreadingType_Sequential) {
+		// create the job
+		_, err := s.createJob(ctx, job)
+		fmt.Println("Create Job", common.TrackingID(job.Id).ID())
+		if err != nil {
+			return fmt.Errorf("create job: %w", err)
+		}
+
 		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
 			return fmt.Errorf("start job failed to publish: %w", err)
 		}
@@ -2059,7 +2058,47 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 		return nil
 	} else { // Parallel instance launch
 		if el.Iteration.Execute == model.ThreadingType_Parallel {
-			panic("not implemented")
+			col, err := s.getIterationCollection(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ID(), el.Iteration.Collection)
+			if err != nil {
+				return fmt.Errorf("get iteration collection: %w", err)
+			}
+			job.Iterator.Max = int64(reflect.ValueOf(col).Len())
+			activityID := job.Id
+			if err := forEachInVarCollection(ctx, col, func(ctx context.Context, idx int64, val reflect.Value) error {
+				job.Id = activityID
+				job.Iterator.Counter = idx
+				err2 := s.addIterationVariables(ctx, v, job, el)
+				if err2 != nil {
+					return fmt.Errorf("add iteration variables")
+				}
+				if err := vars.InputVars(ctx, s.exprEngine, v, &job.Vars, el); err != nil {
+					return &errors.ErrWorkflowFatal{Err: fmt.Errorf("start job failed to get input variables: %w", err)}
+				}
+				// create the job
+				if _, err = s.createJob(ctx, job); err != nil {
+					return fmt.Errorf("create job: %w", err)
+				}
+				fmt.Println("Create Job", common.TrackingID(job.Id).ID())
+				if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
+					return fmt.Errorf("start job failed to publish: %w", err)
+				}
+				if err := s.historyOperations.RecordHistoryJobExecute(ctx, job); err != nil {
+					return fmt.Errorf("job start failed to record history: %w", err)
+				}
+				return nil
+			}); err != nil {
+				return fmt.Errorf("iterate job collection: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+func forEachInVarCollection(ctx context.Context, col any, f func(ctx context.Context, idx int64, v reflect.Value) error) error {
+	c := reflect.ValueOf(col)
+	for i := 0; i < c.Len(); i++ {
+		if err := f(ctx, int64(i), c.Index(i)); err != nil {
+			return fmt.Errorf("forEach collection: %w", err)
 		}
 	}
 	return nil
@@ -2462,6 +2501,7 @@ func (s *Operations) makeExecutable(ctx context.Context, workflowName string, is
 	return nil
 }
 
+// SequentialIterateJob - Sequentially iterate to next job
 func (c *Operations) SequentialIterateJob(ctx context.Context, oldJob *model.WorkflowState) error {
 	job := common.CopyWorkflowState(oldJob)
 	activity, err := c.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute)
@@ -2492,7 +2532,7 @@ func (c *Operations) SequentialIterateJob(ctx context.Context, oldJob *model.Wor
 func (c *Operations) getIterationCollection(ctx context.Context, processInstanceID string, activityID string, expr string) (any, error) {
 	entry, err := c.historyOperations.GetProcessHistoryItem(ctx, processInstanceID, activityID, model.ProcessHistoryType_activityExecute)
 	if err != nil {
-		return fmt.Println("get process history item: %w", err)
+		return nil, fmt.Errorf("get process history item: %w", err)
 	}
 	sv := model2.NewServerVars()
 	if err := sv.Decode(ctx, entry.WorkflowState.Vars); err != nil {

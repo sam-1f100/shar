@@ -17,6 +17,7 @@ streams:
         - WORKFLOW.*.Command.>
         - WORKFLOW.*.Timers.ElementExecute
         - WORKFLOW.*.State.Execution.>
+        - WORKFLOW.*.State.Job.Aggregate.*
         - WORKFLOW.*.State.Job.Execute.AwaitMessage
         - WORKFLOW.*.State.Job.Execute.Launch
         - WORKFLOW.*.State.Job.Execute.ManualTask
@@ -197,6 +198,13 @@ streams:
           ack_policy: 0
           ack_wait: 30s
           filter_subject: WORKFLOW.*.System.Process.FatalError
+          max_ack_pending: 65535
+      - nats-config:
+          durable_name: AggregateConsumer
+          description: Queue for aggregating parallel result sets.
+          ack_policy: 0
+          ack_wait: 30s
+          filter_subject: WORKFLOW.*.State.Job.Aggregate.*
           max_ack_pending: 65535
 buckets:
   - nats-config:

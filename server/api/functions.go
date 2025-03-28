@@ -66,7 +66,6 @@ func (s *Endpoints) saveUsertask(ctx context.Context, req *model.SaveUserTaskReq
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
-	fmt.Println("SAVE!!!!", req.Id)
 	if err := s.operations.SaveUserTask(ctx, req.Id, req.Vars, req.Overwrite); err != nil {
 		return nil, fmt.Errorf("save user task: %w", err)
 	}

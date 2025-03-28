@@ -55,7 +55,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		AllowOrphanServiceTasks: true,
 		HealthServiceEnabled:    true,
 		Concurrency:             6,
-		ShowSplash:              true,
+		ShowSplash:              false,
 		ApiAuthorizer:           noopAuthZ,
 		ApiAuthenticator:        noopAuthN,
 	}

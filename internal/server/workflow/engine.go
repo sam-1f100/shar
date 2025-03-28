@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/namespace"
@@ -44,6 +45,7 @@ type Engine struct {
 	telCfg                  telemetry.Config
 	receiveMiddleware       []middleware.Receive
 	exprEngine              expression.Engine
+	aggregatedResultsCCTX   jetstream.ConsumeContext
 }
 
 // New returns an instance of the core workflow engine.
@@ -105,6 +107,9 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	}
 	if err := s.listenForTimer(ctx, s.natsService.Js, s.closing, 4); err != nil {
 		return fmt.Errorf("start timer handler: %w", err)
+	}
+	if err := s.processAggregatedResults(ctx); err != nil {
+		return fmt.Errorf("start aggregated results handler: %w", err)
 	}
 	if err := s.processCompletedJobs(ctx); err != nil {
 		return fmt.Errorf("start completed jobs handler: %w", err)
@@ -616,38 +621,44 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	if err := vars.OutputVars(ctx, c.exprEngine, job.Vars, &oldState.Vars, el); err != nil {
 		return fmt.Errorf("complete job processor transform variables: %w", err)
 	}
-	if job.Iterator != nil {
-		if el.Iteration.Execute == model.ThreadingType_Sequential {
-			if err := c.collateSequential(ctx, job, el); err != nil {
-				return fmt.Errorf("sequentially collate: %w", err)
-			}
-			if job.Iterator.Counter < job.Iterator.Max-1 {
-				if err := c.operations.SequentialIterateJob(ctx, job); err != nil {
-					return fmt.Errorf("iterate sequential job: %w", err)
-				}
-
-				if err := c.historyOperations.RecordHistoryJobComplete(ctx, job); err != nil {
-					return fmt.Errorf("complete job processor record history job complete: %w", err)
-				}
-
-				if err := c.operations.DeleteJob(ctx, common.TrackingID(job.Id).ID()); err != nil {
-					return fmt.Errorf("complete job processor delete job: %w", err)
-				}
-				return nil
-			}
-			if err := mergeSequentialIterationResult(ctx, el, job, oldState); err != nil {
-				return fmt.Errorf("merge sequential iteration result: %w", err)
-			}
-			job.Iterator = nil
+	if job.Iterator != nil && el.Iteration.Execute == model.ThreadingType_Sequential {
+		if err := c.collateSequential(ctx, job, el); err != nil {
+			return fmt.Errorf("sequentially collate: %w", err)
 		}
+		if job.Iterator.Counter < job.Iterator.Max-1 {
+			if err := c.operations.SequentialIterateJob(ctx, job); err != nil {
+				return fmt.Errorf("iterate sequential job: %w", err)
+			}
+
+			if err := c.historyOperations.RecordHistoryJobComplete(ctx, job); err != nil {
+				return fmt.Errorf("complete job processor record history job complete: %w", err)
+			}
+
+			if err := c.operations.DeleteJob(ctx, common.TrackingID(job.Id).ID()); err != nil {
+				return fmt.Errorf("complete job processor delete job: %w", err)
+			}
+			return nil
+		}
+		if err := mergeSequentialIterationResult(ctx, el, job, oldState); err != nil {
+			return fmt.Errorf("merge sequential iteration result: %w", err)
+		}
+		job.Iterator = nil
 	}
-	completeActivityState := common.CopyWorkflowState(oldState)
-	completeActivityState.Id = newID
-	completeActivityState.State = job.State
-	completeActivityState.ElementId = el.Id
-	completeActivityState.ElementType = el.Type
-	if err := c.completeActivity(ctx, completeActivityState); err != nil {
-		return fmt.Errorf("complete job processor complete activity: %w", err)
+
+	if el.Iteration == nil || el.Iteration.Execute != model.ThreadingType_Parallel {
+		completeActivityState := common.CopyWorkflowState(oldState)
+		completeActivityState.Id = newID
+		completeActivityState.State = job.State
+		completeActivityState.ElementId = el.Id
+		completeActivityState.ElementType = el.Type
+		if err := c.completeActivity(ctx, completeActivityState); err != nil {
+			return fmt.Errorf("complete job processor complete activity: %w", err)
+		}
+	} else {
+		// Switch message type to aggregate.
+		if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowJobAggregate+"."+common.TrackingID(oldState.Id).ID(), job, WithHeaders(map[string]string{string(ctxkey.Subject): ctx.Value(ctxkey.Subject).(string)})); err != nil {
+			return fmt.Errorf("publish aggregate workflow state: %w", err)
+		}
 	}
 
 	if err := c.historyOperations.RecordHistoryJobComplete(ctx, job); err != nil {
@@ -679,18 +690,18 @@ func mergeSequentialIterationResult(ctx context.Context, el *model.Element, job 
 }
 
 func (c *Engine) collateSequential(ctx context.Context, job *model.WorkflowState, el *model.Element) error {
-	vars := model2.NewServerVars()
-	if err := vars.Decode(ctx, job.Vars); err != nil {
-		return fmt.Errorf("decode workflow state variables: %w")
+	v := model2.NewServerVars()
+	if err := v.Decode(ctx, job.Vars); err != nil {
+		return fmt.Errorf("decode workflow state variables: %w", err)
 	}
 	collated := model2.NewServerVars()
 	if err := collated.Decode(ctx, job.Iterator.Result); err != nil {
-		return fmt.Errorf("decode collated variable: %w")
+		return fmt.Errorf("decode collated variable: %w", err)
 	}
 	as := el.Iteration.CollateAs
-	val, err := c.exprEngine.Eval(ctx, el.Iteration.CollateFrom, vars.Vals)
+	val, err := c.exprEngine.Eval(ctx, el.Iteration.CollateFrom, v.Vals)
 	if err != nil {
-		return fmt.Errorf("evaluate result for collation: %w")
+		return fmt.Errorf("evaluate result for collation: %w", err)
 	}
 	var sl reflect.Value
 	typ := reflect.SliceOf(reflect.TypeOf(val))
@@ -725,6 +736,7 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 	ctx, log := logx.ContextWith(ctx, "engine.activityCompleteProcessor")
 	var old *model.ProcessHistoryEntry
 	var err error
+
 	if old, err = c.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).ID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
 		log.Warn("old var state not found", slog.Any("error", err))
 	} else if err != nil {
@@ -1039,6 +1051,126 @@ func (s *Engine) processCompletedJobs(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("completed job processor: %w", err)
 	}
+	return nil
+}
+
+func (s *Engine) processAggregatedResults(ctx context.Context) error {
+	/*
+		con, err := s.natsService.Js.Consumer(ctx, "WORKFLOW", "AggregateConsumer")
+		if err != nil {
+			return fmt.Errorf("get consumer: %w", err)
+		}
+		s.aggregatedResultsCCTX, err = con.Consume(func(msg jetstream.Msg) {
+			fmt.Println("*****AggregateConsumer")
+		})
+		if err != nil {
+			return fmt.Errorf("aggregated results consumer: %w", err)
+		}
+		return nil
+	*/
+	opts := []common.WaitGroupOpt{
+		common.WithLockTimeout(30 * time.Second),
+		//common.WithCompletionBuffer("CompletedMessages", 24*time.Hour*90),
+	}
+	if s.natsService.StorageType == jetstream.MemoryStorage {
+		opts = append(opts, common.WithMemoryStorage())
+	}
+	ccx, err := common.CreateOrUpdateNatsWaitGroup(ctx, s.natsService.Js, "AggregateConsumer", "WORKFLOW", func(strm jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error) {
+		job := &model.WorkflowState{}
+		if err := proto.Unmarshal(msg.Data(), job); err != nil {
+			return false, fmt.Errorf("unmarshal parallel job state: %w", err)
+		}
+
+		if int64(n) < job.Iterator.Max {
+			return false, nil
+		}
+
+		con, err := strm.CreateConsumer(ctx, jetstream.ConsumerConfig{
+			MemoryStorage:  s.natsService.StorageType == jetstream.MemoryStorage,
+			FilterSubjects: []string{msg.Subject()},
+		})
+		if err != nil {
+			return false, fmt.Errorf("create aggregation consumer: %w", err)
+		}
+		for _, i := range s.receiveMiddleware {
+			var err error
+			ctx, err = i(ctx, msg)
+			if err != nil {
+				return false, fmt.Errorf("receive middleware: %w", err)
+			}
+		}
+		ctx, err = header.FromMsgHeaderToCtx(ctx, msg.Headers())
+		if err != nil {
+			return false, fmt.Errorf("msg header to ctx: %w", err)
+		}
+		ctx = subj.SetNS(ctx, msg.Headers().Get(header.SharNamespace))
+		var el *model.Element
+		num := int(n) //nolint:gosec
+		batch, err := con.Fetch(num)
+		if err != nil {
+			return false, fmt.Errorf("get last message for subject: %w", err)
+		}
+		var retSlice reflect.Value
+		output := model2.NewServerVars()
+		for i := 0; i < num; i++ {
+			m := <-batch.Messages()
+			if batch.Error() != nil {
+				return false, fmt.Errorf("get batch message for subject: %w", err)
+			}
+			md, err := m.Metadata()
+			if err != nil {
+				return false, fmt.Errorf("get batch message metadata for subject: %w", err)
+			}
+			var job model.WorkflowState
+			if err := proto.Unmarshal(m.Data(), &job); err != nil {
+				return false, fmt.Errorf("unmarshal parallel job state: %w", err)
+			}
+			if i == 0 {
+				wf, err := s.operations.GetWorkflow(ctx, job.WorkflowId)
+				if err != nil {
+					return false, fmt.Errorf("get workflow: %w", err)
+				}
+
+				el = common.SeekElement(wf, job.ElementId)
+			}
+			fmt.Printf("received job: %s %s\n", job.Id, el.Execute)
+			if err := strm.DeleteMsg(ctx, md.Sequence.Stream); err != nil {
+				return false, fmt.Errorf("delete message: %w", err)
+			}
+			if err := output.Decode(ctx, job.Vars); err != nil {
+				return false, fmt.Errorf("decode vars: %w", err)
+			}
+			c, err := s.exprEngine.Eval(ctx, el.Iteration.CollateFrom, output.Vals)
+			if err != nil {
+				return false, fmt.Errorf("collate from %s: %w", el.Iteration.CollateFrom, err)
+			}
+			fmt.Println(c)
+			if i == 0 {
+				retSlice = reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf(c)), num, num)
+			}
+			retSlice.Index(i).Set(reflect.ValueOf(c))
+		}
+		output.Vals[el.Iteration.CollateAs] = retSlice.Interface()
+		b, err := output.Encode(ctx)
+		if err != nil {
+			return false, fmt.Errorf("encode vars: %w", err)
+		}
+		job.Vars = b
+		job.Iterator = nil
+		job.Id = common.TrackingID(job.Id).Pop()
+		if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowActivityComplete, job); err != nil {
+			return false, fmt.Errorf("publish aggregated result: %w", err)
+		}
+		return true, nil
+	},
+		common.WithLockTimeout(30*time.Second),
+		common.WithMemoryStorage(),
+		common.WithCompletionBuffer("CompletedMessages", 24*time.Hour*90),
+	)
+	if err != nil {
+		return fmt.Errorf("create aggregated results consumer: %w", err)
+	}
+	s.aggregatedResultsCCTX = ccx
 	return nil
 }
 

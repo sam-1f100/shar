@@ -22,3 +22,6 @@ var SharNamespace = sharContextKey("SHAR_NAMESPACE")
 
 // Traceparent - the context key used to hold the active namespace.
 var Traceparent = sharContextKey("traceparent")
+
+// Subject - the context key used to hold the trigger message subject.
+var Subject = sharContextKey("SUBJ")

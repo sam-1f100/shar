@@ -6,6 +6,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common"
 	"strings"
 	"testing"
@@ -38,7 +39,15 @@ func TestNatsWaitgroup(t *testing.T) {
 	}
 	res := make(chan kv)
 
-	ccx, err := common.CreateOrUpdateNatsWaitGroup(ctx, js, "TestConsumer1", "TESTBED1", "TESTBED1.Message", func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error) {
+	_, err = js.CreateConsumer(ctx,"TESTBED1", jetstream.ConsumerConfig{
+		Durable: "TestConsumer1",
+		AckWait: 10 * time.Second,
+		FilterSubject: "TESTBED1.Message.>",
+		AckPolicy: jetstream.AckExplicitPolicy,
+	})
+	require.NoError(t, err)
+
+	ccx, err := common.CreateOrUpdateNatsWaitGroup(ctx, js, "TestConsumer1", "TESTBED1", func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error) {
 		if n > 1 {
 			res <- kv{key: strings.Split(msg.Subject(), ".")[2], value: n} // nolint
 			return true, nil
