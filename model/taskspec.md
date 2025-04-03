@@ -39,6 +39,12 @@
 | intervalMilli | int64 | IntervalMilli - delay interval (Linear) amount to add each attempt (Incremental). | positive int |
 | maxMilli | int64 | MaxMilli - delay ceiling (Static, Linear, Incremental). | positive int |
 | defaultExceeded | DefaultRetryExceededBehaviour | DefaultExceeded - specifies what to do by default when the attempts have been exhausted.  This only specifies the strategy, and doesn't contain runtime parameters. |  -  |
+### RetryStrategy (Enum)
+
+| name | value | description |
+|------|------|-------------|
+| Linear | 0 | Retry at regular intervals. |
+| Exponential | 1 | Retry at increasingly large intervals. |
 ### DefaultRetryExceededBehaviour
 
 | name | type | description | validation |
@@ -56,12 +62,6 @@
 | ThrowWorkflowError | 1 | ThrowWorkflowError - throw a workflow error. |
 | SetVariableValue | 2 | SetVariableValue - set a workflow variable value. |
 | FailWorkflow | 3 | FailWorkflow - exhausting retries will fail the workflow. |
-### RetryStrategy (Enum)
-
-| name | value | description |
-|------|------|-------------|
-| Linear | 0 | Retry at regular intervals. |
-| Exponential | 1 | Retry at increasingly large intervals. |
 ### TaskMockBehaviours
 
 | name | type | description | validation |

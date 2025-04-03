@@ -8,22 +8,36 @@ import (
 	"strings"
 )
 
+var protoScalarTypes = map[string]struct{}{"double": {},
+	"float":    {},
+	"int32":    {},
+	"int64":    {},
+	"uint32":   {},
+	"uint64":   {},
+	"sint32":   {},
+	"sint64":   {},
+	"fixed32":  {},
+	"fixed64":  {},
+	"sfixed32": {},
+	"sfixed64": {},
+	"bool":     {},
+	"string":   {},
+	"bytes":    {},
+}
+
 type protoElements struct {
-	messages map[string]model
+	all      map[string]markdownTableRenderer
+	messages map[string]message
 	enums    map[string]enum
 }
 
-// TODO genericise, can we have a common enum|modelParent???
-// maybe call them element and elementChildren???
-// or can we do something interesting by extending the golang type???
-// its just a container that has a list of members
-// if we can do this, we can remove nearly all of the code duplication below
 type enum struct {
-	members     []enumMember
-	Description string
+	members                       []enumMember
+	Description                   string
+	referencedUserDefinedElements []string
 }
 
-func (e enum) renderTableHeading(f *os.File) error {
+func (e enum) render(f *os.File, _ *protoElements) error {
 	if _, err := fmt.Fprintln(f, "###", e.Description, "(Enum)"); err != nil {
 		return fmt.Errorf("writing enum title: %w", err)
 	}
@@ -36,6 +50,22 @@ func (e enum) renderTableHeading(f *os.File) error {
 	if _, err := fmt.Fprintln(f, "|------|------|-------------|"); err != nil {
 		return fmt.Errorf("writing enum separator: %w", err)
 	}
+
+	for _, em := range e.members {
+		desc := em.description
+		if strings.Contains(desc, "valid-value:") {
+			sp := strings.SplitN(desc, "valid-value:", 2)
+			desc = strings.TrimSpace(sp[0])
+		}
+		if _, err := fmt.Fprintln(f, "|", em.name, "|", em.value, "|", desc, "|"); err != nil {
+			return fmt.Errorf("writing enum row: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (e enum) getReferencedUserDefinedTypes() []string {
 	return nil
 }
 
@@ -45,24 +75,13 @@ type enumMember struct {
 	description string
 }
 
-func (em enumMember) renderTableRow(f *os.File, _ *protoElements, _ map[string]struct{}, _ map[string]struct{}) error {
-	desc := em.description
-	if strings.Contains(desc, "valid-value:") {
-		sp := strings.SplitN(desc, "valid-value:", 2)
-		desc = strings.TrimSpace(sp[0])
-	}
-	if _, err := fmt.Fprintln(f, "|", em.name, "|", em.value, "|", desc, "|"); err != nil {
-		return fmt.Errorf("writing enum row: %w", err)
-	}
-	return nil
+type message struct {
+	members                       []messageMember
+	Description                   string
+	referencedUserDefinedElements []string
 }
 
-type model struct {
-	members     []modelMember
-	Description string
-}
-
-func (m model) renderTableHeading(f *os.File) error {
+func (m message) render(f *os.File, protoElems *protoElements) error {
 	if _, err := fmt.Fprintln(f, "###", m.Description); err != nil {
 		return fmt.Errorf("writing title: %w", err)
 	}
@@ -76,44 +95,42 @@ func (m model) renderTableHeading(f *os.File) error {
 	if _, err := fmt.Fprintln(f, "|------|------|-------------|------------|"); err != nil {
 		return fmt.Errorf("writing table title separator: %w", err)
 	}
+
+	for _, member := range m.members {
+		var validation = " "
+		if _, ok := protoElems.messages[member.usesType]; ok {
+			validation = " - "
+		}
+		if _, ok := protoElems.enums[member.usesType]; ok {
+			validation = " enum "
+		}
+		desc := member.description
+		if strings.Contains(desc, "valid-value:") {
+			sp := strings.SplitN(desc, "valid-value:", 2)
+			desc = strings.TrimSpace(sp[0])
+			validation = strings.TrimSpace(sp[1])
+		}
+		if _, err := fmt.Fprintln(f, "|", member.name, "|", member.typ, "|", desc, "|", validation, "|"); err != nil {
+			return fmt.Errorf("writing row: %w", err)
+		}
+	}
 	return nil
 }
 
-type modelMember struct {
+func (m message) getReferencedUserDefinedTypes() []string {
+	return m.referencedUserDefinedElements
+}
+
+type messageMember struct {
 	name        string
 	typ         string
 	usesType    string
 	description string
 }
 
-func (member modelMember) renderTableRow(f *os.File, protoElems *protoElements, referencedMessages map[string]struct{}, referencedEnums map[string]struct{}) error {
-	var validation = " "
-	if _, ok := protoElems.messages[member.usesType]; ok {
-		validation = " - "
-		referencedMessages[member.usesType] = struct{}{}
-	}
-	if _, ok := protoElems.enums[member.usesType]; ok {
-		validation = " enum "
-		referencedEnums[member.usesType] = struct{}{}
-	}
-	desc := member.description
-	if strings.Contains(desc, "valid-value:") {
-		sp := strings.SplitN(desc, "valid-value:", 2)
-		desc = strings.TrimSpace(sp[0])
-		validation = strings.TrimSpace(sp[1])
-	}
-	if _, err := fmt.Fprintln(f, "|", member.name, "|", member.typ, "|", desc, "|", validation, "|"); err != nil {
-		return fmt.Errorf("writing row: %w", err)
-	}
-
-	return nil
-}
-
-type markdownTableHeading interface {
-	renderTableHeading(f *os.File) error
-}
-type markdownTableRow interface {
-	renderTableRow(f *os.File, elems *protoElements) error
+type markdownTableRenderer interface {
+	render(f *os.File, protoElems *protoElements) error
+	getReferencedUserDefinedTypes() []string
 }
 
 func main() {
@@ -158,11 +175,10 @@ func parseProto() (*protoElements, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing proto parse: %w", err)
 	}
-	messages := map[string]model{}
+	messages := map[string]message{}
 	enums := map[string]enum{}
+	all := map[string]markdownTableRenderer{}
 
-	//TODO can I accumulate a map of the different element types in the proto body
-	//and use this as a lookup
 	for _, el := range parsedProto.ProtoBody {
 		switch protoElementKind := el.(type) {
 		case *parser.Enum:
@@ -186,9 +202,10 @@ func parseProto() (*protoElements, error) {
 				}
 			}
 			enums[protoElementKind.EnumName] = et
+			all[protoElementKind.EnumName] = et
 		case *parser.Message:
-			mt := model{
-				members:     []modelMember{},
+			mt := message{
+				members:     []messageMember{},
 				Description: protoElementKind.MessageName,
 			}
 			for _, messageElement := range protoElementKind.MessageBody {
@@ -197,7 +214,7 @@ func parseProto() (*protoElements, error) {
 					if protoElementKind.MessageName == "RetryStrategy" {
 						fmt.Println("strategy")
 					}
-					mb := modelMember{
+					mb := messageMember{
 						name:     messageElementType.FieldName,
 						typ:      messageElementType.Type,
 						usesType: messageElementType.Type,
@@ -207,9 +224,12 @@ func parseProto() (*protoElements, error) {
 							mb.description = strings.SplitAfterN(messageElementType.InlineComment.Raw, " ", 2)[1]
 						}
 					}
+					if isUserDefinedType(messageElementType.Type) {
+						mt.referencedUserDefinedElements = append(mt.referencedUserDefinedElements, messageElementType.Type)
+					}
 					mt.members = append(mt.members, mb)
 				case *parser.MapField:
-					mb := modelMember{
+					mb := messageMember{
 						name:     messageElementType.MapName,
 						typ:      "map[" + messageElementType.KeyType + "]" + messageElementType.Type,
 						usesType: messageElementType.Type,
@@ -219,76 +239,48 @@ func parseProto() (*protoElements, error) {
 							mb.description = strings.SplitAfterN(messageElementType.InlineComment.Raw, " ", 2)[1]
 						}
 					}
+					if isUserDefinedType(messageElementType.Type) {
+						mt.referencedUserDefinedElements = append(mt.referencedUserDefinedElements, messageElementType.Type)
+					}
 					mt.members = append(mt.members, mb)
 				}
 			}
 			messages[protoElementKind.MessageName] = mt
+			all[protoElementKind.MessageName] = mt
 		}
 	}
 
 	return &protoElements{
+		all:      all,
 		messages: messages,
 		enums:    enums,
 	}, nil
 }
 
-func output(protoElems *protoElements, s string, done map[string]struct{}, f *os.File) error {
-	referencedMessages := make(map[string]struct{})
-	referencedEnums := make(map[string]struct{})
-	if _, ok := done[s]; ok {
-		return nil
-	}
-	//TODO can we traverse the graph defined in msg to construct a flat list of proto elements to
-	//output?
-	//This would
-	//  stop this output function from doing two things
-	//  if this output function is purely responsible for acting on output,
-	//  it could perhaps then be generalised and replace eoutput
-	msg := protoElems.messages[s]
-
-	if err := msg.renderTableHeading(f); err != nil {
-		return fmt.Errorf("writing table heading: %w", err)
-	}
-
-	for _, member := range msg.members {
-		if err := member.renderTableRow(f, protoElems, referencedMessages, referencedEnums); err != nil {
-			return fmt.Errorf("writing row:%w", err)
-		}
-	}
-	done[s] = struct{}{}
-	for k := range referencedMessages {
-		if _, ok := done[k]; ok {
-			continue
-		}
-		if err := output(protoElems, k, done, f); err != nil {
-			return fmt.Errorf("recursing into type %s: %w", k, err)
-		}
-	}
-	for k := range referencedEnums {
-		if _, ok := done[k]; ok {
-			continue
-		}
-		if err := eoutput(protoElems, k, done, f); err != nil {
-			return fmt.Errorf("recursing into enum %s: %w", k, err)
-		}
-	}
-	return nil
+func isUserDefinedType(protoElementName string) bool {
+	_, isProtoScalarType := protoScalarTypes[protoElementName]
+	return !isProtoScalarType
 }
 
-func eoutput(elems *protoElements, s string, done map[string]struct{}, f *os.File) error {
+func output(protoElems *protoElements, s string, done map[string]struct{}, f *os.File) error {
 	if _, ok := done[s]; ok {
 		return nil
 	}
-	enm := elems.enums[s]
-	if err := enm.renderTableHeading(f); err != nil {
-		return fmt.Errorf("writing table heading: %w", err)
+	element := protoElems.all[s]
+
+	if err := element.render(f, protoElems); err != nil {
+		return fmt.Errorf("writing table: %w", err)
 	}
 
-	for _, member := range enm.members {
-		if err := member.renderTableRow(f, elems, nil, nil); err != nil {
-			return fmt.Errorf("writing table row: %w", err)
+	done[s] = struct{}{}
+
+	for _, referencedElement := range element.getReferencedUserDefinedTypes() {
+		if _, ok := done[referencedElement]; ok {
+			continue
+		}
+		if err := output(protoElems, referencedElement, done, f); err != nil {
+			return fmt.Errorf("recursing into type %s: %w", referencedElement, err)
 		}
 	}
-	done[s] = struct{}{}
 	return nil
 }
