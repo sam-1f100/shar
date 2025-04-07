@@ -77,9 +77,8 @@ type rpc struct {
 }
 
 type enum struct {
-	members                       []enumMember
-	Description                   string
-	referencedUserDefinedElements []string
+	members     []enumMember
+	Description string
 }
 
 func (e enum) render(f *os.File, _ *protoElements) error {
@@ -180,6 +179,9 @@ func main() {
 	}
 	// now output the messages as markdown
 	err = outputDocs(protoElems, "TaskSpec", "model/taskspec.md")
+	if err != nil {
+		panic(err)
+	}
 	err = outputDocs(protoElems, "Shar", "model/service-api.md")
 	if err != nil {
 		panic(err)
