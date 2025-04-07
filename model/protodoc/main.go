@@ -31,6 +31,51 @@ type protoElements struct {
 	enums    map[string]enum
 }
 
+type markdownTableRenderer interface {
+	render(f *os.File, protoElems *protoElements) error
+	getReferencedUserDefinedTypes() []string
+}
+
+type service struct {
+	name               string
+	rpcs               []rpc
+	referencedElements []string
+}
+
+func (svc service) render(f *os.File, _ *protoElements) error {
+	if _, err := fmt.Fprintln(f, "###", svc.name); err != nil {
+		return fmt.Errorf("writing svc name: %w", err)
+	}
+	if _, err := fmt.Fprintln(f); err != nil {
+		return fmt.Errorf("writing blank line: %w", err)
+	}
+	if _, err := fmt.Fprintln(f, "| name | request | response | description |"); err != nil {
+		return fmt.Errorf("writing headings: %w", err)
+	}
+	if _, err := fmt.Fprintln(f, "|------|---------|----------|------------ |"); err != nil {
+		return fmt.Errorf("writing separator: %w", err)
+	}
+
+	for _, rpc := range svc.rpcs {
+		if _, err := fmt.Fprintln(f, "|", rpc.name, "|", rpc.request, "|", rpc.response, "|", rpc.description, "|"); err != nil {
+			return fmt.Errorf("writing row: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (svc service) getReferencedUserDefinedTypes() []string {
+	return svc.referencedElements
+}
+
+type rpc struct {
+	name        string
+	request     string
+	response    string
+	description string
+}
+
 type enum struct {
 	members                       []enumMember
 	Description                   string
@@ -39,16 +84,16 @@ type enum struct {
 
 func (e enum) render(f *os.File, _ *protoElements) error {
 	if _, err := fmt.Fprintln(f, "###", e.Description, "(Enum)"); err != nil {
-		return fmt.Errorf("writing enum title: %w", err)
+		return fmt.Errorf("writing title: %w", err)
 	}
 	if _, err := fmt.Fprintln(f); err != nil {
-		return fmt.Errorf("writing enum blank line: %w", err)
+		return fmt.Errorf("writing blank line: %w", err)
 	}
 	if _, err := fmt.Fprintln(f, "| name | value | description |"); err != nil {
-		return fmt.Errorf("writing enum headings: %w", err)
+		return fmt.Errorf("writing headings: %w", err)
 	}
 	if _, err := fmt.Fprintln(f, "|------|------|-------------|"); err != nil {
-		return fmt.Errorf("writing enum separator: %w", err)
+		return fmt.Errorf("writing separator: %w", err)
 	}
 
 	for _, em := range e.members {
@@ -58,7 +103,7 @@ func (e enum) render(f *os.File, _ *protoElements) error {
 			desc = strings.TrimSpace(sp[0])
 		}
 		if _, err := fmt.Fprintln(f, "|", em.name, "|", em.value, "|", desc, "|"); err != nil {
-			return fmt.Errorf("writing enum row: %w", err)
+			return fmt.Errorf("writing row: %w", err)
 		}
 	}
 
@@ -128,11 +173,6 @@ type messageMember struct {
 	description string
 }
 
-type markdownTableRenderer interface {
-	render(f *os.File, protoElems *protoElements) error
-	getReferencedUserDefinedTypes() []string
-}
-
 func main() {
 	protoElems, err := parseProto()
 	if err != nil {
@@ -140,7 +180,7 @@ func main() {
 	}
 	// now output the messages as markdown
 	err = outputDocs(protoElems, "TaskSpec", "model/taskspec.md")
-	// TODO can we add something here to output services so we can get docs for the API???
+	err = outputDocs(protoElems, "Shar", "model/service-api.md")
 	if err != nil {
 		panic(err)
 	}
@@ -247,6 +287,39 @@ func parseProto() (*protoElements, error) {
 			}
 			messages[protoElementKind.MessageName] = mt
 			all[protoElementKind.MessageName] = mt
+		case *parser.Service:
+			svc := service{
+				name:               protoElementKind.ServiceName,
+				rpcs:               make([]rpc, 0),
+				referencedElements: make([]string, 0),
+			}
+			for _, serviceBodyEntry := range protoElementKind.ServiceBody {
+				switch rpcEndpoint := serviceBodyEntry.(type) {
+				case *parser.RPC:
+					rpcEp := rpc{
+						name: rpcEndpoint.RPCName,
+					}
+					var inlineComment string
+					if rpcEndpoint.InlineComment != nil {
+						if strings.Contains(rpcEndpoint.InlineComment.Raw, "//") {
+							inlineComment = strings.SplitAfterN(rpcEndpoint.InlineComment.Raw, "//", 2)[1]
+						}
+					}
+					rpcEp.description = inlineComment
+
+					if rpcEndpoint.RPCRequest != nil {
+						rpcEp.request = rpcEndpoint.RPCRequest.MessageType
+						svc.referencedElements = append(svc.referencedElements, rpcEndpoint.RPCRequest.MessageType)
+					}
+					if rpcEndpoint.RPCResponse != nil {
+						rpcEp.response = rpcEndpoint.RPCResponse.MessageType
+						svc.referencedElements = append(svc.referencedElements, rpcEndpoint.RPCResponse.MessageType)
+					}
+
+					svc.rpcs = append(svc.rpcs, rpcEp)
+				}
+			}
+			all[protoElementKind.ServiceName] = svc
 		}
 	}
 
