@@ -325,8 +325,8 @@ message WorkflowState {
   string workflowName = 17; // WorkflowName - name of this workflow to avoid lookups.
   string processId = 18; // ProcessId - id of this process to avoid lookups.
   string processInstanceId = 19; // ProcessInstanceId - the unique ID for the process instance.
-  map<string,SatisfiesGateway> satisfiesGatewayExpectation = 20; // SatisfiesGatewayExpectation - a list of gateways, and pathway covered that satisfy their expectations.
-  map<string,GatewayExpectations> gatewayExpectations = 21; // GatewayExpectations - a list of dynamic gateway expectations set during traversing from a divergent gateway with a reciprocal.
+  map<string,TraversedGatewayPath> traversedGatewayPaths = 20; // traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway
+  map<string,GatewayPaths> gatewayInstancePaths = 21; // gatewayInstancePaths - each entry is keyed by a gateway instance id and the value are all paths for the gateway instance
   string traceParent = 23; // TraceContext holds an OTEL trace context.
   Compensation compensation = 24; // Compensation holds compensation state parameters.
   string elementName = 25; // ElementName - the human readable name of this element
@@ -380,11 +380,13 @@ message ProcessHistory {
   repeated ProcessHistoryEntry item = 1;
 }
 
-message SatisfiesGateway {
-  repeated string instanceTracking = 1; // instanceTracking - a list of paths that satisfy the gateway.
+message TraversedGatewayPath {
+  string convergentGatewayElementId = 1; // convergentGatewayElementId is the gateway elementId this path will eventually arrive at
+  string gatewayInstanceId = 2; // gatewayInstanceId for the gateway this path belongs to
+  string pathId = 3; // pathId is the unique id of this particular path and is the flowId from bpmn
 }
 
-message GatewayExpectations {
+message GatewayPaths {
   repeated string expectedPaths = 1; // ExpectedPaths - a list of paths that compose a gatew's expectaions
 }
 
