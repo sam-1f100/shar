@@ -197,13 +197,93 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 
 	elem := el[state.ElementId]
 
-	reciprocatedDivergentGateway := elem.Type == element.Gateway && elem.Gateway.Direction == model.GatewayDirection_divergent && elem.Gateway.ReciprocalId != ""
+	gatewayInstanceId := ksuid.New().String()
 
-	divergentGatewayReciprocalInstanceId := ksuid.New().String()
-	//TODO! this will become the gateway subject suffix
+	err := c.handleGateway(ctx, elem, targets, state, gatewayInstanceId)
+	if err != nil {
+		return err
+	}
 
+	for branchID, elID := range targets {
+		ws := proto.Clone(state).(*model.WorkflowState)
+		newID := ksuid.New().String()
+		tID := trackingID.Push(newID)
+		target := el[elID]
+		ws.Id = tID
+		ws.ElementType = target.Type
+		ws.ElementId = target.Id
+
+		if wf, err := c.operations.GetWorkflow(ctx, ws.WorkflowId); err != nil {
+			return &errors.ErrWorkflowFatal{Err: fmt.Errorf("get workflow: %w", err)}
+		} else {
+			els := map[string]*model.Element{}
+			common.IndexProcessElements(wf.Process[ws.ProcessId].Elements, els)
+			ws.ElementName = els[ws.ElementId].Name
+		}
+
+		setTraversedGatewayPath(target, ws, branchID, gatewayInstanceId, elem)
+
+		if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowTraversalExecute, ws); err != nil {
+			log.Error("publish workflow state", "error", err)
+			return fmt.Errorf("publish workflow state: %w", err)
+		}
+	}
+	return nil
+}
+
+func setTraversedGatewayPath(target *model.Element, ws *model.WorkflowState, branchID string, gatewayInstanceId string, elem *model.Element) {
+	// Check traversals that lead to solitary convergent gateways
+	if target.Type == element.Gateway && target.Gateway.Direction == model.GatewayDirection_convergent && target.Gateway.ReciprocalId == "" {
+		if ws.TraversedGatewayPaths == nil {
+			ws.TraversedGatewayPaths = make(map[string]*model.TraversedGatewayPath)
+		}
+		convergentGatewayId := target.Id
+		if _, ok := ws.TraversedGatewayPaths[convergentGatewayId]; !ok {
+			ws.TraversedGatewayPaths[target.Id] = &model.TraversedGatewayPath{}
+		}
+		ws.TraversedGatewayPaths[convergentGatewayId].PathId = branchID
+		ws.TraversedGatewayPaths[convergentGatewayId].ConvergentGatewayElementId = convergentGatewayId
+		ws.TraversedGatewayPaths[convergentGatewayId].GatewayInstanceId = gatewayInstanceId
+	}
+
+	if isReciprocatedDivergentGateway(elem) {
+		if ws.TraversedGatewayPaths == nil {
+			ws.TraversedGatewayPaths = make(map[string]*model.TraversedGatewayPath)
+		}
+		//TODO we key by the convergent gateway id and the SatisfiesGateway structure is the id that is the key to
+		// this particular model.Gateway in the kv
+		// this SatisfiedGateway is determine which gateway instance id to lookup...
+		// so we are effectively mapping
+		// wfState{
+		//  SatisfiesGatewayExpectation[gatewayReciprocalElementId] = model.SatisfiesGateway{
+		//    InstanceTracking: []string{"divergentGatewayReciprocalInstanceId,branchId"}
+		//                                |==> This is the key to the Gateway KV
+		//  }
+		//}
+		//TODO
+		// can we simplify the model.SatisfiesGateway.InstanceTracking field and just make it a
+		// single string value???
+		// could we perhaps also simplify and rename this to
+		//wfState {
+		//  GatewayInstancePathInfo: GatewayPathInfo{
+		//    ConvergentGatewayElementId string (this is either target.id or convergentGatewayId)
+		//    GatewayInstanceId string
+		//    PathId string
+		//  }
+		//}
+		convergentGatewayId := elem.Gateway.ReciprocalId
+		if _, ok := ws.TraversedGatewayPaths[convergentGatewayId]; !ok {
+			ws.TraversedGatewayPaths[convergentGatewayId] = &model.TraversedGatewayPath{}
+		}
+		ws.TraversedGatewayPaths[convergentGatewayId].PathId = branchID
+		ws.TraversedGatewayPaths[convergentGatewayId].ConvergentGatewayElementId = convergentGatewayId
+		ws.TraversedGatewayPaths[convergentGatewayId].GatewayInstanceId = gatewayInstanceId
+	}
+}
+
+func (c *Engine) handleGateway(ctx context.Context, elem *model.Element, targets map[string]string, state *model.WorkflowState, gatewayInstanceId string) error {
 	// Check traversals from a reciprocated divergent gateway
-	if reciprocatedDivergentGateway {
+	if isReciprocatedDivergentGateway(elem) {
 		// TODO do we really need to set this on the wf state in such a complex form???
 		// ... it's probably like this because we can have nested gateways...
 		// assuming we have a gateway pair within a gateway pair within a gateway pair...
@@ -230,24 +310,20 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		for k := range targets {
 			expectedPaths = append(expectedPaths, k)
 		}
-		if state.GatewayExpectations == nil {
-			state.GatewayExpectations = make(map[string]*model.GatewayExpectations)
+		if state.GatewayInstancePaths == nil {
+			state.GatewayInstancePaths = make(map[string]*model.GatewayPaths)
 		}
 		//TODO this expectedPaths is used to determine whether all branches of a gateway have
 		// actually been completed.
-		state.GatewayExpectations[divergentGatewayReciprocalInstanceId] = &model.GatewayExpectations{
+		state.GatewayInstancePaths[gatewayInstanceId] = &model.GatewayPaths{
 			ExpectedPaths: expectedPaths,
 		}
-		//***********
 
 		gw := &model.Gateway{
 			MetExpectations: make(map[string]string),
-			//TODO can we call this ArrivedPaths
-			Vars:   [][]byte{state.Vars},
-			Visits: 0,
+			Vars:            [][]byte{state.Vars},
+			Visits:          0,
 		}
-		gwIID := divergentGatewayReciprocalInstanceId
-
 		ns := subj.GetNS(ctx)
 		nsKVs, err := c.natsService.KvsFor(ctx, ns)
 		if err != nil {
@@ -269,78 +345,16 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		// to pre-process the entry for the divergent gateway and switch the elementId appropriately?)
 		// then extract the gateway instance Id
 
-		if err := common.SaveObj(ctx, nsKVs.WfGateway, gwIID, gw); err != nil {
+		if err := common.SaveObj(ctx, nsKVs.WfGateway, gatewayInstanceId, gw); err != nil {
 			return fmt.Errorf("%s failed to save gateway to KV: %w", errors.Fn(), err)
 		}
 
 	}
-
-	for branchID, elID := range targets {
-		ws := proto.Clone(state).(*model.WorkflowState)
-		newID := ksuid.New().String()
-		tID := trackingID.Push(newID)
-		target := el[elID]
-		ws.Id = tID
-		ws.ElementType = target.Type
-		ws.ElementId = target.Id
-
-		if wf, err := c.operations.GetWorkflow(ctx, ws.WorkflowId); err != nil {
-			return &errors.ErrWorkflowFatal{Err: fmt.Errorf("get workflow: %w", err)}
-		} else {
-			els := map[string]*model.Element{}
-			common.IndexProcessElements(wf.Process[ws.ProcessId].Elements, els)
-			ws.ElementName = els[ws.ElementId].Name
-		}
-
-		// Check traversals that lead to solitary convergent gateways (ie there is only a convergent gateway)
-		if target.Type == element.Gateway && target.Gateway.Direction == model.GatewayDirection_convergent && target.Gateway.ReciprocalId == "" {
-			if ws.SatisfiesGatewayExpectation == nil {
-				ws.SatisfiesGatewayExpectation = make(map[string]*model.SatisfiesGateway)
-			}
-			if _, ok := ws.SatisfiesGatewayExpectation[target.Id]; !ok {
-				ws.SatisfiesGatewayExpectation[target.Id] = &model.SatisfiesGateway{InstanceTracking: make([]string, 0)}
-			}
-			ws.SatisfiesGatewayExpectation[target.Id].InstanceTracking = append(ws.SatisfiesGatewayExpectation[target.Id].InstanceTracking, "-,"+branchID)
-		}
-
-		if reciprocatedDivergentGateway {
-			if ws.SatisfiesGatewayExpectation == nil {
-				ws.SatisfiesGatewayExpectation = make(map[string]*model.SatisfiesGateway)
-			}
-			//TODO we key by the convergent gateway id and the SatisfiesGateway structure is the id that is the key to
-			// this particular model.Gateway in the kv
-			// this SatisfiedGateway is determine which gateway instance id to lookup...
-			// so we are effectively mapping
-			// wfState{
-			//  SatisfiesGatewayExpectation[gatewayReciprocalElementId] = model.SatisfiesGateway{
-			//    InstanceTracking: []string{"divergentGatewayReciprocalInstanceId,branchId"}
-			//                                |==> This is the key to the Gateway KV
-			//  }
-			//}
-			//TODO
-			// can we simplify the model.SatisfiesGateway.InstanceTracking field and just make it a
-			// single string value???
-			// could we perhaps also simplify and rename this to
-			//wfState {
-			//  GatewayInstancePathInfo: GatewayPathInfo{
-			//    ConvergentGatewayElementId string (this is either target.id or convergentGatewayId)
-			//    GatewayInstanceId string
-			//    PathId string
-			//  }
-			//}
-
-			if _, ok := ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId]; !ok {
-				ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId] = &model.SatisfiesGateway{InstanceTracking: make([]string, 0)}
-			}
-			ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId].InstanceTracking = append(ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId].InstanceTracking, divergentGatewayReciprocalInstanceId+","+branchID)
-		}
-
-		if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowTraversalExecute, ws); err != nil {
-			log.Error("publish workflow state", "error", err)
-			return fmt.Errorf("publish workflow state: %w", err)
-		}
-	}
 	return nil
+}
+
+func isReciprocatedDivergentGateway(elem *model.Element) bool {
+	return elem.Type == element.Gateway && elem.Gateway.Direction == model.GatewayDirection_divergent && elem.Gateway.ReciprocalId != ""
 }
 
 // activityStartProcessor handles the behaviour of each BPMN element

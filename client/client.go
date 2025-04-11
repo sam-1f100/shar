@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/header"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -583,31 +582,6 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 				return &model.WorkflowState{}
 			},
 			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
-				nspace := subj.GetNS(ctx)
-				slog.Info("###completionFunc", "ns", nspace, "wfState.GatewayExpectations", wfState.GatewayExpectations, "wfState.SatisfiesGatewayExpectation", wfState.SatisfiesGatewayExpectation)
-				for gatewayInstanceId := range wfState.GatewayExpectations {
-					gatewayKV, err := c.js.KeyValue(ctx, ns.PrefixWith(nspace, messages.KvGateway))
-					if err != nil {
-						slog.Error("err getting gatewayKV", "err", err)
-						break
-					}
-					history, err := gatewayKV.History(ctx, gatewayInstanceId)
-					if err != nil {
-						slog.Error("err getting gatewayHistory", "err", err)
-						break
-					}
-					for _, historyEntry := range history {
-						var gw model.Gateway
-						err := proto.Unmarshal(historyEntry.Value(), &gw)
-						if err != nil {
-							slog.Error("unarmshal err", "err", err)
-							break
-						}
-						slog.Info("###", "gwHistoryEntry", gw)
-					}
-
-				}
-
 				v := model.NewVars()
 				if err := v.Decode(ctx, wfState.Vars); err != nil {
 					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))
@@ -680,8 +654,6 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 							continue
 						}
 					}
-
-					ctx = subj.SetNS(ctx, msg.Headers().Get(header.SharNamespace))
 
 					messageSpec.handleMessageFn(ctx, message)
 				}()
