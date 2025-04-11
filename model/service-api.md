@@ -467,8 +467,8 @@
 | workflowName | string | WorkflowName - name of this workflow to avoid lookups. |   |
 | processId | string | ProcessId - id of this process to avoid lookups. |   |
 | processInstanceId | string | ProcessInstanceId - the unique ID for the process instance. |   |
-| traversedGatewayPaths | map[string]TraversedGatewayPath | traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway |  -  |
-| gatewayInstancePaths | map[string]GatewayPaths | gatewayInstancePaths - each entry is keyed by a gateway instance id and the value are all paths for the gateway instance |  -  |
+| satisfiesGatewayExpectation | map[string]SatisfiesGateway | SatisfiesGatewayExpectation - a list of gateways, and pathway covered that satisfy their expectations. |  -  |
+| gatewayExpectations | map[string]GatewayExpectations | GatewayExpectations - a list of dynamic gateway expectations set during traversing from a divergent gateway with a reciprocal. |  -  |
 | traceParent | string | TraceContext holds an OTEL trace context. |   |
 | compensation | Compensation | Compensation holds compensation state parameters. |  -  |
 | elementName | string | ElementName - the human readable name of this element |   |
@@ -480,14 +480,12 @@
 |------|------|-------------|------------|
 | lastFired | int64 | LastFired - the time in UNIX nanoseconds since the timer was last executed. |   |
 | count | int64 | Count - the number of times the timer has fired. |   |
-### TraversedGatewayPath
+### SatisfiesGateway
 
 | name | type | description | validation |
 |------|------|-------------|------------|
-| convergentGatewayElementId | string | convergentGatewayElementId is the gateway elementId this path will eventually arrive at |   |
-| gatewayInstanceId | string | gatewayInstanceId for the gateway this path belongs to |   |
-| pathId | string | pathId is the unique id of this particular path and is the flowId from bpmn |   |
-### GatewayPaths
+| instanceTracking | string | instanceTracking - a list of paths that satisfy the gateway. |   |
+### GatewayExpectations
 
 | name | type | description | validation |
 |------|------|-------------|------------|
