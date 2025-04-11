@@ -14,6 +14,7 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"strings"
 )
 
 func (s *Engine) processGatewayActivation(ctx context.Context) error {
@@ -65,11 +66,11 @@ func (s *Engine) processGatewayExecute(ctx context.Context) error {
 }
 
 func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg jetstream.Msg) (bool, error) {
-	var wfState model.WorkflowState
-	if err := proto.Unmarshal(msg.Data(), &wfState); err != nil {
+	var job model.WorkflowState
+	if err := proto.Unmarshal(msg.Data(), &job); err != nil {
 		return false, fmt.Errorf("unmarshal during process launch: %w", err)
 	}
-	if _, _, err := s.operations.hasValidProcess(ctx, wfState.ProcessInstanceId, wfState.ExecutionId); errors2.Is(err, errors.ErrExecutionNotFound) || errors2.Is(err, errors.ErrProcessInstanceNotFound) {
+	if _, _, err := s.operations.hasValidProcess(ctx, job.ProcessInstanceId, job.ExecutionId); errors2.Is(err, errors.ErrExecutionNotFound) || errors2.Is(err, errors.ErrProcessInstanceNotFound) {
 		log := logx.FromContext(ctx)
 		log.Log(ctx, slog.LevelDebug, "processLaunch aborted due to a missing process")
 		return true, err
@@ -77,19 +78,19 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 		return false, err
 	}
 	// Gateway logic
-	wf, err := s.operations.GetWorkflow(ctx, wfState.WorkflowId)
+	wf, err := s.operations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {
 		return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("process gateway execute failed: %w", err)}
 	}
 	els := make(map[string]*model.Element)
-	common.IndexProcessElements(wf.Process[wfState.ProcessId].Elements, els)
-	el := els[wfState.ElementId]
+	common.IndexProcessElements(wf.Process[job.ProcessId].Elements, els)
+	el := els[job.ElementId]
 
-	gatewayIID, pathId, err := s.GetGatewayInstanceID(&wfState)
+	gatewayIID, route, err := s.GetGatewayInstanceID(&job)
 	if err != nil {
 		return false, fmt.Errorf("%s failed to find gateway instance ID: %w", errors.Fn(), err)
 	}
-	wfState.Execute = &gatewayIID
+	job.Execute = &gatewayIID
 
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
@@ -103,8 +104,8 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 			g.MetExpectations = make(map[string]string)
 		}
 		// TODO: This could be problematic in the case of an error after this line and needs splitting to ensure this value does not modified unchecked
-		g.MetExpectations[pathId] = ""
-		g.Vars = append(g.Vars, wfState.Vars)
+		g.MetExpectations[route] = ""
+		g.Vars = append(g.Vars, job.Vars)
 		g.Visits++
 		return g, nil
 	})
@@ -114,27 +115,27 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 
 	switch el.Gateway.Type {
 	case model.GatewayType_exclusive:
-		mergedVars, err := s.mergeGatewayVars(ctx, gw)
+		nv, err := s.mergeGatewayVars(ctx, gw)
 		if err != nil {
 			return false, fmt.Errorf("merge gateway variables: %w", &errors.ErrWorkflowFatal{Err: err})
 		}
-		wfState.Vars = mergedVars
-		if err := s.completeGateway(ctx, &wfState); err != nil {
+		job.Vars = nv
+		if err := s.completeGateway(ctx, &job); err != nil {
 			return false, err
 		}
 	case model.GatewayType_inclusive, model.GatewayType_parallel:
 
-		if len(gw.MetExpectations) >= len(wfState.GatewayInstancePaths[gatewayIID].ExpectedPaths) {
-			mergedVars, err := s.mergeGatewayVars(ctx, gw)
+		if len(gw.MetExpectations) >= len(job.GatewayExpectations[gatewayIID].ExpectedPaths) {
+			nv, err := s.mergeGatewayVars(ctx, gw)
 			if err != nil {
 				return false, fmt.Errorf("merge gateway variables: %w", &errors.ErrWorkflowFatal{Err: err})
 			}
-			wfState.Vars = mergedVars
-			if err := s.completeGateway(ctx, &wfState); err != nil {
+			job.Vars = nv
+			if err := s.completeGateway(ctx, &job); err != nil {
 				return false, err
 			}
 		} else {
-			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowJobGatewayTaskAwait, &wfState); err != nil {
+			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowJobGatewayTaskAwait, &job); err != nil {
 				return false, err
 			}
 		}
@@ -161,11 +162,13 @@ func (s *Engine) GetGatewayInstance(ctx context.Context, gatewayInstanceID strin
 // GetGatewayInstanceID - returns a gateawy instance ID and a satisfying route to that gateway.
 func (s *Engine) GetGatewayInstanceID(state *model.WorkflowState) (string, string, error) {
 	var gatewayIID string
-	var pathId string
-	if traversedGatewayPath, ok := state.TraversedGatewayPaths[state.ElementId]; ok {
-		gatewayIID = traversedGatewayPath.GatewayInstanceId
-		pathId = traversedGatewayPath.PathId
-		return gatewayIID, pathId, nil
+	var route string
+	if satisfiesGatewayExpectation, ok := state.SatisfiesGatewayExpectation[state.ElementId]; ok {
+		r := satisfiesGatewayExpectation.InstanceTracking[len(satisfiesGatewayExpectation.InstanceTracking)-1]
+		parts := strings.Split(r, ",")
+		gatewayIID = parts[0]
+		route = parts[1]
+		return gatewayIID, route, nil
 	}
 	return "", "", fmt.Errorf("discover gateway instance ID: %w", errors.ErrGatewayInstanceNotFound)
 }
