@@ -10,7 +10,7 @@ func TestSimpleTelemetry(t *testing.T) {
 			slog.Debug(fmt.Sprintf("###%v", sp[0].Name()))
 		}).Times(6).Return(nil)
 
-	tst := &support.Integration{WithTelemetry: tel}
+	tst := &support.Integration{WithTelemetrySpanExporter: tel}
 	tst.Setup(t, nil, nil)
 	tst.WithTrace = true
 	defer tst.Teardown()

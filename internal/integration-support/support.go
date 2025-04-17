@@ -4,6 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/common/settings"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -56,7 +64,7 @@ type Integration struct {
 	FinalVars                     model.Vars
 	Mx                            sync.Mutex
 	Cooldown                      time.Duration
-	WithTelemetry                 server2.Exporter
+	WithTelemetrySpanExporter     server2.Exporter
 	testTelemetry                 *server2.Server
 	WithTrace                     bool
 	traceSub                      *tracer.OpenTrace
@@ -69,14 +77,63 @@ type Integration struct {
 	authNFn                       authn.Check
 }
 
+var setupTracerOnce sync.Once
+
+var exporter *otlptrace.Exporter
+var testTP *sdktrace.TracerProvider
+var otelCfg *settings.Telemetry
+
+func init() {
+	// Get the telemetry configuration
+	cfg, err := settings.GetTelemetryEnvironment()
+	if err != nil {
+		panic(err)
+	}
+
+	otelCfg = cfg
+
+	if cfg.TracesEnabled {
+		exp, err := otlptracehttp.New(context.Background())
+		if err != nil {
+			panic(err)
+		}
+		exporter = exp
+
+		setupTracerOnce.Do(func() {
+			r, err := resource.Merge(
+				resource.Default(),
+				resource.NewWithAttributes(
+					semconv.SchemaURL,
+					semconv.ServiceName("shar-server"),
+				),
+			)
+			if err != nil {
+				panic(err)
+			}
+			tp := sdktrace.NewTracerProvider(
+				sdktrace.WithSampler(sdktrace.AlwaysSample()),
+				sdktrace.WithBatcher(exporter),
+				sdktrace.WithResource(r),
+			)
+			testTP = tp
+		})
+	}
+}
+
 // NewIntegrationT is used to construct an instance of Integration support used from the context of a test
-func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, trace bool, testRunnableFn func() (bool, string), WithTelemetry server2.Exporter) *Integration {
+func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, trace bool, testRunnableFn func() (bool, string), spanExporter server2.Exporter) *Integration {
 	i := &Integration{}
+
+	i.WithTelemetrySpanExporter = spanExporter
+
+	if otelCfg.TracesEnabled {
+		i.WithTelemetrySpanExporter = exporter
+	}
+
 	i.authZFn = authZFn
 	i.authNFn = authNFn
 	i.WithTrace = trace
 	i.TestRunnable = testRunnableFn
-	i.WithTelemetry = WithTelemetry
 
 	i.testableUnitName = t.Name()
 	i.setupContainerServersFailedFn = func(failureMessage string) {
@@ -91,10 +148,16 @@ func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, t
 }
 
 // NewIntegration is used to construct an instance of Integration support used from the context of a package
-func NewIntegration(trace bool, packageName string, WithTelemetry server2.Exporter) *Integration {
+func NewIntegration(trace bool, packageName string, spanExporter server2.Exporter) *Integration {
 	i := &Integration{}
+
+	i.WithTelemetrySpanExporter = spanExporter
+
+	if otelCfg.TracesEnabled {
+		i.WithTelemetrySpanExporter = exporter
+	}
+
 	i.WithTrace = trace
-	i.WithTelemetry = WithTelemetry
 
 	i.testableUnitName = packageName
 	i.setupContainerServersFailedFn = func(failureMessage string) {
@@ -102,7 +165,9 @@ func NewIntegration(trace bool, packageName string, WithTelemetry server2.Export
 	}
 
 	i.telemtryFailedHandlerFn = func(err error) {
-		panic("unable to initialise telemetry: " + err.Error())
+		if err != nil {
+			panic("unable to initialise telemetry: " + err.Error())
+		}
 	}
 
 	return i
@@ -174,7 +239,7 @@ func (s *Integration) Setup() {
 		s.traceSub = tracer.Trace(s.NatsURL)
 	}
 
-	if s.WithTelemetry != nil {
+	if s.WithTelemetrySpanExporter != nil {
 		ctx := context.Background()
 		n, err := nats.Connect(s.NatsURL)
 		s.telemtryFailedHandlerFn(err)
@@ -182,13 +247,13 @@ func (s *Integration) Setup() {
 		s.telemtryFailedHandlerFn(err)
 		cfg, err := config.GetEnvironment()
 		s.telemtryFailedHandlerFn(err)
-
+		cfg.NatsURL = s.NatsURL
 		_, err = server2.SetupMetrics(ctx, cfg, "shar-telemetry-processor-integration-test")
 		if err != nil {
 			slog.Error("###failed to init metrics", "err", err.Error())
 		}
 
-		s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, s.WithTelemetry, cfg)
+		s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, s.WithTelemetrySpanExporter, cfg)
 
 		err = s.testTelemetry.Listen()
 		s.telemtryFailedHandlerFn(err)
@@ -409,15 +474,28 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 
 // Teardown - resposible for shutting down the integration test framework.
 func (s *Integration) Teardown() {
+	time.Sleep(1 * time.Minute)
 	if s.WithTrace {
 		s.traceSub.Close()
 	}
 	fmt.Println("TEARDOWN")
+	//if err := s.testTelemetry.Shutdown(context.Background()); err != nil {
+	//	fmt.Printf("failed to shutdown test telemetry processor: %v\n", err)
+	//}
 	s.testSharServer.Shutdown()
 	s.testNatsServer.Shutdown()
 	fmt.Println("NATS shut down")
 	fmt.Printf("\033[1;36m%s\033[0m", "> Teardown completed\n")
 	fmt.Printf("\n")
+	if testTP != nil {
+		ctx := context.Background()
+		if err := testTP.ForceFlush(ctx); err != nil {
+			slog.Error("failed to force flush test telemetry processor", "err", err.Error())
+		}
+		if err := exporter.Shutdown(ctx); err != nil {
+			slog.Error("failed to shutdown test telemetry exporter", "err", err.Error())
+		}
+	}
 }
 
 // GetJetstream - fetches the test framework jetstream server for making test calls.
@@ -601,4 +679,20 @@ func ListenForMsg(expectedMessage ExpectedMessage) {
 		expectedMessage.MsgReceived <- struct{}{}
 	})
 	require.NoError(expectedMessage.T, err)
+}
+
+func (s *Integration) CreateContext(ctx context.Context, t *testing.T) (context.Context, trace.Span) {
+	n := t.Name()
+	newCtx, span := testTP.Tracer("").
+		Start(
+			ctx,
+			"Integration Test",
+			trace.WithAttributes(
+				attribute.KeyValue{
+					Key:   "test-name",
+					Value: attribute.StringValue(n),
+				},
+			),
+		)
+	return newCtx, span
 }

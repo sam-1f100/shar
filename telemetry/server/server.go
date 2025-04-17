@@ -124,7 +124,6 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 			{"Nats URL               ", cfg.NatsURL},
 			{"Nats Jetstream Domain    ", cfg.JetStreamDomain},
 			{"Log Level    ", cfg.LogLevel},
-			{"Telemetry Endpoint     ", cfg.OTLPEndpoint},
 		}, table.RowConfig{AutoMerge: false})
 		t.AppendSeparator()
 		t.Render()
@@ -194,9 +193,33 @@ func (s *Server) Listen() error {
 	return nil
 }
 
+func (s *Server) Shutdown(ctx context.Context) error {
+	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	con, err := s.js.Consumer(callCtx, "WORKFLOW_TELEMETRY", "Tracing")
+	if err != nil {
+		return fmt.Errorf("failed to get trace consumer: %w", err)
+	}
+	for {
+		callCtx2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel2()
+		inf, err := con.Info(callCtx2)
+		if err != nil {
+			return fmt.Errorf("failed to get trace consumer info: %w", err)
+		}
+		if inf.NumPending > 0 || inf.NumAckPending > 0 {
+			slog.Info("waiting for trace consumer to drain", "num_pending", inf.NumPending, "num_ack_pending", inf.NumAckPending)
+			time.Sleep(1 * time.Second)
+			continue
+		}
+		return nil
+	}
+}
+
 var empty8 = [8]byte{}
 
 func (s *Server) workflowTrace(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	fmt.Println("TR:", msg.Subject())
 	state, done, err2 := s.decodeState(ctx, msg.Data())
 	if done {
 		return done, err2
@@ -483,19 +506,7 @@ func SetupMetrics(ctx context.Context, cfg *config.Settings, serviceName string)
 	//	return nil, err
 	//}
 
-	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithEndpoint(cfg.OTLPEndpoint)}
-	if !cfg.OTLPEndpointIsSecure {
-		opts = append(opts, otlpmetrichttp.WithInsecure())
-	}
-
-	exporter, err := otlpmetrichttp.New(
-		ctx,
-		opts...,
-	//otlpmetricgrpc.WithTLSCredentials(
-	//	// mutual tls.
-	//	credentials.NewTLS(c),
-	//),
-	)
+	exporter, err := otlpmetrichttp.New(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed creation of metrics exporter: %w", err)
 	}

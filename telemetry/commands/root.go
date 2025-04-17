@@ -176,11 +176,7 @@ func init() {
 
 // nolint:ireturn
 func exporterFor(ctx context.Context, cfg *config.Settings) (server.Exporter, error) {
-	opts := []otlptracehttp.Option{otlptracehttp.WithEndpoint(cfg.OTLPEndpoint)}
-	if !cfg.OTLPEndpointIsSecure {
-		opts = append(opts, otlptracehttp.WithInsecure())
-	}
-	exporter, err := otlptracehttp.New(ctx, opts...)
+	exporter, err := otlptracehttp.New(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error constructing oltp exporter: %w", err)
 	}
