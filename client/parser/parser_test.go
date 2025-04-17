@@ -128,3 +128,30 @@ func TestConvergentInclusiveGatewayHasOutputTransform(t *testing.T) {
 	assert.Equal(t, "=value2", convergentGatewayEl.OutputTransform["value2"])
 	assert.Equal(t, "=value4", convergentGatewayEl.OutputTransform["value4"])
 }
+
+func TestGatewayDataIsPopulatedIntoElementsWithinGateways(t *testing.T) {
+	b, err := os.ReadFile("../../testdata/gateway-parallel-out-and-in-test.bpmn")
+	require.NoError(t, err)
+	workflowName := "GatewayParallel"
+	ctx := context.Background()
+	eng := &expression.ExprEngine{}
+	wf, err := Parse(ctx, eng, workflowName, bytes.NewBuffer(b))
+	require.NoError(t, err)
+
+	processElements := wf.Process["Process_0ljss15"].Elements
+
+	elesById := make(map[string]*model.Element, len(processElements))
+	common.IndexProcessElements(processElements, elesById)
+
+	activityNotwithinGateway := elesById["Activity_0p2e9w0"]
+	activity1WithinGateway := elesById["Activity_1kkc3w4"]
+	activity2WithinGateway := elesById["Activity_1ijdzv9"]
+
+	assert.Len(t, activityNotwithinGateway.WithinGateways, 0)
+	assert.Contains(t, activity1WithinGateway.WithinGateways, "Gateway_1ps8xyt")
+	assert.Contains(t, activity2WithinGateway.WithinGateways, "Gateway_1ps8xyt")
+}
+
+func TestNestedGateways(t *testing.T) {
+	t.Fatal("implement")
+}

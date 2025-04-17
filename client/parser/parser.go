@@ -82,7 +82,20 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	for _, process := range wf.Process {
 		elesById := make(map[string]*model.Element)
 		common.IndexProcessElements(process.Elements, elesById)
-		findConvergentGatewayOutputTransforms(elesById, populateConvergentGatewayOutputTransforms)
+
+		convergentGatewayElementIds := findAllElementsWithinGateways(elesById)
+		for convergentGatewayId, gatewayElementIds := range convergentGatewayElementIds {
+			populateConvergentGatewayOutputTransform(gatewayElementIds, convergentGatewayId, elesById)
+		}
+		//TODO can I append the convergent gateway id to the element?
+		// el.AssociatedConvergentGatewayIds
+		// el.EventualConvergentGatewayIds   => this will allow a lookup of the gatewayInstanceId using traversedGatewayPaths
+		// el.MemberOfConvergentGatewayIds
+		// *** not sure this will work as I don't think the current impl of findAllElementsWithinGateways knows whether or not elements
+		// are nested within multiple gateways or not. An element knows it is within a gateway but it doesn't know if
+		// it is within a nested gateway
+
+		populateElementGatewayRelationShips(elesById)
 	}
 	compressed, err := compress(raw)
 	if err != nil {
@@ -91,6 +104,54 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	wf.GzipSource = compressed
 	wf.Name = name
 	return wf, nil
+}
+
+func populateElementGatewayRelationShips(elesById map[string]*model.Element) {
+	startEvents := findStartEvent(elesById)
+
+	gatewayContext := make(map[string]string)
+	for _, startEvent := range startEvents {
+		setGatewayRelationship(startEvent, elesById, gatewayContext)
+
+	}
+
+}
+
+func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string) {
+	if ele.Type == element.EndEvent {
+		return
+	}
+	if ele.Type == element.Gateway {
+		if ele.Gateway.Direction == model.GatewayDirection_divergent {
+			convergentGatewayElementId := ele.Gateway.ReciprocalId
+			gatewayContext[convergentGatewayElementId] = ""
+		}
+		if ele.Gateway.Direction == model.GatewayDirection_convergent {
+			delete(gatewayContext, ele.Id)
+		}
+	} else {
+		ele.WithinGateways = gatewayContext
+	}
+
+	for _, target := range ele.Outbound.Target {
+		eleId := target.Target
+		nextElement := elesById[eleId]
+		newGatewayContext := make(map[string]string, len(gatewayContext))
+		for gatewayId, v := range gatewayContext {
+			newGatewayContext[gatewayId] = v
+		}
+		setGatewayRelationship(nextElement, elesById, newGatewayContext)
+	}
+}
+
+func findStartEvent(elesById map[string]*model.Element) []*model.Element {
+	var startElements []*model.Element
+	for _, el := range elesById {
+		if el.Type == element.StartEvent {
+			startElements = append(startElements, el)
+		}
+	}
+	return startElements
 }
 
 func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error {
@@ -141,52 +202,59 @@ func parseProcess(doc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, 
 	return nil
 }
 
-func populateConvergentGatewayOutputTransforms(convergentGatewayOutboundTransform map[string]string, convergentGatewayId string, elesById map[string]*model.Element) {
+func populateConvergentGatewayOutputTransform(elementIdsOnGatewayBranches map[string]struct{}, convergentGatewayId string, elesById map[string]*model.Element) {
+	convergentGatewayBranchElementsOutboundTransform := make(map[string]string)
+	for eleIdOnGatewayBranch := range elementIdsOnGatewayBranches {
+		eleOnGatewayBranch := elesById[eleIdOnGatewayBranch]
+		if eleOnGatewayBranch.OutputTransform != nil {
+			for k, v := range eleOnGatewayBranch.OutputTransform {
+				convergentGatewayBranchElementsOutboundTransform[k] = v
+			}
+		}
+	}
+
 	convergentGateway := elesById[convergentGatewayId]
-	convergentGateway.OutputTransform = make(map[string]string, len(convergentGatewayOutboundTransform))
-	for k, v := range convergentGatewayOutboundTransform {
+	convergentGateway.OutputTransform = make(map[string]string, len(convergentGatewayBranchElementsOutboundTransform))
+	for k, v := range convergentGatewayBranchElementsOutboundTransform {
 		convergentGateway.OutputTransform[k] = v
 	}
 }
 
-func findConvergentGatewayOutputTransforms(elesById map[string]*model.Element, convergentGatewayOutboundTransformHandlerFn func(map[string]string, string, map[string]*model.Element)) {
-	inclusiveDivergentConvergentGateways := make(map[string]string)
-	for _, e := range elesById {
-		if e.Type == element.Gateway && e.Gateway.Direction == model.GatewayDirection_convergent {
-			convergentGatewayId := e.Id
-			divergentGatewayId := e.Gateway.ReciprocalId
-			inclusiveDivergentConvergentGateways[divergentGatewayId] = convergentGatewayId
+func findAllElementsWithinGateways(elesById map[string]*model.Element) map[string]map[string]struct{} {
+	convergentGatewayBranchElementIds := make(map[string]map[string]struct{})
+
+	divergentConvergentGateways := make(map[string]string)
+	for _, ele := range elesById {
+		if ele.Type == element.Gateway && ele.Gateway.Direction == model.GatewayDirection_convergent {
+			convergentGatewayId := ele.Id
+			divergentGatewayId := ele.Gateway.ReciprocalId
+			divergentConvergentGateways[divergentGatewayId] = convergentGatewayId
 		}
 	}
 
-	for divergentGatewayId, convergentGatewayId := range inclusiveDivergentConvergentGateways {
+	for divergentGatewayId, convergentGatewayId := range divergentConvergentGateways {
 		divergentGateway := elesById[divergentGatewayId]
 
-		convergentGatewayOutboundTransform := make(map[string]string)
-		findGatewayBranchOutputTransforms(convergentGatewayOutboundTransform, divergentGateway, convergentGatewayId, elesById)
+		gatewayElementIdsOnAllBranches := make(map[string]struct{})
+		findGatewayBranchElements(divergentGateway, convergentGatewayId, gatewayElementIdsOnAllBranches, elesById)
 
-		convergentGatewayOutboundTransformHandlerFn(convergentGatewayOutboundTransform, convergentGatewayId, elesById)
+		convergentGatewayBranchElementIds[convergentGatewayId] = gatewayElementIdsOnAllBranches
 	}
 
+	return convergentGatewayBranchElementIds
 }
 
-func findGatewayBranchOutputTransforms(outboundTransform map[string]string, el *model.Element, convergentGatewayId string, elesById map[string]*model.Element) {
+func findGatewayBranchElements(el *model.Element, convergentGatewayId string, gatewayBranchElementIds map[string]struct{}, elesById map[string]*model.Element) {
 	for _, target := range el.Outbound.Target {
 		targetEle := elesById[target.Target]
-
-		if targetEle.OutputTransform != nil {
-			for k, v := range targetEle.OutputTransform {
-				outboundTransform[k] = v
-			}
-		}
+		gatewayBranchElementIds[targetEle.Id] = struct{}{}
 
 		if targetEle.Id == convergentGatewayId {
 			return
 		} else {
-			findGatewayBranchOutputTransforms(outboundTransform, targetEle, convergentGatewayId, elesById)
+			findGatewayBranchElements(targetEle, convergentGatewayId, gatewayBranchElementIds, elesById)
 		}
 	}
-
 }
 
 func findElementIdsWithType(eleIds []string, typ string, elements []*model.Element) []string {
