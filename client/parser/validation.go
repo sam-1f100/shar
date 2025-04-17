@@ -71,11 +71,17 @@ func findElementsReferencingUndefinedVars(ctx context.Context, eng expression.En
 		branchContexts[branchId] = bContext
 	}
 	if ele.Type == element.Gateway && ele.Gateway.Direction == model.GatewayDirection_convergent && ele.Gateway.Type == model.GatewayType_parallel {
-		findConvergentGatewayOutputTransforms(eles, func(convergentGatewayOutboundTransform map[string]string, convergentGatewayId string, elesById map[string]*model.Element) {
-			for k := range convergentGatewayOutboundTransform {
-				outputVars[k] = struct{}{}
+		convergentGatewayElementIds := findAllElementsWithinGateways(eles)
+		for _, gatewayElementIds := range convergentGatewayElementIds {
+			for eId := range gatewayElementIds {
+				eleOnGatewayBranch := eles[eId]
+				if eleOnGatewayBranch.OutputTransform != nil {
+					for varName := range eleOnGatewayBranch.OutputTransform {
+						outputVars[varName] = struct{}{}
+					}
+				}
 			}
-		})
+		}
 	}
 
 	var outbounds []outbound
