@@ -1,32 +1,54 @@
 package element
 
+import (
+	"errors"
+	"gitlab.com/shar-workflow/shar/model"
+)
+
 const (
 	// CallActivity - the name of the sub process launch element type.
-	CallActivity                  = "callActivity"
+	CallActivity = "callActivity"
 	// EndEvent - the name of the process end event element type.
-	EndEvent                      = "endEvent"
+	EndEvent = "endEvent"
 	// CompensateEndEvent - the name of the process compensate end event element type.
-	CompensateEndEvent            = "compensateEndEvent"
+	CompensateEndEvent = "compensateEndEvent"
 	// Gateway - the name of the decision or merge element type.
-	Gateway                       = "Gateway"
+	Gateway = "Gateway"
 	// LinkIntermediateCatchEvent - the name of the link receiver element type.
-	LinkIntermediateCatchEvent    = "intermediateLinkCatchEvent"
+	LinkIntermediateCatchEvent = "intermediateLinkCatchEvent"
 	// LinkIntermediateThrowEvent - the name of the link sender element type.
-	LinkIntermediateThrowEvent    = "intermediateLinkThrowEvent"
+	LinkIntermediateThrowEvent = "intermediateLinkThrowEvent"
 	// ManualTask - the name of the manual task element type.
-	ManualTask                    = "manualTask"
+	ManualTask = "manualTask"
 	// MessageIntermediateCatchEvent - the name of the message receiver element type.
 	MessageIntermediateCatchEvent = "messageIntermediateCatchEvent"
 	// MessageIntermediateThrowEvent - the name of the message sender element type.
 	MessageIntermediateThrowEvent = "intermediateMessageThrowEvent"
 	// ServiceTask - the name of the service task element type.
-	ServiceTask                   = "serviceTask"
+	ServiceTask = "serviceTask"
 	// StartEvent - the name of the start event element type.
-	StartEvent                    = "startEvent"
+	StartEvent = "startEvent"
 	// TimedStartEvent - the name of the time triggered start event type.
-	TimedStartEvent               = "timedStartEvent"
+	TimedStartEvent = "timedStartEvent"
 	// TimerIntermediateCatchEvent - the name of the timer triggered element type.
-	TimerIntermediateCatchEvent   = "timerIntermediateCatchEvent"
+	TimerIntermediateCatchEvent = "timerIntermediateCatchEvent"
 	// UserTask - the name of the user task element type.
-	UserTask                      = "userTask"
+	UserTask = "userTask"
 )
+
+func AttachLinkElementOutbounds(el *model.Element, els map[string]*model.Element) error {
+	if el.Type == LinkIntermediateThrowEvent {
+		var target *model.Element
+		for _, elTest := range els {
+			if elTest.Type == LinkIntermediateCatchEvent && elTest.Execute == el.Execute {
+				target = elTest
+				break
+			}
+		}
+		if target == nil {
+			return errors.New("corresponding catch not found")
+		}
+		el.Outbound = &model.Targets{Target: []*model.Target{{Target: target.Id}}}
+	}
+	return nil
+}

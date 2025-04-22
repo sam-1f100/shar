@@ -151,10 +151,6 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 	state.PreviousActivity = common.TrackingID(state.Id).ID()
 	state.PreviousElement = state.ElementId
 
-	if state.ElementId == "Gateway_01xjq2a" {
-		slog.Info("####IDssssInTraverse", "id", state.PreviousActivity, "state.ExecutionId", state.ExecutionId, "state.ProcessInstanceId", state.ProcessInstanceId)
-	}
-
 	ctx, log := logx.ContextWith(ctx, "engine.traverse")
 	if outbound == nil {
 		return nil
@@ -753,18 +749,9 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 	newID := common.TrackingID(state.Id).Pop()
 	el := els[state.ElementId]
 	// intermediateLinkCatchEvent - manually attach outbound connections.
-	if el.Type == element.LinkIntermediateThrowEvent {
-		var target *model.Element
-		for _, elTest := range els {
-			if elTest.Type == element.LinkIntermediateCatchEvent && elTest.Execute == el.Execute {
-				target = elTest
-				break
-			}
-		}
-		if target == nil {
-			return &errors.ErrWorkflowFatal{Err: errors2.New("corresponding catch not found")}
-		}
-		el.Outbound = &model.Targets{Target: []*model.Target{{Target: target.Id}}}
+	err2 := element.AttachLinkElementOutbounds(el, els)
+	if err2 != nil {
+		return &errors.ErrWorkflowFatal{Err: err2}
 	}
 	if pierr == nil {
 		if err = c.traverse(ctx, pi, newID, el.Outbound, els, state); errors.IsWorkflowFatal(err) {
