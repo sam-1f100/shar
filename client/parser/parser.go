@@ -113,8 +113,9 @@ func populateElementGatewayRelationShips(elesById map[string]*model.Element) err
 	startEvents := findStartEvent(elesById)
 
 	gatewayContext := make(map[string]string)
+	visitedElements := make(map[string]struct{})
 	for _, startEvent := range startEvents {
-		err := setGatewayRelationship(startEvent, elesById, gatewayContext)
+		err := setGatewayRelationship(startEvent, elesById, gatewayContext, visitedElements)
 		if err != nil {
 			return fmt.Errorf("set gateway relationship: %w", err)
 		}
@@ -123,10 +124,16 @@ func populateElementGatewayRelationShips(elesById map[string]*model.Element) err
 	return nil
 }
 
-func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string) error {
+func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string, visitedElements map[string]struct{}) error {
 	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent {
 		return nil
 	}
+	if _, alreadyVisited := visitedElements[ele.Id]; alreadyVisited {
+		return nil
+	} else {
+		visitedElements[ele.Id] = struct{}{}
+	}
+
 	if ele.Type == element.Gateway {
 		if ele.Gateway.Direction == model.GatewayDirection_divergent {
 			convergentGatewayElementId := ele.Gateway.ReciprocalId
@@ -151,7 +158,7 @@ func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Eleme
 		for gatewayId, v := range gatewayContext {
 			newGatewayContext[gatewayId] = v
 		}
-		err := setGatewayRelationship(nextElement, elesById, newGatewayContext)
+		err := setGatewayRelationship(nextElement, elesById, newGatewayContext, visitedElements)
 		if err != nil {
 			return fmt.Errorf("setting gateway relationships on element: %w", err)
 		}

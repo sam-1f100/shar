@@ -2,6 +2,7 @@ package element
 
 import (
 	"errors"
+	"fmt"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -36,6 +37,7 @@ const (
 	UserTask = "userTask"
 )
 
+// AttachLinkElementOutbounds for link throw events, attach the outbound flows
 func AttachLinkElementOutbounds(el *model.Element, els map[string]*model.Element) error {
 	if el.Type == LinkIntermediateThrowEvent {
 		var target *model.Element
@@ -46,7 +48,7 @@ func AttachLinkElementOutbounds(el *model.Element, els map[string]*model.Element
 			}
 		}
 		if target == nil {
-			return errors.New("corresponding catch not found")
+			return fmt.Errorf("attaching link throw event outbound: %w", errors.New("corresponding catch not found"))
 		}
 		el.Outbound = &model.Targets{Target: []*model.Target{{Target: target.Id}}}
 	}
