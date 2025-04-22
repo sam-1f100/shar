@@ -124,7 +124,7 @@ func populateElementGatewayRelationShips(elesById map[string]*model.Element) err
 }
 
 func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string) error {
-	if ele.Type == element.EndEvent {
+	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent {
 		return nil
 	}
 	if ele.Type == element.Gateway {
