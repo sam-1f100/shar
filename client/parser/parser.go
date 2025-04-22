@@ -95,7 +95,10 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		// are nested within multiple gateways or not. An element knows it is within a gateway but it doesn't know if
 		// it is within a nested gateway
 
-		populateElementGatewayRelationShips(elesById)
+		err = populateElementGatewayRelationShips(elesById)
+		if err != nil {
+			return nil, fmt.Errorf("populate element gateway relationships: %w", err)
+		}
 	}
 	compressed, err := compress(raw)
 	if err != nil {
@@ -106,20 +109,23 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	return wf, nil
 }
 
-func populateElementGatewayRelationShips(elesById map[string]*model.Element) {
+func populateElementGatewayRelationShips(elesById map[string]*model.Element) error {
 	startEvents := findStartEvent(elesById)
 
 	gatewayContext := make(map[string]string)
 	for _, startEvent := range startEvents {
-		setGatewayRelationship(startEvent, elesById, gatewayContext)
-
+		err := setGatewayRelationship(startEvent, elesById, gatewayContext)
+		if err != nil {
+			return fmt.Errorf("set gateway relationship: %w", err)
+		}
 	}
 
+	return nil
 }
 
-func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string) {
+func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string) error {
 	if ele.Type == element.EndEvent {
-		return
+		return nil
 	}
 	if ele.Type == element.Gateway {
 		if ele.Gateway.Direction == model.GatewayDirection_divergent {
@@ -133,6 +139,11 @@ func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Eleme
 		ele.WithinGateways = gatewayContext
 	}
 
+	err := element.AttachLinkElementOutbounds(ele, elesById)
+	if err != nil {
+		return fmt.Errorf("attach link elements: %w", err)
+	}
+
 	for _, target := range ele.Outbound.Target {
 		eleId := target.Target
 		nextElement := elesById[eleId]
@@ -140,8 +151,13 @@ func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Eleme
 		for gatewayId, v := range gatewayContext {
 			newGatewayContext[gatewayId] = v
 		}
-		setGatewayRelationship(nextElement, elesById, newGatewayContext)
+		err := setGatewayRelationship(nextElement, elesById, newGatewayContext)
+		if err != nil {
+			return fmt.Errorf("setting gateway relationships on element: %w", err)
+		}
 	}
+
+	return nil
 }
 
 func findStartEvent(elesById map[string]*model.Element) []*model.Element {
