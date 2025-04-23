@@ -87,13 +87,6 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		for convergentGatewayId, gatewayElementIds := range convergentGatewayElementIds {
 			populateConvergentGatewayOutputTransform(gatewayElementIds, convergentGatewayId, elesById)
 		}
-		//TODO can I append the convergent gateway id to the element?
-		// el.AssociatedConvergentGatewayIds
-		// el.EventualConvergentGatewayIds   => this will allow a lookup of the gatewayInstanceId using traversedGatewayPaths
-		// el.MemberOfConvergentGatewayIds
-		// *** not sure this will work as I don't think the current impl of findAllElementsWithinGateways knows whether or not elements
-		// are nested within multiple gateways or not. An element knows it is within a gateway but it doesn't know if
-		// it is within a nested gateway
 
 		err = populateElementGatewayRelationShips(elesById)
 		if err != nil {
@@ -206,8 +199,8 @@ func parseProcess(doc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, 
 			return fmt.Errorf("parse messages: %w", err)
 		}
 	}
-	for _, i := range prXML.SelectElements("*") {
-		if err := parseElements(doc, wf, pr, i, msgs, errs); err != nil {
+	for _, processElement := range prXML.SelectElements("*") {
+		if err := parseElements(doc, wf, pr, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("failed to parse elements: %w", err)
 		}
 	}
@@ -215,10 +208,10 @@ func parseProcess(doc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, 
 	if errXML != nil {
 		parseErrors(doc, wf, errXML, errs)
 	}
-	for _, i := range prXML.SelectElements("//bpmn:boundaryEvent") {
+	for _, boundaryEvent := range prXML.SelectElements("//bpmn:boundaryEvent") {
 		els := make(map[string]*model.Element)
 		common.IndexProcessElements(pr.Elements, els)
-		if err := parseBoundaryEvent(doc, i, pr, els); err != nil {
+		if err := parseBoundaryEvent(doc, boundaryEvent, pr, els); err != nil {
 			return fmt.Errorf("parsing boundary events: %w", err)
 		}
 	}
@@ -320,25 +313,25 @@ func parseErrors(_ *xmlquery.Node, wf *model.Workflow, errNodes []*xmlquery.Node
 	wf.Errors = m
 }
 
-func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
-	if i.NamespaceURI == bpmnNS {
+func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, processElement *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
+	if processElement.NamespaceURI == bpmnNS {
 		el := &model.Element{
-			Type: i.Data,
+			Type: processElement.Data,
 		}
 
-		switch i.Data {
+		switch processElement.Data {
 		// These are handled specially
 		case "sequenceFlow", "incoming", "outgoing", "extensionElements", "boundaryEvent", "documentation", "association":
 			return nil
 		// Intermediate catch events need special processing
 		case "intermediateThrowEvent":
-			parseIntermediateThrowEvent(i, el)
+			parseIntermediateThrowEvent(processElement, el)
 		case "startEvent":
-			if err := parseStartEvent(i, el, msgs, pr.Id, wf); err != nil {
+			if err := parseStartEvent(processElement, el, msgs, pr.Id, wf); err != nil {
 				return fmt.Errorf("parse start event: %w", err)
 			}
 		case "endEvent":
-			if err := parseEndEvent(i, el); err != nil {
+			if err := parseEndEvent(processElement, el); err != nil {
 				return fmt.Errorf("parse end event: %w", err)
 			}
 		case "exclusiveGateway":
@@ -352,17 +345,17 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, i 
 			el.Gateway = &model.GatewaySpec{Type: model.GatewayType_inclusive}
 		}
 
-		parseCoreValues(i, el)
-		parseFlowInOut(doc, i, el)
-		parseDocumentation(i, el)
-		parseElementErrors(doc, i, el)
-		if err := parseZeebeExtensions(doc, el, i); err != nil {
+		parseCoreValues(processElement, el)
+		parseFlowInOut(doc, processElement, el)
+		parseDocumentation(processElement, el)
+		parseElementErrors(doc, processElement, el)
+		if err := parseZeebeExtensions(doc, el, processElement); err != nil {
 			return fmt.Errorf("parse zebee extensions: %w", err)
 		}
-		if err := parseSubprocess(doc, wf, el, i, msgs, errs); err != nil {
+		if err := parseSubprocess(doc, wf, el, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("parse sub-processes: %w", err)
 		}
-		if err := parseSubscription(wf, el, i, msgs, errs); err != nil {
+		if err := parseSubscription(wf, el, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("parse subscription: %w", err)
 		}
 		pr.Elements = append(pr.Elements, el)
