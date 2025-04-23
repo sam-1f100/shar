@@ -129,29 +129,74 @@ func TestConvergentInclusiveGatewayHasOutputTransform(t *testing.T) {
 	assert.Equal(t, "=value4", convergentGatewayEl.OutputTransform["value4"])
 }
 
-func TestGatewayDataIsPopulatedIntoElementsWithinGateways(t *testing.T) {
-	b, err := os.ReadFile("../../testdata/gateway-parallel-out-and-in-test.bpmn")
-	require.NoError(t, err)
-	workflowName := "GatewayParallel"
-	ctx := context.Background()
-	eng := &expression.ExprEngine{}
-	wf, err := Parse(ctx, eng, workflowName, bytes.NewBuffer(b))
-	require.NoError(t, err)
+func TestGatewayElementMetaDataIsPopulated(t *testing.T) {
+	t.Parallel()
 
-	processElements := wf.Process["Process_0ljss15"].Elements
+	testCases := map[string]struct {
+		bpmnFile         string
+		processName      string
+		assertExpectedFn func(*testing.T, map[string]*model.Element)
+	}{
+		"GatewayDataIsPopulatedIntoElementsWithinGateways": {
+			bpmnFile:    "../../testdata/gateway-parallel-out-and-in-test.bpmn",
+			processName: "Process_0ljss15",
+			assertExpectedFn: func(t *testing.T, elesById map[string]*model.Element) {
+				activityNotwithinGateway := elesById["Activity_0p2e9w0"]
+				activity1WithinGateway := elesById["Activity_1kkc3w4"]
+				activity2WithinGateway := elesById["Activity_1ijdzv9"]
 
-	elesById := make(map[string]*model.Element, len(processElements))
-	common.IndexProcessElements(processElements, elesById)
+				assert.Len(t, activityNotwithinGateway.WithinGateways, 0)
+				assert.Contains(t, activity1WithinGateway.WithinGateways, "Gateway_1ps8xyt")
+				assert.Contains(t, activity2WithinGateway.WithinGateways, "Gateway_1ps8xyt")
 
-	activityNotwithinGateway := elesById["Activity_0p2e9w0"]
-	activity1WithinGateway := elesById["Activity_1kkc3w4"]
-	activity2WithinGateway := elesById["Activity_1ijdzv9"]
+			}},
+		"NestedGateways": {
+			bpmnFile:    "../../testdata/gateway-multi-exclusive-out-and-in-test.bpmn",
+			processName: "Process_0ljss15",
+			assertExpectedFn: func(t *testing.T, processElementsById map[string]*model.Element) {
+				stage1Element := processElementsById["Activity_1kkc3w4"]
+				stage11Element := processElementsById["Activity_04xle61"]
+				stage12Element := processElementsById["Activity_0baxcnj"]
+				stage2Element := processElementsById["Activity_1ijdzv9"]
+				stage3Element := processElementsById["Activity_0p2e9w0"]
 
-	assert.Len(t, activityNotwithinGateway.WithinGateways, 0)
-	assert.Contains(t, activity1WithinGateway.WithinGateways, "Gateway_1ps8xyt")
-	assert.Contains(t, activity2WithinGateway.WithinGateways, "Gateway_1ps8xyt")
-}
+				assert.Len(t, stage1Element.WithinGateways, 1)
+				assert.Contains(t, stage1Element.WithinGateways, "Gateway_1ps8xyt")
 
-func TestNestedGateways(t *testing.T) {
-	t.Fatal("implement")
+				assert.Len(t, stage2Element.WithinGateways, 1)
+				assert.Contains(t, stage2Element.WithinGateways, "Gateway_1ps8xyt")
+
+				assert.Len(t, stage11Element.WithinGateways, 2)
+				assert.Contains(t, stage11Element.WithinGateways, "Gateway_1ps8xyt")
+				assert.Contains(t, stage11Element.WithinGateways, "Gateway_0bcqcrc")
+
+				assert.Len(t, stage12Element.WithinGateways, 2)
+				assert.Contains(t, stage12Element.WithinGateways, "Gateway_1ps8xyt")
+				assert.Contains(t, stage12Element.WithinGateways, "Gateway_0bcqcrc")
+
+				assert.Len(t, stage3Element.WithinGateways, 0)
+			},
+		},
+	}
+
+	for caseName, testCase := range testCases {
+		t.Run(caseName, func(t *testing.T) {
+			t.Parallel()
+
+			b, err := os.ReadFile(testCase.bpmnFile)
+			require.NoError(t, err)
+			ctx := context.Background()
+			eng := &expression.ExprEngine{}
+			wf, err := Parse(ctx, eng, "GatewayProcesses", bytes.NewBuffer(b))
+			require.NoError(t, err)
+
+			processElements := wf.Process[testCase.processName].Elements
+
+			elesById := make(map[string]*model.Element, len(processElements))
+			common.IndexProcessElements(processElements, elesById)
+
+			testCase.assertExpectedFn(t, elesById)
+		})
+	}
+
 }
