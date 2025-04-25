@@ -748,11 +748,6 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 	els := common.ElementTable(wf)
 	newID := common.TrackingID(state.Id).Pop()
 	el := els[state.ElementId]
-	// intermediateLinkCatchEvent - manually attach outbound connections.
-	err2 := element.AttachLinkElementOutbounds(el, els)
-	if err2 != nil {
-		return &errors.ErrWorkflowFatal{Err: err2}
-	}
 	if pierr == nil {
 		if err = c.traverse(ctx, pi, newID, el.Outbound, els, state); errors.IsWorkflowFatal(err) {
 			log.Error("workflow fatally terminated whilst traversing", "error", err, slog.String(keys.ProcessInstanceID, pi.ProcessInstanceId), slog.String(keys.WorkflowID, pi.WorkflowId), slog.String(keys.ElementID, state.ElementId))
