@@ -115,19 +115,6 @@ func findElementsReferencingUndefinedVars(ctx context.Context, eng expression.En
 		}
 	}
 
-	if ele.Type == element.LinkIntermediateThrowEvent {
-		var linkIntermediatCatchElement *model.Element
-		for _, e := range eles {
-			if e.Type == element.LinkIntermediateCatchEvent && ele.Execute == e.Execute {
-				linkIntermediatCatchElement = e
-			}
-		}
-		if linkIntermediatCatchElement == nil {
-			return fmt.Errorf("failed to find link intermediate catch element for link intermediate throw element")
-		}
-		outbounds = append(outbounds, &model.Target{Target: linkIntermediatCatchElement.Id})
-	}
-
 	var isNewBranch bool
 	if len(outbounds) > 1 {
 		isNewBranch = true
