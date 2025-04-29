@@ -107,6 +107,9 @@ func TestNestedExclusiveParse(t *testing.T) {
 	assert.Equal(t, "=value2", els["Gateway_1ps8xyt"].OutputTransform["value2"])
 	assert.Equal(t, "=val11", els["Gateway_1ps8xyt"].OutputTransform["val11"])
 	assert.Equal(t, "=val12", els["Gateway_1ps8xyt"].OutputTransform["val12"])
+
+	assert.Equal(t, "=val11", els["Gateway_0bcqcrc"].OutputTransform["val11"])
+	assert.Equal(t, "=val12", els["Gateway_0bcqcrc"].OutputTransform["val12"])
 }
 
 func TestConvergentInclusiveGatewayHasOutputTransform(t *testing.T) {
@@ -129,7 +132,7 @@ func TestConvergentInclusiveGatewayHasOutputTransform(t *testing.T) {
 	assert.Equal(t, "=value4", convergentGatewayEl.OutputTransform["value4"])
 }
 
-func TestGatewayElementMetaDataIsPopulated(t *testing.T) {
+func TestGatewayBranchElementGatewayRelationshipsArePopulated(t *testing.T) {
 	t.Parallel()
 
 	testCases := map[string]struct {
