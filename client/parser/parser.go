@@ -91,12 +91,7 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		elesById := make(map[string]*model.Element)
 		common.IndexProcessElements(process.Elements, elesById)
 
-		convergentGatewayElementIds := findAllElementsWithinGateways(elesById)
-		for convergentGatewayId, gatewayElementIds := range convergentGatewayElementIds {
-			populateConvergentGatewayOutputTransform(gatewayElementIds, convergentGatewayId, elesById)
-		}
-
-		err = populateElementGatewayRelationShips(elesById)
+		err = processElements(elesById)
 		if err != nil {
 			return nil, fmt.Errorf("populate element gateway relationships: %w", err)
 		}
@@ -110,53 +105,109 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	return wf, nil
 }
 
-func populateElementGatewayRelationShips(elesById map[string]*model.Element) error {
+type elementContext struct {
+	withinGateways                  map[string]string
+	convergentGatewayElementOutputs map[string]map[string]string
+}
+
+func (ec elementContext) deepCopy() elementContext {
+	cpy := elementContext{withinGateways: make(map[string]string), convergentGatewayElementOutputs: ec.convergentGatewayElementOutputs}
+
+	//if we don't do this, future context changes/deletes will incorrectly
+	//remove gateway entries for the other branches of a divergent gateway
+	for convergentGatewayElementId, v := range ec.withinGateways {
+		cpy.withinGateways[convergentGatewayElementId] = v
+	}
+
+	return cpy
+}
+
+type elementHandler func(ele *model.Element, ec elementContext) (elementContext, error)
+
+func gatewayElementHandler(ele *model.Element, ec elementContext) (elementContext, error) {
+	if ele.Type == element.Gateway {
+		if ele.Gateway.Direction == model.GatewayDirection_divergent {
+			convergentGatewayElementId := ele.Gateway.ReciprocalId
+			ec.withinGateways[convergentGatewayElementId] = ""
+			ec.convergentGatewayElementOutputs[convergentGatewayElementId] = make(map[string]string)
+		}
+		if ele.Gateway.Direction == model.GatewayDirection_convergent {
+			delete(ec.withinGateways, ele.Id)
+
+			//populate output transforms into convergent gateway here
+			if ele.OutputTransform == nil {
+				ele.OutputTransform = make(map[string]string)
+			}
+			elementOutputs := ec.convergentGatewayElementOutputs[ele.Id]
+			for elementOutputName, expr := range elementOutputs {
+				ele.OutputTransform[elementOutputName] = expr
+			}
+		}
+	} else {
+		ele.WithinGateways = ec.withinGateways
+		if len(ec.withinGateways) > 0 {
+			//collect outputs of elements within gateways
+			for convergentGatewayId := range ec.withinGateways {
+				var gatewayElementOutputs map[string]string
+				var ok bool
+				if gatewayElementOutputs, ok = ec.convergentGatewayElementOutputs[convergentGatewayId]; !ok {
+					gatewayElementOutputs = make(map[string]string)
+					ec.convergentGatewayElementOutputs[convergentGatewayId] = gatewayElementOutputs
+				}
+				for outputVarName, expr := range ele.OutputTransform {
+					gatewayElementOutputs[outputVarName] = expr
+				}
+			}
+		}
+	}
+
+	return ec, nil
+}
+
+type visitedElement struct {
+	id          string
+	elementType string
+}
+
+func processElements(elesById map[string]*model.Element) error {
 	startEvents := findStartEvent(elesById)
 
-	gatewayContext := make(map[string]string)
-	visitedElements := make(map[string]struct{})
+	geh := gatewayElementHandler
+	ec := elementContext{withinGateways: make(map[string]string), convergentGatewayElementOutputs: make(map[string]map[string]string)}
+	visitedElements := make(map[string]visitedElement)
 	for _, startEvent := range startEvents {
-		err := setGatewayRelationship(startEvent, elesById, gatewayContext, visitedElements)
+		err := traverse(startEvent, elesById, visitedElements, ec, geh)
 		if err != nil {
-			return fmt.Errorf("set gateway relationship: %w", err)
+			return fmt.Errorf("traversing process elements: %w", err)
 		}
 	}
 
 	return nil
 }
 
-func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Element, gatewayContext map[string]string, visitedElements map[string]struct{}) error {
+func traverse(ele *model.Element, elesById map[string]*model.Element, visitedElements map[string]visitedElement, ec elementContext, elementHandler elementHandler) error {
 	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent {
 		return nil
 	}
-	if _, alreadyVisited := visitedElements[ele.Id]; alreadyVisited {
+	if visited, alreadyVisited := visitedElements[ele.Id]; alreadyVisited && visited.elementType != element.Gateway { //handle cycles
 		return nil
 	} else {
-		visitedElements[ele.Id] = struct{}{}
+		visitedElements[ele.Id] = visitedElement{id: ele.Id, elementType: ele.Type}
 	}
 
-	if ele.Type == element.Gateway {
-		if ele.Gateway.Direction == model.GatewayDirection_divergent {
-			convergentGatewayElementId := ele.Gateway.ReciprocalId
-			gatewayContext[convergentGatewayElementId] = ""
-		}
-		if ele.Gateway.Direction == model.GatewayDirection_convergent {
-			delete(gatewayContext, ele.Id)
-		}
-	} else {
-		ele.WithinGateways = gatewayContext
+	ec, err := elementHandler(ele, ec)
+	if err != nil {
+		return fmt.Errorf("handling element '%s': err: %w", ele.Type, err)
 	}
 
 	for _, target := range ele.Outbound.Target {
 		eleId := target.Target
 		nextElement := elesById[eleId]
-		newGatewayContext := make(map[string]string, len(gatewayContext))
-		for gatewayId, v := range gatewayContext {
-			newGatewayContext[gatewayId] = v
-		}
-		err := setGatewayRelationship(nextElement, elesById, newGatewayContext, visitedElements)
+
+		newElementContext := ec.deepCopy()
+		err := traverse(nextElement, elesById, visitedElements, newElementContext, elementHandler)
 		if err != nil {
-			return fmt.Errorf("setting gateway relationships on element: %w", err)
+			return fmt.Errorf("traversing elements in process: %w", err)
 		}
 	}
 
@@ -166,7 +217,7 @@ func setGatewayRelationship(ele *model.Element, elesById map[string]*model.Eleme
 func findStartEvent(elesById map[string]*model.Element) []*model.Element {
 	var startElements []*model.Element
 	for _, el := range elesById {
-		if el.Type == element.StartEvent {
+		if el.Type == element.StartEvent || el.Type == element.TimedStartEvent {
 			startElements = append(startElements, el)
 		}
 	}
@@ -219,24 +270,6 @@ func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.No
 		}
 	}
 	return nil
-}
-
-func populateConvergentGatewayOutputTransform(elementIdsOnGatewayBranches map[string]struct{}, convergentGatewayId string, elesById map[string]*model.Element) {
-	convergentGatewayBranchElementsOutboundTransform := make(map[string]string)
-	for eleIdOnGatewayBranch := range elementIdsOnGatewayBranches {
-		eleOnGatewayBranch := elesById[eleIdOnGatewayBranch]
-		if eleOnGatewayBranch.OutputTransform != nil {
-			for k, v := range eleOnGatewayBranch.OutputTransform {
-				convergentGatewayBranchElementsOutboundTransform[k] = v
-			}
-		}
-	}
-
-	convergentGateway := elesById[convergentGatewayId]
-	convergentGateway.OutputTransform = make(map[string]string, len(convergentGatewayBranchElementsOutboundTransform))
-	for k, v := range convergentGatewayBranchElementsOutboundTransform {
-		convergentGateway.OutputTransform[k] = v
-	}
 }
 
 func findAllElementsWithinGateways(elesById map[string]*model.Element) map[string]map[string]struct{} {
