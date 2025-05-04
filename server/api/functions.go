@@ -451,6 +451,7 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 }
 
 func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskRequest) (*model.RegisterTaskResponse, error) {
+	log := logx.FromContext(ctx)
 	ctx, err2 := s.auth.authForNonWorkflow(ctx)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
@@ -459,7 +460,7 @@ func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskReq
 	if err := validation.ValidateTaskSpec(req.Spec); err != nil {
 		return nil, fmt.Errorf("validate service task: %w", err)
 	}
-
+	log.Info("TEST1")
 	uid, err := s.operations.PutTaskSpec(ctx, req.Spec)
 
 	if err != nil {

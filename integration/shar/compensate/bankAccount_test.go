@@ -21,7 +21,8 @@ import (
 func TestBankAccountNoCompensation(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -29,9 +30,6 @@ func TestBankAccountNoCompensation(t *testing.T) {
 
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
-
-	s := tracer.Trace(tst.NatsURL)
-	defer s.Close()
 
 	// Register a service task
 	d := &testBankAccount{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}
@@ -83,7 +81,8 @@ func TestBankAccountNoCompensation(t *testing.T) {
 func TestBankAccountCompensation(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

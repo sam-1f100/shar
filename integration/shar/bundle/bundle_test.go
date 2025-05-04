@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"io"
 	"os"
 	"strings"
@@ -24,14 +23,13 @@ import (
 
 func TestBundle(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 

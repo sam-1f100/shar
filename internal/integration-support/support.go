@@ -4,13 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/settings"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/client"
+	task2 "gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/client/taskutil"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	ns "gitlab.com/shar-workflow/shar/common/namespace"
+	"go.opentelemetry.io/otel/codes"
+
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	model2 "gitlab.com/shar-workflow/shar/internal/model"
+	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/telemetry/config"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/sdk/resource"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"os"
@@ -22,23 +29,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/client"
-	task2 "gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/client/taskutil"
-	"gitlab.com/shar-workflow/shar/common"
-	ns "gitlab.com/shar-workflow/shar/common/namespace"
-	model2 "gitlab.com/shar-workflow/shar/internal/model"
-	"gitlab.com/shar-workflow/shar/server/messages"
-	"gitlab.com/shar-workflow/shar/telemetry/config"
-
-	"github.com/davecgh/go-spew/spew"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common/authn"
 	"gitlab.com/shar-workflow/shar/common/authz"
-	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	server2 "gitlab.com/shar-workflow/shar/telemetry/server"
@@ -64,7 +58,6 @@ type Integration struct {
 	FinalVars                     model.Vars
 	Mx                            sync.Mutex
 	Cooldown                      time.Duration
-	WithTelemetrySpanExporter     server2.Exporter
 	testTelemetry                 *server2.Server
 	WithTrace                     bool
 	traceSub                      *tracer.OpenTrace
@@ -77,58 +70,13 @@ type Integration struct {
 	authNFn                       authn.Check
 }
 
-var setupTracerOnce sync.Once
-
-var exporter *otlptrace.Exporter
-var testTP *sdktrace.TracerProvider
-var otelCfg *settings.Telemetry
-
-func init() {
-	// Get the telemetry configuration
-	cfg, err := settings.GetTelemetryEnvironment()
-	if err != nil {
-		panic(err)
-	}
-
-	otelCfg = cfg
-
-	if cfg.TracesEnabled {
-		exp, err := otlptracehttp.New(context.Background())
-		if err != nil {
-			panic(err)
-		}
-		exporter = exp
-
-		setupTracerOnce.Do(func() {
-			r, err := resource.Merge(
-				resource.Default(),
-				resource.NewWithAttributes(
-					semconv.SchemaURL,
-					semconv.ServiceName("shar-server"),
-				),
-			)
-			if err != nil {
-				panic(err)
-			}
-			tp := sdktrace.NewTracerProvider(
-				sdktrace.WithSampler(sdktrace.AlwaysSample()),
-				sdktrace.WithBatcher(exporter),
-				sdktrace.WithResource(r),
-			)
-			testTP = tp
-		})
-	}
-}
-
 // NewIntegrationT is used to construct an instance of Integration support used from the context of a test
 func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, trace bool, testRunnableFn func() (bool, string), spanExporter server2.Exporter) *Integration {
-	i := &Integration{}
-
-	i.WithTelemetrySpanExporter = spanExporter
-
-	if otelCfg.TracesEnabled {
-		i.WithTelemetrySpanExporter = exporter
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-integration")
+	if err := global_telemetry.Setup(ctx, "shar-integration"); err != nil {
+		panic(err)
 	}
+	i := &Integration{}
 
 	i.authZFn = authZFn
 	i.authNFn = authNFn
@@ -149,13 +97,17 @@ func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, t
 
 // NewIntegration is used to construct an instance of Integration support used from the context of a package
 func NewIntegration(trace bool, packageName string, spanExporter server2.Exporter) *Integration {
-	i := &Integration{}
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-integration")
 
-	i.WithTelemetrySpanExporter = spanExporter
-
-	if otelCfg.TracesEnabled {
-		i.WithTelemetrySpanExporter = exporter
+	if err := global_telemetry.Setup(ctx, "shar-integration"); err != nil {
+		panic(err)
 	}
+
+	slog.SetDefault(global_telemetry.DefaultLogger(ctx, true))
+
+	slog.InfoContext(ctx, "Starting integration tests")
+	fmt.Println("TestStreamingReply Here")
+	i := &Integration{}
 
 	i.WithTrace = trace
 
@@ -175,10 +127,6 @@ func NewIntegration(trace bool, packageName string, spanExporter server2.Exporte
 
 // Setup - sets up the test NATS and SHAR servers.
 func (s *Integration) Setup() {
-	// t.Setenv(NATS_SERVER_IMAGE_URL_ENV_VAR_NAME, "nats:2.9.20")
-	// t.Setenv(SHAR_SERVER_IMAGE_URL_ENV_VAR_NAME, "local/shar-server:0.0.1-SNAPSHOT")
-	// t.Setenv(NATS_PERSIST_ENV_VAR_NAME, "true")
-
 	if s.TestRunnable != nil {
 		runnable, skipReason := s.TestRunnable()
 		if !runnable {
@@ -212,12 +160,6 @@ func (s *Integration) Setup() {
 
 	// zensvrOptions = append(zensvrOptions,zensvr.WithSharServerTelemetry("console"))
 	ss, nmSpc, err := zensvr.GetServers(20, s.authZFn, s.authNFn, zensvrOptions...)
-
-	level := slog.LevelDebug
-
-	addSource := true
-	textHandler := common.NewTextHandler(level, addSource)
-
 	//conn, err := nats.Connect(ns.GetEndPoint())
 	//if err != nil {
 	//	panic(err)
@@ -225,10 +167,6 @@ func (s *Integration) Setup() {
 	//sharHandler := common.NewSharHandler(common.HandlerOptions{Level: level}, &common.NatsLogPublisher{
 	//	Conn: conn,
 	//})
-
-	multiHandler := common.NewMultiHandler([]slog.Handler{textHandler /*sharHandler*/})
-
-	logx.SetDefault("shar-Integration-tests", multiHandler)
 
 	s.NatsURL = fmt.Sprintf("nats://%s", nmSpc.GetEndPoint())
 
@@ -239,25 +177,18 @@ func (s *Integration) Setup() {
 		s.traceSub = tracer.Trace(s.NatsURL)
 	}
 
-	if s.WithTelemetrySpanExporter != nil {
-		ctx := context.Background()
-		n, err := nats.Connect(s.NatsURL)
-		s.telemtryFailedHandlerFn(err)
-		js, err := jetstream.New(n)
-		s.telemtryFailedHandlerFn(err)
-		cfg, err := config.GetEnvironment()
-		s.telemtryFailedHandlerFn(err)
-		cfg.NatsURL = s.NatsURL
-		_, err = server2.SetupMetrics(ctx, cfg, "shar-telemetry-processor-integration-test")
-		if err != nil {
-			slog.Error("###failed to init metrics", "err", err.Error())
-		}
+	ctx := context.Background()
+	n, err := nats.Connect(s.NatsURL)
+	s.telemtryFailedHandlerFn(err)
+	js, err := jetstream.New(n)
+	s.telemtryFailedHandlerFn(err)
+	cfg, err := config.GetEnvironment()
+	s.telemtryFailedHandlerFn(err)
+	cfg.NatsURL = s.NatsURL
 
-		s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, s.WithTelemetrySpanExporter, cfg)
-
-		err = s.testTelemetry.Listen()
-		s.telemtryFailedHandlerFn(err)
-	}
+	s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, cfg)
+	err = s.testTelemetry.Listen()
+	s.telemtryFailedHandlerFn(err)
 
 	s.testSharServer = ss
 	s.testNatsServer = nmSpc
@@ -402,37 +333,39 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 			// noop
 		default:
 			if len(keys) > 0 {
-				sc := spew.ConfigState{
-					Indent:                  "\t",
-					MaxDepth:                2,
-					DisableMethods:          true,
-					DisablePointerMethods:   true,
-					DisablePointerAddresses: true,
-					DisableCapacities:       true,
-					ContinueOnMethod:        false,
-					SortKeys:                false,
-					SpewKeys:                true,
-				}
+				/*
+					sc := spew.ConfigState{
+						Indent:                  "\t",
+						MaxDepth:                2,
+						DisableMethods:          true,
+						DisablePointerMethods:   true,
+						DisablePointerAddresses: true,
+						DisableCapacities:       true,
+						ContinueOnMethod:        false,
+						SortKeys:                false,
+						SpewKeys:                true,
+					}
 
-				for _, i := range keys {
-					p, err := kvs.Get(ctx, i)
-					if err == nil {
-						str := &model.WorkflowState{}
-						err := proto.Unmarshal(p.Value(), str)
+					for _, i := range keys {
+						p, err := kvs.Get(ctx, i)
 						if err == nil {
-							fmt.Println("k=" + i)
-							fmt.Println(kvs.Bucket())
-							sc.Dump(str)
-						} else {
-							str := &model.MessageInstance{}
+							str := &model.WorkflowState{}
 							err := proto.Unmarshal(p.Value(), str)
 							if err == nil {
+								fmt.Println("k=" + i)
 								fmt.Println(kvs.Bucket())
 								sc.Dump(str)
+							} else {
+								str := &model.MessageInstance{}
+								err := proto.Unmarshal(p.Value(), str)
+								if err == nil {
+									fmt.Println(kvs.Bucket())
+									sc.Dump(str)
+								}
 							}
 						}
 					}
-				}
+				*/
 				return fmt.Errorf("%d unexpected keys found in %s: %w", len(keys), name, errDirtyKV)
 			}
 		}
@@ -474,27 +407,24 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 
 // Teardown - resposible for shutting down the integration test framework.
 func (s *Integration) Teardown() {
-	time.Sleep(1 * time.Minute)
+	ctx := context.Background()
+	slog.InfoContext(ctx, "Tearing down test")
 	if s.WithTrace {
 		s.traceSub.Close()
 	}
 	fmt.Println("TEARDOWN")
-	//if err := s.testTelemetry.Shutdown(context.Background()); err != nil {
-	//	fmt.Printf("failed to shutdown test telemetry processor: %v\n", err)
-	//}
+	if s.testTelemetry != nil {
+		if err := s.testTelemetry.Shutdown(context.Background()); err != nil {
+			fmt.Printf("failed to shutdown test telemetry processor: %v\n", err)
+		}
+	}
 	s.testSharServer.Shutdown()
 	s.testNatsServer.Shutdown()
 	fmt.Println("NATS shut down")
 	fmt.Printf("\033[1;36m%s\033[0m", "> Teardown completed\n")
 	fmt.Printf("\n")
-	if testTP != nil {
-		ctx := context.Background()
-		if err := testTP.ForceFlush(ctx); err != nil {
-			slog.Error("failed to force flush test telemetry processor", "err", err.Error())
-		}
-		if err := exporter.Shutdown(ctx); err != nil {
-			slog.Error("failed to shutdown test telemetry exporter", "err", err.Error())
-		}
+	if err := global_telemetry.Shutdown(ctx); err != nil {
+		panic(fmt.Errorf("shutdown global telemetry processor: %w", err))
 	}
 }
 
@@ -681,9 +611,25 @@ func ListenForMsg(expectedMessage ExpectedMessage) {
 	require.NoError(expectedMessage.T, err)
 }
 
-func (s *Integration) CreateContext(ctx context.Context, t *testing.T) (context.Context, trace.Span) {
+// TestContext provides a container for a trace.Span used to manage tracing within a testing context.
+type TestContext struct {
+	Span trace.Span
+	t    *testing.T
+}
+
+// End terminates the current trace span associated with the TestContext, applying the provided options.
+func (tc *TestContext) End(options ...trace.SpanEndOption) {
+	if tc.t.Failed() {
+		tc.Span.SetStatus(codes.Error, "test failed")
+	}
+	tc.Span.End(options...)
+}
+
+// CreateContext initializes a context and a trace span with testing attributes for integration tests.
+func (s *Integration) CreateContext(ctx context.Context, t *testing.T) (context.Context, *TestContext) {
 	n := t.Name()
-	newCtx, span := testTP.Tracer("").
+	ctx = context.WithValue(ctx, ctxkey.Service, "shar-integration")
+	newCtx, span := global_telemetry.Get(ctx).TracerProvider.Tracer("").
 		Start(
 			ctx,
 			"Integration Test",
@@ -693,6 +639,7 @@ func (s *Integration) CreateContext(ctx context.Context, t *testing.T) (context.
 					Value: attribute.StringValue(n),
 				},
 			),
+			trace.WithSpanKind(trace.SpanKindClient),
 		)
-	return newCtx, span
+	return newCtx, &TestContext{Span: span, t: t}
 }

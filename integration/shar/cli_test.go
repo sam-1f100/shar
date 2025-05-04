@@ -25,7 +25,8 @@ func TestCLI(t *testing.T) {
 	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))

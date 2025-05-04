@@ -20,7 +20,8 @@ const pidVarName = "pId"
 
 func TestLongRunningServiceTaskShouldOnlyBeExecutedOnce(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

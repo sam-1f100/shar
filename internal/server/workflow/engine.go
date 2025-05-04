@@ -51,7 +51,7 @@ func New(natsService *natz.NatsService, operations *Operations, historyOperation
 		return nil, fmt.Errorf("invalid concurrency: %w", errors2.New("invalid concurrency set"))
 	}
 
-	ctx := context.Background()
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
 
 	e := &Engine{
 		natsService:             natsService,

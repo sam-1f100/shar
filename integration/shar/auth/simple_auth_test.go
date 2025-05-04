@@ -39,7 +39,8 @@ func TestSimpleAuthZ(t *testing.T) {
 	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	ctx = header.Set(ctx, "JWT", testUserSimpleWorkflowJWT)
 	// Dial shar
 	ns := ksuid.New().String()
@@ -84,7 +85,8 @@ func TestNoAuthN(t *testing.T) {
 	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	ctx = header.Set(ctx, "JWT", randomUserJWT)
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
@@ -105,11 +107,13 @@ func TestSimpleNoAuthZ(t *testing.T) {
 	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	ctx = header.Set(ctx, "JWT", testUserReadOnlyJWT)
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
+	// Create a starting context
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 

@@ -3,6 +3,8 @@ package commands
 import (
 	"context"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -11,15 +13,12 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/spf13/cobra"
-	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	show_nats_config "gitlab.com/shar-workflow/shar/telemetry/commands/show-nats-config"
 	"gitlab.com/shar-workflow/shar/telemetry/config"
 	"gitlab.com/shar-workflow/shar/telemetry/flags"
 	"gitlab.com/shar-workflow/shar/telemetry/server"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -34,10 +33,16 @@ var RootCmd = &cobra.Command{
 			panic(err)
 		}
 
+		ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-telemetry")
+		if err := global_telemetry.Setup(ctx, "shar-telemetry"); err != nil {
+			panic(fmt.Errorf("setup telemetry: %w", err))
+		}
+		log := global_telemetry.DefaultLogger(ctx, true)
+
 		if flags.Value.NatsConfig != "" {
 			b, err := os.ReadFile(flags.Value.NatsConfig)
 			if err != nil {
-				slog.Error("read nats configuration file", slog.String("error", err.Error()))
+				log.Error("read nats configuration file", slog.String("error", err.Error()))
 				os.Exit(1)
 			}
 			natz.NatsConfig = string(b)
@@ -48,8 +53,6 @@ var RootCmd = &cobra.Command{
 		if err != nil {
 			panic(err)
 		}
-
-		ctx := context.Background()
 
 		// Get JetStream
 		var js jetstream.JetStream
@@ -80,45 +83,17 @@ var RootCmd = &cobra.Command{
 			return
 		}
 
-		mp, err := server.SetupMetrics(ctx, cfg, "shar-telemetry-processor")
-		if err != nil {
-			slog.Error("failed to init metrics", "err", err.Error())
-		}
-		defer func() {
-			err := mp.Shutdown(ctx)
-			if err != nil {
-				slog.Error("failed to shutdown metrics provider", "err", err.Error())
-			}
-		}()
-
-		exp, err := exporterFor(ctx, cfg)
 		if err != nil {
 			panic(err)
 		}
 
-		var lev slog.Level
-		var addSource bool
-		switch cfg.LogLevel {
-		case "debug":
-			lev = slog.LevelDebug
-			addSource = true
-		case "info":
-			lev = slog.LevelInfo
-		case "warn":
-			lev = slog.LevelWarn
-		default:
-			lev = slog.LevelError
-		}
-
-		logx.SetDefault("shar", common.NewTextHandler(lev, addSource))
-
 		// Start the server
-		svr := server.New(ctx, nc, js, jetstream.FileStorage, exp, cfg)
+		svr := server.New(ctx, nc, js, jetstream.FileStorage, cfg)
 		if err := svr.Listen(); err != nil {
 			panic(err)
 		}
 
-		slog.Warn("STARTED TELEMETRY")
+		log.Info("STARTED TELEMETRY")
 
 		// Capture SIGTERM and SIGINT
 		sigChan := make(chan os.Signal, 3)
@@ -172,13 +147,4 @@ func init() {
 		logx.SetDefault(lev, addSource, "shar-cli")
 
 	*/
-}
-
-// nolint:ireturn
-func exporterFor(ctx context.Context, cfg *config.Settings) (server.Exporter, error) {
-	exporter, err := otlptracehttp.New(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("error constructing oltp exporter: %w", err)
-	}
-	return exporter, nil
 }

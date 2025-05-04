@@ -21,7 +21,6 @@ import (
 func TestSimple(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	//ctx := context.Background()
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
 
@@ -67,7 +66,7 @@ type testSimpleHandlerDef struct {
 	trackingReceived chan struct{}
 }
 
-func (d *testSimpleHandlerDef) integrationSimple(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+func (d *testSimpleHandlerDef) integrationSimple(ctx context.Context, jc task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Hi")
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)

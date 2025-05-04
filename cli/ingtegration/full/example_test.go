@@ -1,6 +1,7 @@
 package full
 
 import (
+	"context"
 	"fmt"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/cli/output"
@@ -10,7 +11,8 @@ import (
 )
 
 func TestExample(t *testing.T) {
-
+	_, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	r1 := cmd[output.WorkflowListOutput](t, "shar workflow list")
 	assert.Len(t, r1.Workflow, 0)
 	r2 := cmd[output.AddTaskOutput](t, "shar servicetask add ../../../integration/shar/simple/simple_test.yaml")

@@ -18,7 +18,8 @@ func TestSimpleTelemetry(t *testing.T) {
 	d := &testTelSimpleHandlerDef{t: t, finished: make(chan struct{})}
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(100))

@@ -28,7 +28,8 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -83,7 +84,8 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -315,7 +317,8 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// Create a starting context
-			ctx := context.Background()
+			ctx, span := tst.CreateContext(context.Background(), t)
+			defer span.End()
 
 			// Dial shar
 			ns := ksuid.New().String()
@@ -401,7 +404,8 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

@@ -39,11 +39,11 @@ var RootCmd = &cobra.Command{
 		case "warn":
 			lev = slog.LevelWarn
 		case "trace":
-			lev = errors.TraceLevel
-		case "verbose":
-			lev = errors.VerboseLevel
+			lev = -8
+		case "fatal":
+			lev = errors.FatalLevel
 		default:
-			lev = slog.LevelError
+			lev = slog.LevelInfo
 		}
 
 		slog.SetLogLoggerLevel(lev)
@@ -72,7 +72,7 @@ var RootCmd = &cobra.Command{
 			panic(fmt.Errorf("create server: %w", err))
 		}
 		defer svr.Stop()
-		sigChan := make(chan os.Signal,1)
+		sigChan := make(chan os.Signal, 1)
 		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 		<-sigChan
 	},

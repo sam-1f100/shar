@@ -5,7 +5,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"log/slog"
 	"os"
 	"testing"
@@ -21,7 +20,8 @@ import (
 func TestCompensate(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -29,9 +29,6 @@ func TestCompensate(t *testing.T) {
 
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
-
-	s := tracer.Trace(tst.NatsURL)
-	defer s.Close()
 
 	// Register a service task
 	d := &testSimpleHandlerDef{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}
