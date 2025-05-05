@@ -70,8 +70,12 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	}
 
 	historyOperations := workflow.NewHistoryOperations(natsService)
+	wfOperations, err := workflow.NewWorkflowOperations(natsService)
+	if err != nil {
+		return nil, fmt.Errorf("create wfOperations: %w", err)
+	}
 
-	workflowOperations, err := workflow.NewOperations(natsService, historyOperations, natsConnConfig)
+	workflowOperations, err := workflow.NewOperations(natsService, historyOperations, wfOperations, natsConnConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
 	}
