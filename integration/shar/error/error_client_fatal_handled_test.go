@@ -48,7 +48,14 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
 		wfName:    wfName,
-	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError})
+	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError},
+		map[string]serviceTaskDef{
+			"Step1": {
+				taskSpec:       "../simple/simple_test.yaml",
+				taskFn:         willPanicAndCauseWorkflowFatalError,
+				shouldFatalErr: true,
+			},
+		})
 
 	assert.Eventually(t, func() bool {
 		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, "", "")
@@ -113,7 +120,14 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
 		wfName:    wfName,
-	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar})
+	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar},
+		map[string]serviceTaskDef{
+			"Step1": {
+				taskSpec:       "../simple/simple_test.yaml",
+				taskFn:         willConditionallyPanicDependingOnVar,
+				shouldFatalErr: false,
+			},
+		})
 
 	assert.Eventually(t, func() bool {
 		successExecutionId := executionIds[0]
@@ -165,6 +179,22 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	}, 3*time.Second, 100*time.Millisecond)
 }
 
+type serviceTaskDef struct {
+	taskSpec       string
+	taskFn         task.ServiceFn
+	shouldFatalErr bool
+}
+
+func (std serviceTaskDef) task() task.ServiceFn {
+	if std.shouldFatalErr {
+		return func(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+			panic(fmt.Errorf("fail this service task with fatal err"))
+			return vars, nil
+		}
+	}
+	return std.taskFn
+}
+
 func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	t.Parallel()
 	pId1 := int64(1)
@@ -193,10 +223,15 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			bpmnFile:  "../../../testdata/gateway-exclusive-out-and-in-test-retry-from.bpmn",
 			wfName:    wfName,
 		}, map[string]task.ServiceFn{
-			"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0,
-			"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1,
-			"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2,
-			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.excStage3,
+			"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0, //Activity_1vtux4u
+			"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1, //Activity_1kkc3w4
+			"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2, //Activity_1ijdzv9
+			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.excStage3, //Activity_0p2e9w0
+		}, map[string]serviceTaskDef{
+			"Activity_1vtux4u": {taskSpec: "../gateway/gateway_test_stage0.yaml", taskFn: fatalErrorHandlerDef.excStage0, shouldFatalErr: false},
+			"Activity_1kkc3w4": {taskSpec: "../gateway/gateway_test_stage1.yaml", taskFn: fatalErrorHandlerDef.excStage1, shouldFatalErr: false},
+			"Activity_1ijdzv9": {taskSpec: "../gateway/gateway_test_stage2.yaml", taskFn: fatalErrorHandlerDef.excStage2, shouldFatalErr: false},
+			"Activity_0p2e9w0": {taskSpec: "../gateway/gateway_test_stage3.yaml", taskFn: fatalErrorHandlerDef.excStage3, shouldFatalErr: true},
 		})
 
 		assert.Eventually(t, func() bool {
@@ -345,10 +380,12 @@ type bpmnDetails struct {
 	wfName    string
 }
 
-func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, map[int]string, chan processCompletion) {
+func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn, svcTaskDefs map[string]serviceTaskDef) (string, map[int]string, chan processCompletion) {
 	var err error
 	// Register service tasks
-	for svcTaskSpecFile, svcTaskFn := range svcTasks {
+	for _, svcTaskDef := range svcTaskDefs {
+		svcTaskFn := svcTaskDef.task()
+		svcTaskSpecFile := svcTaskDef.taskSpec
 		_, err = support.RegisterTaskYamlFile(ctx, cl, svcTaskSpecFile, svcTaskFn)
 		require.NoError(d.test, err)
 	}
@@ -454,9 +491,9 @@ type fatalErrorHandledHandlerDef struct {
 
 func willPanicAndCauseWorkflowFatalError(_ context.Context, _ task.JobClient, v model.Vars) (model.Vars, error) {
 	// panic and cause a WorkflowFatalError
-	if true {
-		panic(fmt.Errorf("BOOM, cause an ErrWorkflowFatal to be thrown"))
-	}
+	//if true {
+	//	panic(fmt.Errorf("BOOM, cause an ErrWorkflowFatal to be thrown"))
+	//}
 	retVars := model.NewVars()
 	retVars.SetBool("success", true)
 	retVars.SetInt64("myVar", 69) // nolint:ireturn
@@ -504,12 +541,12 @@ func (d *fatalErrorHandledHandlerDef) excStage2(_ context.Context, _ task.JobCli
 
 func (d *fatalErrorHandledHandlerDef) excStage3(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Stage 3")
-	blowUp, err := vars.GetBool("blowUp")
-	assert.NoError(d.test, err)
 
-	if blowUp {
-		panic(fmt.Errorf("fail this service task with fatal err"))
-	}
+	//blowUp, err := vars.GetBool("blowUp")
+	//assert.NoError(d.test, err)
+	//if blowUp {
+	//	panic(fmt.Errorf("fail this service task with fatal err"))
+	//}
 
 	newVars := model.NewVars()
 	newVars.SetInt64("value3", 3)

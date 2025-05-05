@@ -215,7 +215,7 @@ buckets:
   - nats-config:
       bucket: WORKFLOW_GATEWAY
       description: ""
-      history: 10
+      history: 5
   - nats-config:
       bucket: WORKFLOW_GENLCK
       description: ""

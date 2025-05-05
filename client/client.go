@@ -583,6 +583,29 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 				return &model.WorkflowState{}
 			},
 			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+
+				//slog.Info("$$$", "wfState.GatewayInstancePaths", wfState.GatewayInstancePaths)
+				//slog.Info("%%%", "wfState.TraversedGatewayPaths", wfState.TraversedGatewayPaths)
+				//
+				//var gwIids []string
+				//for _, traversedGatewayPath := range wfState.TraversedGatewayPaths {
+				//	gwIids = append(gwIids, traversedGatewayPath.GatewayInstanceId)
+				//}
+				//
+				//gatewayKvName := ns.PrefixWith(c.ns, messages.KvGateway)
+				//gatewayKv, err := c.js.KeyValue(ctx, gatewayKvName)
+				//if err != nil {
+				//	panic(fmt.Errorf("get gateway kv: %w", err))
+				//}
+				//history, err := gatewayKv.History(ctx, gwIids[0])
+				//if err != nil {
+				//	panic(fmt.Errorf("get history: %w", err))
+				//}
+				//
+				//for i := len(history) - 1; i >= 0; i-- {
+				//	slog.Info("^^^", "history[i].Value()", history[i].Value(), "history[i].Operation()", history[i].Operation(), "history[i].Revision()", history[i].Revision())
+				//}
+
 				v := model.NewVars()
 				if err := v.Decode(ctx, wfState.Vars); err != nil {
 					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))

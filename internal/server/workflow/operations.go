@@ -10,7 +10,6 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/cache"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
@@ -102,23 +101,18 @@ type Ops interface {
 // It provides methods for various tasks such as canceling process instances, completing tasks,
 // retrieving workflow-related information, and managing workflow execution.
 type Operations struct {
-	natsService       *natz.NatsService
-	sCache            cache.Backend[string, any]
-	publishTimeout    time.Duration
-	sendMiddleware    []middleware.Send
-	tr                trace.Tracer
-	exprEngine        expression.Engine
-	indexer           *usertaskindexer.UserTaskIndexer
-	historyOperations *HistoryOperations
+	natsService        *natz.NatsService
+	publishTimeout     time.Duration
+	sendMiddleware     []middleware.Send
+	tr                 trace.Tracer
+	exprEngine         expression.Engine
+	indexer            *usertaskindexer.UserTaskIndexer
+	historyOperations  *HistoryOperations
+	workflowOperations *WorkflowOperations
 }
 
 // NewOperations constructs a new Operations instance
-func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOperations, natsConn *natz.NatsConnConfiguration) (*Operations, error) {
-	ristrettoCache, err := cache.NewRistrettoCacheBackend[string, any]()
-	if err != nil {
-		return nil, fmt.Errorf("create ristretto cache: %w", err)
-	}
-
+func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations, natsConn *natz.NatsConnConfiguration) (*Operations, error) {
 	indexer, err := usertaskindexer.New(natsConn.Conn, usertaskindexer.IndexOptions{
 		IndexToDisk: false,
 		WarmupDelay: 20 * time.Second,
@@ -131,14 +125,14 @@ func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOper
 	}
 
 	return &Operations{
-		natsService:       natsService,
-		sCache:            ristrettoCache,
-		publishTimeout:    time.Second * 30,
-		sendMiddleware:    []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
-		tr:                otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
-		exprEngine:        &expression.ExprEngine{},
-		indexer:           indexer,
-		historyOperations: historyOperations,
+		natsService:        natsService,
+		publishTimeout:     time.Second * 30,
+		sendMiddleware:     []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
+		tr:                 otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
+		exprEngine:         &expression.ExprEngine{},
+		indexer:            indexer,
+		historyOperations:  historyOperations,
+		workflowOperations: workflowOperations,
 	}, nil
 }
 
@@ -976,28 +970,7 @@ func forEachTimedStartElement(pr *model.Process, fn func(element *model.Element)
 
 // GetWorkflow - retrieves a workflow model given its ID
 func (s *Operations) GetWorkflow(ctx context.Context, workflowID string) (*model.Workflow, error) {
-	getWorkflowFn := func() (*model.Workflow, error) {
-		ns := subj.GetNS(ctx)
-		nsKVs, err := s.natsService.KvsFor(ctx, ns)
-		if err != nil {
-			return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
-		}
-
-		wf := &model.Workflow{}
-		if err := common.LoadObj(ctx, nsKVs.Wf, workflowID, wf); errors2.Is(err, jetstream.ErrKeyNotFound) {
-			return nil, fmt.Errorf("get workflow failed to load object: %w", errors.ErrWorkflowNotFound)
-
-		} else if err != nil {
-			return nil, fmt.Errorf("load workflow from KV: %w", err)
-		}
-		return wf, nil
-	}
-
-	workflow, err := cache.Cacheable[string, *model.Workflow](workflowID, getWorkflowFn, s.sCache)
-	if err != nil {
-		return nil, fmt.Errorf("error caching GetWorkflow: %w", err)
-	}
-	return workflow, nil
+	return s.workflowOperations.GetWorkflow(ctx, workflowID)
 }
 
 // getWorkflowNameFor - get the worflow name a process is associated with
@@ -2335,6 +2308,8 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 			retryState.Vars = updatedVars
 		}
 	}
+
+	//gatewayService.ensureGatewayRetryable(retryState, failedElementId)
 
 	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx)), retryState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)
