@@ -12,8 +12,11 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"reflect"
+	"strings"
 )
 
 func (s *Engine) processGatewayActivation(ctx context.Context) error {
@@ -209,7 +212,7 @@ func (s *Engine) mergeGatewayVars(ctx context.Context, gw *model.Gateway) ([]byt
 		}
 		for k, v := range v2.Vals {
 			bv, ok := base.Vals[k]
-			if !ok || bv != v {
+			if !ok || !equals(bv, v) {
 				ret.Vals[k] = v
 			}
 		}
@@ -219,6 +222,15 @@ func (s *Engine) mergeGatewayVars(ctx context.Context, gw *model.Gateway) ([]byt
 		return nil, fmt.Errorf("merge gateway vars failed to encode variable set: %w", err)
 	}
 	return retb, nil
+}
+
+func equals(bv any, v any) bool {
+	switch bv.(type) {
+	case []interface{}:
+		return reflect.DeepEqual(bv, v)
+	default:
+		return bv == v
+	}
 }
 
 // TODO: make resilient through message
@@ -296,14 +308,89 @@ func (s *Engine) completeGateway(ctx context.Context, job *model.WorkflowState) 
 //}
 //
 
-//type GatewayOperations struct {
-//	workflowOperations *WorkflowOperations
-//}
-//
-//func NewGatewayOperations(workflowOperations *WorkflowOperations) *GatewayOperations {
-//	return &GatewayOperations{workflowOperations: workflowOperations}
-//}
-//
-//func (g GatewayOperations) ensureGatewayRetryable(retryState *model.WorkflowState, failedElementId string) error {
-//	return nil
-//}
+type GatewayOperations struct {
+	workflowOperations *WorkflowOperations
+	natsService        *natz.NatsService
+}
+
+func newGatewayOperations(workflowOperations *WorkflowOperations, natsService *natz.NatsService) *GatewayOperations {
+	return &GatewayOperations{workflowOperations: workflowOperations, natsService: natsService}
+}
+
+func (g GatewayOperations) ensureGatewayRetryable(ctx context.Context, retryState *model.WorkflowState, failedElementId string) error {
+	workflow, err := g.workflowOperations.GetWorkflow(ctx, retryState.WorkflowId)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayRetryable get workflow %s: %w", failedElementId, err)
+	}
+
+	elementsById := common.ElementTable(workflow)
+	retryElement := elementsById[retryState.ElementId]
+
+	var nonTraversedGateways []string
+	var gatewayInstanceErrs []error
+	for convergentGatewayId, _ := range retryElement.WithinGateways {
+		traversedGatewayPath, ok := retryState.TraversedGatewayPaths[convergentGatewayId]
+		if !ok {
+			nonTraversedGateways = append(nonTraversedGateways, convergentGatewayId)
+		}
+
+		err = g.ensureGatewayInstance(ctx, traversedGatewayPath.GatewayInstanceId)
+		if err != nil {
+			gatewayInstanceErrs = append(gatewayInstanceErrs, err)
+		}
+	}
+
+	if len(nonTraversedGateways) > 0 {
+		return fmt.Errorf("paths for these gateways were not traversed: '%s'", strings.Join(nonTraversedGateways, "', '"))
+	}
+
+	if len(gatewayInstanceErrs) > 0 {
+		gwErrStrings := make([]string, len(gatewayInstanceErrs))
+		for _, err = range gatewayInstanceErrs {
+			gwErrStrings = append(gwErrStrings, err.Error())
+		}
+		return fmt.Errorf("ensuring gateway instances: '%s'", gwErrStrings)
+	}
+
+	return nil
+}
+
+func (g GatewayOperations) ensureGatewayInstance(ctx context.Context, gatewayInstanceId string) error {
+	ns := subj.GetNS(ctx)
+	kvs, err := g.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayInstance get KVs for ns %s: %w", ns, err)
+	}
+
+	history, err := common.History(ctx, kvs.WfGateway, gatewayInstanceId)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayInstance get history for gateway instance %s: %w", gatewayInstanceId, err)
+	}
+
+	if gatewayInstanceAlreadyExists(history) {
+		return nil
+	} else {
+		//reinstate gateway
+		gwInstance := latestGatewayInstance(history)
+		err = common.Save(ctx, kvs.WfGateway, gatewayInstanceId, gwInstance)
+		if err != nil {
+			return fmt.Errorf("ensureGatewayInstance save gateway instance %s: %w", gatewayInstanceId, err)
+		}
+	}
+
+	return nil
+}
+
+func latestGatewayInstance(history []jetstream.KeyValueEntry) []byte {
+	for i := len(history) - 1; i >= 0; i-- {
+		if len(history[i].Value()) > 0 {
+			return history[i].Value()
+		}
+	}
+	return nil
+}
+
+func gatewayInstanceAlreadyExists(history []jetstream.KeyValueEntry) bool {
+	current := len(history) - 1
+	return len(history[current].Value()) > 0
+}

@@ -110,6 +110,19 @@ func Load(ctx context.Context, wf jetstream.KeyValue, k string) ([]byte, error) 
 	return nil, fmt.Errorf("load value from KV: %w", err)
 }
 
+// History gets the history for a key value store
+func History(ctx context.Context, wf jetstream.KeyValue, k string) ([]jetstream.KeyValueEntry, error) {
+	log := logx.FromContext(ctx)
+	if log.Enabled(ctx, errors2.VerboseLevel) {
+		log.Log(ctx, errors2.VerboseLevel, "history KV", slog.Any("bucket", wf.Bucket()), slog.String("key", k))
+	}
+	historyForKey, err := wf.History(ctx, k)
+	if err == nil {
+		return historyForKey, nil
+	}
+	return nil, fmt.Errorf("history KV for key '%s': %w", k, err)
+}
+
 // SaveObj save a protobuf message to a key value store
 func SaveObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)

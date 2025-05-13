@@ -109,10 +109,11 @@ type Operations struct {
 	indexer            *usertaskindexer.UserTaskIndexer
 	historyOperations  *HistoryOperations
 	workflowOperations *WorkflowOperations
+	gatewayOperations  *GatewayOperations
 }
 
 // NewOperations constructs a new Operations instance
-func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations, natsConn *natz.NatsConnConfiguration) (*Operations, error) {
+func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations) (*Operations, error) {
 	indexer, err := usertaskindexer.New(natsConn.Conn, usertaskindexer.IndexOptions{
 		IndexToDisk: false,
 		WarmupDelay: 20 * time.Second,
@@ -124,6 +125,8 @@ func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOper
 		return nil, fmt.Errorf("start indexer: %w", err)
 	}
 
+	gatewayOperations := newGatewayOperations(workflowOperations, natsService)
+
 	return &Operations{
 		natsService:        natsService,
 		publishTimeout:     time.Second * 30,
@@ -133,6 +136,7 @@ func NewOperations(natsService *natz.NatsService, historyOperations *HistoryOper
 		indexer:            indexer,
 		historyOperations:  historyOperations,
 		workflowOperations: workflowOperations,
+		gatewayOperations:  gatewayOperations,
 	}, nil
 }
 
@@ -2309,7 +2313,10 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 		}
 	}
 
-	//gatewayService.ensureGatewayRetryable(retryState, failedElementId)
+	err = s.gatewayOperations.ensureGatewayRetryable(ctx, retryState, elementId)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayRetryable: %w", err)
+	}
 
 	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx)), retryState); err != nil {
 		return fmt.Errorf("failed publishing to job retry: %w", err)
