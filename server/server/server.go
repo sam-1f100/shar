@@ -296,8 +296,6 @@ func (s *Server) details() {
 		{"Panic Recovery         ", s.serverOptions.PanicRecovery},
 		{"AllowOrphanServiceTasks", s.serverOptions.AllowOrphanServiceTasks},
 		{"Grpc Port              ", s.serverOptions.GrpcPort},
-		{"Telemetry Enabled      ", s.serverOptions.TelemetryConfig.Enabled},
-		{"Telemetry Endpoint     ", s.serverOptions.TelemetryConfig.Endpoint},
 	}, table.RowConfig{AutoMerge: false})
 	t.AppendSeparator()
 	t.Render()

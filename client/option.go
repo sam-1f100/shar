@@ -1,7 +1,13 @@
 package client
 
 import (
+	"fmt"
+	"github.com/caarlos0/env/v6"
 	"github.com/nats-io/nats.go/jetstream"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"go.opentelemetry.io/otel/attribute"
+	resource2 "go.opentelemetry.io/otel/sdk/resource"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"log/slog"
 )
 
@@ -82,6 +88,33 @@ type namespace struct {
 
 func (o namespace) configure(client *Client) {
 	client.ns = o.name
+}
+
+// WithOTELService applies a open telemetry service and version.
+func WithOTELService(name string, version string) ConfigurationOption { //nolint
+	return rs{name: name, version: version}
+}
+
+type rs struct {
+	name    string
+	version string
+}
+
+func (o rs) configure(client *Client) {
+	// Define our resource
+	cfg := global_telemetry.EnvironmentConfig{}
+	if err := env.Parse(&cfg); err != nil {
+		panic(fmt.Errorf("failed to parse telemetry environment config: %w", err))
+	}
+
+	client.otelResource = resource2.NewWithAttributes(
+		semconv.SchemaURL,
+		semconv.ServiceName(o.name),
+		semconv.ServiceVersion(o.version),
+		attribute.String("environment", cfg.Environment),
+		attribute.String("host.id", cfg.HostID),
+	)
+	client.otelServiceName = o.name
 }
 
 // WithLogger uses the passed logger for logging in the shar client

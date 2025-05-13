@@ -111,7 +111,6 @@ func (idx *UserTaskIndexer) indexFunc(kvName string, entry jetstream.KeyValueEnt
 	for _, g := range state.Groups {
 		idxKeys = append(idxKeys, []byte(ns+"\u001CG\u001C"+g+"\u001C"+entry.Key()))
 	}
-	fmt.Println("INDEXED:", idxKeys)
 	return idxKeys
 }
 

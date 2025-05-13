@@ -18,7 +18,7 @@ var cl *client.Client
 var finished = make(chan struct{})
 
 func main() {
-	ss, ns, err := zensvr.GetServers(8, nil, nil)
+	ss, ns, err := zensvr.GetServers(8, nil, nil, zensvr.WithNoSplash())
 	defer ss.Shutdown()
 	defer ns.Shutdown()
 

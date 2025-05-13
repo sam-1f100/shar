@@ -61,7 +61,40 @@ var setupOnce sync.Once
 var telSettings map[string]*Telemetry
 
 // Setup initializes telemetry for a given service, including tracing, logging, and metrics, using environment settings.
-func Setup(ctx context.Context, service string) (retErr error) {
+func Setup(ctx context.Context, service string) error {
+	envCfg := EnvironmentConfig{}
+	if err := env.Parse(&envCfg); err != nil {
+		return fmt.Errorf("parse environment config: %w", err)
+	}
+
+	// Define default resource
+	res := resource.NewWithAttributes(
+		semconv.SchemaURL,
+		semconv.ServiceName(service),
+		semconv.ServiceVersion(version.Version),
+		attribute.String("environment", envCfg.Environment),
+		attribute.String("host.id", envCfg.HostID),
+	)
+	if err := setup(ctx, service, res); err != nil {
+		return fmt.Errorf("setup telemetry: %w", err)
+	}
+	return nil
+}
+
+// SetupWithResource initializes telemetry for a given service, including tracing, logging, and metrics, using environment settings.
+func SetupWithResource(ctx context.Context, service string, res *resource.Resource) error {
+	envCfg := EnvironmentConfig{}
+	if err := env.Parse(&envCfg); err != nil {
+		return fmt.Errorf("parse environment config: %w", err)
+	}
+
+	if err := setup(ctx, service, res); err != nil {
+		return fmt.Errorf("setup telemetry: %w", err)
+	}
+	return nil
+}
+
+func setup(ctx context.Context, service string, res *resource.Resource) (retErr error) {
 	setupOnce.Do(func() {
 		telSettingsLock.Lock()
 		telSettings = make(map[string]*Telemetry)
@@ -87,15 +120,6 @@ func Setup(ctx context.Context, service string) (retErr error) {
 		return nil
 	}
 	telSettingsLock.Unlock()
-
-	// Define our resource
-	res := resource.NewWithAttributes(
-		semconv.SchemaURL,
-		semconv.ServiceName(service),
-		semconv.ServiceVersion(version.Version),
-		attribute.String("environment", envCfg.Environment),
-		attribute.String("host.id", envCfg.HostID),
-	)
 
 	t.Resource = res
 
@@ -225,15 +249,10 @@ func Shutdown(ctx context.Context) error {
 // This function uses the service context key to determine telemetry configuration for the service.
 // Panics if telemetry settings are not properly initialized or unavailable for the requested service.
 func DefaultLogger(ctx context.Context, addSource bool) *slog.Logger {
-	var service = "anonymous"
-	if s := ctx.Value(ctxkey.Service); s != nil {
-		service = s.(string)
+	if s := ctx.Value(ctxkey.Service); s == nil || s.(string) == "service.name" {
+		ctx = context.WithValue(ctx, ctxkey.Service, "service.name")
 	}
-	setupOnce.Do(func() {
-		if err := Setup(ctx, service); err != nil {
-			panic(fmt.Errorf("setup telemetry: %w", err))
-		}
-	})
+
 	t := Get(ctx)
 
 	if getDefaultSlogHandler(ctx, t) == nil {
@@ -298,7 +317,7 @@ func NewTextHandler(level slog.Level, addSource bool) slog.Handler {
 // Panics if the service key is missing in the context.
 func Get(ctx context.Context) *Telemetry {
 	s := ctx.Value(ctxkey.Service)
-	if s == nil {
+	if s == nil || s.(string) == "service.name" {
 		t := NoopTelemetry(ctx, "anonymous")
 		lg := slog.New(t.SlogHandler)
 		lg.WarnContext(ctx, "no service in context")

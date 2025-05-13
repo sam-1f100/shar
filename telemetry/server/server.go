@@ -92,7 +92,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 	slog := logx.FromContext(ctx)
 	slog.Info("starting telemetry server", "version", VersionTag, "commit", CommitHash, "build date", BuildDate, "environment", cfg.Environment, "host", cfg.HostID)
 	// Print the details to stdout of the current SHAR telemetry server if splash is enabled:
-	if cfg.SplashEnabled == "true" {
+	if cfg.SplashEnabled {
 		fmt.Printf(`
 ███████╗██╗  ██╗ █████╗ ██████╗                                               
 ██╔════╝██║  ██║██╔══██╗██╔══██╗                                              

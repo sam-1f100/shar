@@ -19,7 +19,6 @@ import (
 )
 
 func TestLaunchProcessWithDeprecated(t *testing.T) {
-	t.Parallel()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()

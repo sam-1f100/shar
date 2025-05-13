@@ -17,6 +17,7 @@ import (
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -66,6 +67,11 @@ func (c *jobClient) OriginalVars() (inputVars model.Vars, outputVars model.Vars)
 	inputVars = c.originalInputs
 	outputVars = c.originalOutputs
 	return
+}
+
+func (c *jobClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
+	tel := global_telemetry.Get(ctx)
+	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
 }
 
 func (s *Engine) processMockServices(ctx context.Context) error {

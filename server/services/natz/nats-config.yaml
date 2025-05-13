@@ -134,7 +134,7 @@ streams:
           description: Tracking queue for sequential processing
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.>
+          filter_subject: WORKFLOW.*.State.>
           max_ack_pending: 1
       - nats-config:
           durable_name: GatewayExecuteConsumer

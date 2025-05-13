@@ -38,9 +38,6 @@ func TestSimple(t *testing.T) {
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
-	//trace := tracer.Trace(tst.NatsURL)
-	//defer trace.Close()
-
 	// create a re-router server
 	cfg, err := os.ReadFile("transform.yaml")
 	if os.IsNotExist(err) {

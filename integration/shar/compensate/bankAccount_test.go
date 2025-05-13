@@ -5,7 +5,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"log/slog"
 	"os"
 	"testing"
@@ -90,9 +89,6 @@ func TestBankAccountCompensation(t *testing.T) {
 
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
-
-	s := tracer.Trace(tst.NatsURL)
-	defer s.Close()
 
 	// Register a service task
 	d := &testBankAccount{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}

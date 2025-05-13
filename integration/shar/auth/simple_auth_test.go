@@ -33,13 +33,11 @@ const (
 )
 
 func TestSimpleAuthZ(t *testing.T) {
+	ctx := context.Background()
 	t.Parallel()
-	tst := support.NewIntegrationT(t, testAuthZFn, testAuthNFn, false, nil, nil)
-	tst.Setup()
-	defer tst.Teardown()
 
 	// Create a starting context
-	ctx, span := tst.CreateContext(context.Background(), t)
+	ctx, span := tst.CreateContext(ctx, t)
 	defer span.End()
 	ctx = header.Set(ctx, "JWT", testUserSimpleWorkflowJWT)
 	// Dial shar
@@ -78,11 +76,6 @@ func TestSimpleAuthZ(t *testing.T) {
 
 func TestNoAuthN(t *testing.T) {
 	t.Parallel()
-	tst := support.NewIntegrationT(t, testAuthZFn, testAuthNFn, false, func() (bool, string) {
-		return !support.IsSharContainerised(), "authN test not runnable with containerised Shar"
-	}, nil)
-	tst.Setup()
-	defer tst.Teardown()
 
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
@@ -99,12 +92,6 @@ func TestNoAuthN(t *testing.T) {
 
 func TestSimpleNoAuthZ(t *testing.T) {
 	t.Parallel()
-	tst := support.NewIntegrationT(t, testAuthZFn, testAuthNFn, false, func() (bool, string) {
-		return !support.IsSharContainerised(), "authZ test not runnable with containerised Shar"
-	}, nil)
-	// tst.WithTrace = true
-	tst.Setup()
-	defer tst.Teardown()
 
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)

@@ -162,11 +162,9 @@ func TestStreamingReplyClientCancel(t *testing.T) {
 }
 
 func TestStreamingReplyServerError(t *testing.T) {
+	tst.CreateContext(context.Background(), t)
+	nc, err := tst.GetNats()
 
-	it := integration_support.NewIntegration(false, "common", nil)
-	it.Setup()
-	defer it.Teardown()
-	nc, err := it.GetNats()
 	assert.NoError(t, err)
 	var topic = "Test.Topic"
 
@@ -174,19 +172,19 @@ func TestStreamingReplyServerError(t *testing.T) {
 	sent := 0
 	var receivedLock sync.Mutex
 	received := 0
-
 	// emulate server
 	lSub, err := common.StreamingReplyServer(nc, topic, func(msg *nats.Msg, ret chan *nats.Msg, errs chan error) {
 		for i := byte(0); i < 100; i++ {
 			msg := nats.NewMsg("reply")
 			msg.Data = []byte{i}
-
 			sentLock.Lock()
 			if sent < 10 {
 				sent++
 				ret <- msg
 			} else {
 				errs <- errors.New("server error")
+				sentLock.Unlock()
+				break
 			}
 			sentLock.Unlock()
 

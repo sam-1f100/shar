@@ -40,7 +40,6 @@ type Engine struct {
 	historyOperations       *HistoryOperations
 	concurrency             int
 	allowOrphanServiceTasks bool
-	telCfg                  telemetry.Config
 	receiveMiddleware       []middleware.Receive
 	exprEngine              expression.Engine
 }
@@ -59,7 +58,6 @@ func New(natsService *natz.NatsService, operations *Operations, historyOperation
 		historyOperations:       historyOperations,
 		concurrency:             options.Concurrency,
 		allowOrphanServiceTasks: options.AllowOrphanServiceTasks,
-		telCfg:                  options.TelemetryConfig,
 		closing:                 make(chan struct{}),
 		exprEngine:              &expression.ExprEngine{},
 	}
@@ -881,7 +879,7 @@ func (s *Engine) processTraversals(ctx context.Context) error {
 }
 
 func (s *Engine) processTracking(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "tracking", s.closing, "WORKFLOW.>", "Tracking", 1, s.receiveMiddleware, s.track, s.operations.SignalFatalErrorTeardown)
+	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "tracking", s.closing, "WORKFLOW.*.State.>", "Tracking", 1, s.receiveMiddleware, s.track, s.operations.SignalFatalErrorTeardown)
 	if err != nil {
 		return fmt.Errorf("tracking processor: %w", err)
 	}

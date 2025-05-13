@@ -106,7 +106,6 @@ func NewIntegration(trace bool, packageName string, spanExporter server2.Exporte
 	slog.SetDefault(global_telemetry.DefaultLogger(ctx, true))
 
 	slog.InfoContext(ctx, "Starting integration tests")
-	fmt.Println("TestStreamingReply Here")
 	i := &Integration{}
 
 	i.WithTrace = trace
@@ -122,6 +121,14 @@ func NewIntegration(trace bool, packageName string, spanExporter server2.Exporte
 		}
 	}
 
+	return i
+}
+
+// NewIntegrationWithAuth is used to construct an instance of Integration support used from the context of a package
+func NewIntegrationWithAuth(trace bool, packageName string, authZFn authz.APIFunc, authNFn authn.Check, spanExporter server2.Exporter) *Integration {
+	i := NewIntegration(trace, packageName, spanExporter)
+	i.authZFn = authZFn
+	i.authNFn = authNFn
 	return i
 }
 
@@ -148,6 +155,7 @@ func (s *Integration) Setup() {
 	s.FinalVars = model2.NewServerVars()
 
 	zensvrOptions := []zensvr.ZenSharOptionApplyFn{
+		zensvr.WithNoSplash(),
 		zensvr.WithSharServerImageUrl(os.Getenv(SHAR_SERVER_IMAGE_URL_ENV_VAR_NAME)),
 		zensvr.WithNatsServerImageUrl(os.Getenv(NATS_SERVER_IMAGE_URL_ENV_VAR_NAME)),
 		zensvr.WithNoRecovery(),
@@ -185,6 +193,7 @@ func (s *Integration) Setup() {
 	cfg, err := config.GetEnvironment()
 	s.telemtryFailedHandlerFn(err)
 	cfg.NatsURL = s.NatsURL
+	cfg.SplashEnabled = false
 
 	s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, cfg)
 	err = s.testTelemetry.Listen()

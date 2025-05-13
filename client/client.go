@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"gitlab.com/shar-workflow/shar/common/settings"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"go.opentelemetry.io/otel/sdk/resource"
 	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"os"
@@ -69,10 +70,10 @@ func (c *jobClient) Log(ctx context.Context, level slog.Level, message string, a
 }
 
 func (c *jobClient) Logger() *slog.Logger {
-	return c.LoggerWith(c.cl.logger)
+	return c.loggerWith(c.cl.serviceLogger)
 }
 
-func (c *jobClient) LoggerWith(logger *slog.Logger) *slog.Logger {
+func (c *jobClient) loggerWith(logger *slog.Logger) *slog.Logger {
 	return slogWith(logger, c.executionID, c.processInstanceID, c.activityID, c.jobID)
 }
 
@@ -88,6 +89,11 @@ func (c *jobClient) Headers(ctx context.Context) (map[string]string, error) {
 		return nil, fmt.Errorf("get process instance headers: %w", err)
 	}
 	return h, nil
+}
+
+func (c *jobClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
+	tel := global_telemetry.Get(ctx)
+	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
 }
 
 func slogWith(logger *slog.Logger, executionID, processInstanceID, activityID, jobID string) *slog.Logger {
@@ -134,6 +140,11 @@ func (c *messageClient) LoggerWith(logger *slog.Logger) *slog.Logger {
 	return slogWith(logger, c.executionID, c.processInstanceID, c.activityID, c.jobID)
 }
 
+func (c *messageClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
+	tel := global_telemetry.Get(ctx)
+	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
+}
+
 // Client implements a SHAR client capable of listening for service task activations, listening for Workflow Messages, and integrating with the API
 type Client struct {
 	id                              string
@@ -167,6 +178,9 @@ type Client struct {
 	taskSpec                        map[string]*model.TaskSpec
 	logger                          *slog.Logger
 	tracer                          trace.Tracer
+	serviceLogger                   *slog.Logger
+	otelResource                    *resource.Resource
+	otelServiceName                 string
 }
 
 // New creates a new SHAR client instance
@@ -210,10 +224,18 @@ func New(option ...ConfigurationOption) *Client {
 		cache:                           ristrettoCache,
 		logger:                          global_telemetry.DefaultLogger(ctx, true),
 		tracer:                          global_telemetry.Get(ctx).TracerProvider.Tracer(""),
+		otelServiceName:                 "service.name",
+		otelResource:                    resource.Default(),
 	}
 	for _, i := range option {
 		i.configure(c)
 	}
+
+	if err := global_telemetry.SetupWithResource(ctx, c.otelServiceName, c.otelResource); err != nil {
+		panic(err)
+	}
+	tCtx := context.WithValue(ctx, ctxkey.Service, c.otelServiceName)
+	c.serviceLogger = global_telemetry.DefaultLogger(tCtx, true)
 	return c
 }
 
@@ -322,7 +344,7 @@ func (c *Client) StoreTask(ctx context.Context, spec *model.TaskSpec) error {
 		return fmt.Errorf("store task: %w", err)
 	}
 	spec.Metadata.Uid = id
-	c.logger.InfoContext(ctx, "stored "+spec.Kind, "type", spec.Metadata.Type, "id", spec.Metadata.Uid)
+	c.logger.DebugContext(ctx, "stored "+spec.Kind, "type", spec.Metadata.Type, "id", spec.Metadata.Uid)
 	return nil
 }
 
@@ -435,6 +457,7 @@ func (c *Client) listen(ctx context.Context) error {
 				}
 			}
 			svcFn := def.Fn.(task2.ServiceFn)
+			pidCtx = context.WithValue(pidCtx, ctxkey.Service, c.otelServiceName)
 			v, err := svcFn(pidCtx, jc, inVars)
 			if err != nil {
 				return v, fmt.Errorf("execute service task: %w", err)
@@ -561,7 +584,7 @@ func (c *Client) listen(ctx context.Context) error {
 
 	for k, v := range tasks {
 		cName := "ServiceTask_" + c.ns + "_" + k
-		c.logger.InfoContext(ctx, "listening for tasks", "subject", cName)
+		c.logger.DebugContext(ctx, "listening for tasks", "subject", cName)
 		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
@@ -634,6 +657,7 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 		FilterSubject: messageSpec.filterSubject,
 		MaxAckPending: 65535,
 	}
+
 	consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
 	if err != nil {
 		return fmt.Errorf("starting message handler: %w", err)
@@ -657,7 +681,9 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 					defer func() { <-sem }()
 					msg, err := messagesContext.Next()
 					if err != nil {
-						c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
+						if err.Error() != "nats: messages iterator closed" {
+							c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
+						}
 						return
 					}
 					defer func() {
@@ -673,10 +699,10 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 						return
 					}
 
+					ctx = context.WithValue(ctx, ctxkey.Service, c.otelServiceName)
 					for _, i := range c.ReceiveMiddleware {
 						var err error
 						if ctx, err = i(ctx, msg); err != nil {
-							ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
 							global_telemetry.DefaultLogger(ctx, true).Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
 							continue
 						}
