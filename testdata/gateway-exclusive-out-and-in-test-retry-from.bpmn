@@ -4,7 +4,7 @@
     <bpmn:startEvent id="StartEvent_1">
       <bpmn:extensionElements>
         <zeebe:ioMapping>
-          <zeebe:output source="=blowUp" target="blowUp" />
+          <zeebe:output source="=svcTasksToFail" target="svcTasksToFail" />
           <zeebe:output source="=pId" target="pId" />
         </zeebe:ioMapping>
       </bpmn:extensionElements>
@@ -39,6 +39,7 @@
       <bpmn:extensionElements>
         <zeebe:taskDefinition type="stage1" />
         <zeebe:ioMapping>
+          <zeebe:input source="=svcTasksToFail" target="svcTasksToFail" />
           <zeebe:output source="=value1" target="value1" />
           <zeebe:output source="=value2" target="value2" />
         </zeebe:ioMapping>
@@ -63,7 +64,8 @@
         <zeebe:ioMapping>
           <zeebe:input source="=value1" target="value1" />
           <zeebe:input source="=value2" target="value2" />
-          <zeebe:input source="=blowUp" target="blowUp" />
+          <!-- <zeebe:input source="=blowUp" target="blowUp" /> -->
+          <zeebe:input source="=svcTasksToFail" target="svcTasksToFail" />
           <zeebe:output source="=value3" target="value3" />
         </zeebe:ioMapping>
       </bpmn:extensionElements>

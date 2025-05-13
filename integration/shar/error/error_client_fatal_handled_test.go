@@ -10,6 +10,7 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"log/slog"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 
 type executionParams struct {
 	startVars        model.Vars
+	elementsToFail   []string
 	expectingFailure bool
 }
 
@@ -48,14 +50,7 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
 		wfName:    wfName,
-	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError},
-		map[string]serviceTaskDef{
-			"Step1": {
-				taskSpec:       "../simple/simple_test.yaml",
-				taskFn:         willPanicAndCauseWorkflowFatalError,
-				shouldFatalErr: true,
-			},
-		})
+	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError})
 
 	assert.Eventually(t, func() bool {
 		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, "", "")
@@ -120,14 +115,7 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
 		wfName:    wfName,
-	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar},
-		map[string]serviceTaskDef{
-			"Step1": {
-				taskSpec:       "../simple/simple_test.yaml",
-				taskFn:         willConditionallyPanicDependingOnVar,
-				shouldFatalErr: false,
-			},
-		})
+	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar})
 
 	assert.Eventually(t, func() bool {
 		successExecutionId := executionIds[0]
@@ -179,41 +167,12 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	}, 3*time.Second, 100*time.Millisecond)
 }
 
-type serviceTaskDef struct {
-	taskSpec       string
-	taskFn         task.ServiceFn
-	shouldFatalErr bool
-}
-
-func (std serviceTaskDef) task() task.ServiceFn {
-	if std.shouldFatalErr {
-		return func(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
-			panic(fmt.Errorf("fail this service task with fatal err"))
-			return vars, nil
-		}
-	}
-	return std.taskFn
-}
-
 func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	t.Parallel()
 	pId1 := int64(1)
 	pId2 := int64(2)
 
-	runFatallyErroringProcessesFn := func(ctx context.Context, ns string, cl *client.Client) (chan processCompletion, string, []*model.FatalError) { // run executions
-		newVars1 := model.NewVars()
-		newVars1.SetBool("blowUp", false)
-		newVars1.SetInt64("pId", int64(pId1))
-
-		newVars2 := model.NewVars()
-		newVars2.SetBool("blowUp", true)
-		newVars2.SetInt64("pId", int64(pId2))
-
-		execParams := []executionParams{
-			{startVars: newVars1, expectingFailure: false},
-			{startVars: newVars2, expectingFailure: true},
-		}
-
+	runFatallyErroringProcessesFn := func(ctx context.Context, ns string, cl *client.Client, execParams []executionParams) (chan processCompletion, string, []*model.FatalError) { // run executions
 		fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 
 		wfName := "ExclusiveGatewayRetry"
@@ -223,15 +182,10 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			bpmnFile:  "../../../testdata/gateway-exclusive-out-and-in-test-retry-from.bpmn",
 			wfName:    wfName,
 		}, map[string]task.ServiceFn{
-			"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0, //Activity_1vtux4u
-			"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1, //Activity_1kkc3w4
-			"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2, //Activity_1ijdzv9
-			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.excStage3, //Activity_0p2e9w0
-		}, map[string]serviceTaskDef{
-			"Activity_1vtux4u": {taskSpec: "../gateway/gateway_test_stage0.yaml", taskFn: fatalErrorHandlerDef.excStage0, shouldFatalErr: false},
-			"Activity_1kkc3w4": {taskSpec: "../gateway/gateway_test_stage1.yaml", taskFn: fatalErrorHandlerDef.excStage1, shouldFatalErr: false},
-			"Activity_1ijdzv9": {taskSpec: "../gateway/gateway_test_stage2.yaml", taskFn: fatalErrorHandlerDef.excStage2, shouldFatalErr: false},
-			"Activity_0p2e9w0": {taskSpec: "../gateway/gateway_test_stage3.yaml", taskFn: fatalErrorHandlerDef.excStage3, shouldFatalErr: true},
+			"../gateway/gateway_test_stage0.yaml": fatalErrorHandlerDef.excStage0,
+			"../gateway/gateway_test_stage1.yaml": fatalErrorHandlerDef.excStage1,
+			"../gateway/gateway_test_stage2.yaml": fatalErrorHandlerDef.excStage2,
+			"../gateway/gateway_test_stage3.yaml": fatalErrorHandlerDef.excStage3,
 		})
 
 		assert.Eventually(t, func() bool {
@@ -305,11 +259,13 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	}
 
 	scenarios := map[string]struct {
+		executionParams        []executionParams
 		buildRetryParams       func(ctx context.Context, fatalErrors []*model.FatalError) retryParams
 		assertExpectedRetryErr func(err error)
 		expectRetrySuccess     bool
 	}{
 		"successfully retries fatally errored process from prior element": {
+			executionParams: buildExecutionParams(pId1, pId2, "stage3"),
 			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) retryParams {
 				wfState := fatalErrors[0].WorkflowState
 
@@ -317,7 +273,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 				err := decodedVars.Decode(ctx, wfState.Vars)
 				require.NoError(t, err)
 
-				decodedVars.SetBool("blowUp", false)
+				decodedVars.SetStrings(svcTasksToFailKey, []string{})
 				encodedVars, err := decodedVars.Encode(ctx)
 				require.NoError(t, err)
 
@@ -327,6 +283,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			expectRetrySuccess:     true,
 		},
 		"errors when there is no fatal error found for element": {
+			executionParams: buildExecutionParams(pId1, pId2, "stage3"),
 			buildRetryParams: func(_ context.Context, fatalErrors []*model.FatalError) retryParams {
 				wfState := fatalErrors[0].WorkflowState
 				elementId := "invalidElementId"
@@ -336,6 +293,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			expectRetrySuccess:     false,
 		},
 		"errors when attempting to retry from a non executed element": {
+			executionParams: buildExecutionParams(pId1, pId2, "stage3"),
 			buildRetryParams: func(_ context.Context, fatalErrors []*model.FatalError) retryParams {
 				wfState := fatalErrors[0].WorkflowState
 				invalidPriorElement := "Event_0gzaaxbzz"
@@ -344,6 +302,29 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			assertExpectedRetryErr: func(err error) { require.ErrorContains(t, err, "cannot find prior element to retry") },
 			expectRetrySuccess:     false,
 		},
+		"successfully retries fatally errored process from element within gateway": {
+			executionParams: buildExecutionParams(pId1, pId2, "stage3"),
+			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) retryParams {
+				wfState := fatalErrors[0].WorkflowState
+
+				decodedVars := model.NewVars()
+				err := decodedVars.Decode(ctx, wfState.Vars)
+				require.NoError(t, err)
+
+				decodedVars.SetStrings(svcTasksToFailKey, []string{})
+				encodedVars, err := decodedVars.Encode(ctx)
+				require.NoError(t, err)
+
+				return retryParams{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars,
+					priorElementId: "Activity_1kkc3w4"} //stage 1 on branch of gateway
+			},
+			assertExpectedRetryErr: func(err error) { require.NoError(t, err) },
+			expectRetrySuccess:     true,
+		},
+		//TODO retry from an element outside of a gateway with failed svc task
+
+		//TODO what happens if there are failures on multiple gateway branches???
+		// we'd probably need to retry multiple with multiple element ids
 	}
 
 	for name, testParams := range scenarios {
@@ -358,7 +339,8 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			err := cl.Dial(ctx, tst.NatsURL)
 			require.NoError(t, err)
 
-			completionChan, wfName, fatalErrors := runFatallyErroringProcessesFn(ctx, ns, cl)
+			completionChan, wfName, fatalErrors := runFatallyErroringProcessesFn(ctx, ns, cl, testParams.executionParams)
+
 			retryFatallyErroredProcessFn(ctx, cl, fatalErrors, testParams.buildRetryParams, testParams.assertExpectedRetryErr)
 			if testParams.expectRetrySuccess {
 				assertExpectedRetryResult(ctx, cl, completionChan, wfName)
@@ -368,7 +350,24 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 
 }
 
-//TODO retry from an element within a branch of the gateway
+const svcTasksToFailKey = "svcTasksToFail"
+const pIdKey = "pId"
+
+func buildExecutionParams(pId1 int64, pId2 int64, serviceTasksToFail ...string) []executionParams {
+	newVars1 := model.NewVars()
+	newVars1.SetStrings(svcTasksToFailKey, []string{})
+	newVars1.SetInt64(pIdKey, int64(pId1))
+
+	newVars2 := model.NewVars()
+	newVars2.SetStrings(svcTasksToFailKey, serviceTasksToFail)
+	newVars2.SetInt64(pIdKey, int64(pId2))
+
+	execParams := []executionParams{
+		{startVars: newVars1, expectingFailure: false},
+		{startVars: newVars2, expectingFailure: true},
+	}
+	return execParams
+}
 
 type processCompletion struct {
 	vars model.Vars
@@ -380,12 +379,10 @@ type bpmnDetails struct {
 	wfName    string
 }
 
-func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn, svcTaskDefs map[string]serviceTaskDef) (string, map[int]string, chan processCompletion) {
+func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, map[int]string, chan processCompletion) {
 	var err error
 	// Register service tasks
-	for _, svcTaskDef := range svcTaskDefs {
-		svcTaskFn := svcTaskDef.task()
-		svcTaskSpecFile := svcTaskDef.taskSpec
+	for svcTaskSpecFile, svcTaskFn := range svcTasks {
 		_, err = support.RegisterTaskYamlFile(ctx, cl, svcTaskSpecFile, svcTaskFn)
 		require.NoError(d.test, err)
 	}
@@ -490,10 +487,10 @@ type fatalErrorHandledHandlerDef struct {
 }
 
 func willPanicAndCauseWorkflowFatalError(_ context.Context, _ task.JobClient, v model.Vars) (model.Vars, error) {
-	// panic and cause a WorkflowFatalError
-	//if true {
-	//	panic(fmt.Errorf("BOOM, cause an ErrWorkflowFatal to be thrown"))
-	//}
+	//panic and cause a WorkflowFatalError
+	if true {
+		panic(fmt.Errorf("BOOM, cause an ErrWorkflowFatal to be thrown"))
+	}
 	retVars := model.NewVars()
 	retVars.SetBool("success", true)
 	retVars.SetInt64("myVar", 69) // nolint:ireturn
@@ -523,8 +520,11 @@ func (d *fatalErrorHandledHandlerDef) excStage0(_ context.Context, _ task.JobCli
 	return newVars, nil
 }
 
-func (d *fatalErrorHandledHandlerDef) excStage1(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
+func (d *fatalErrorHandledHandlerDef) excStage1(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Stage 1")
+
+	d.maybePanic(vars, "stage1")
+
 	newVars := model.NewVars()
 	newVars.SetInt64("value1", 1)
 	newVars.SetInt64("value2", 2)
@@ -542,13 +542,18 @@ func (d *fatalErrorHandledHandlerDef) excStage2(_ context.Context, _ task.JobCli
 func (d *fatalErrorHandledHandlerDef) excStage3(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Stage 3")
 
-	//blowUp, err := vars.GetBool("blowUp")
-	//assert.NoError(d.test, err)
-	//if blowUp {
-	//	panic(fmt.Errorf("fail this service task with fatal err"))
-	//}
+	d.maybePanic(vars, "stage3")
 
 	newVars := model.NewVars()
 	newVars.SetInt64("value3", 3)
 	return newVars, nil
+}
+
+func (d *fatalErrorHandledHandlerDef) maybePanic(vars model.Vars, svcTaskName string) {
+	svcTasksToFail, err := vars.GetStrings(svcTasksToFailKey)
+	assert.NoError(d.test, err)
+
+	if slices.Index(svcTasksToFail, svcTaskName) > -1 {
+		panic(fmt.Errorf("fail this service task with fatal err"))
+	}
 }
