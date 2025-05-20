@@ -349,14 +349,14 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	}
 
 	scenarios := map[string]struct {
-		bpmnParams                  func(fatalErrorHandledHandlerDef) bpmnParams
+		buildBpmnParams             func(fatalErrorHandledHandlerDef) bpmnParams
 		buildRetryParams            func(ctx context.Context, fatalErrors []*model.FatalError) []retryParams
 		assertExpectedRetryErr      func(err error)
 		expectRetrySuccess          bool
 		processCompletionAssertions []func(e processCompletion)
 	}{
 		"successfully retries fatally errored process from prior element": {
-			bpmnParams: bpmParamsFn,
+			buildBpmnParams: bpmParamsFn,
 			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) []retryParams {
 				wfState := fatalErrors[0].WorkflowState
 
@@ -368,14 +368,14 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 				encodedVars, err := decodedVars.Encode(ctx)
 				require.NoError(t, err)
 
-				return []retryParams{{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars, priorElementId: "Activity_1vtux4u"}}
+				return []retryParams{{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars, priorElementId: "Activity_1vtux4u"}} //stage 0 outside gateway
 			},
 			assertExpectedRetryErr:      func(err error) { assert.NoError(t, err) },
 			expectRetrySuccess:          true,
 			processCompletionAssertions: completionAssertions,
 		},
 		"errors when there is no fatal error found for element": {
-			bpmnParams: bpmParamsFn,
+			buildBpmnParams: bpmParamsFn,
 			buildRetryParams: func(_ context.Context, fatalErrors []*model.FatalError) []retryParams {
 				wfState := fatalErrors[0].WorkflowState
 				elementId := "invalidElementId"
@@ -386,7 +386,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			processCompletionAssertions: completionAssertions,
 		},
 		"errors when attempting to retry from a non executed element": {
-			bpmnParams: bpmParamsFn,
+			buildBpmnParams: bpmParamsFn,
 			buildRetryParams: func(_ context.Context, fatalErrors []*model.FatalError) []retryParams {
 				wfState := fatalErrors[0].WorkflowState
 				invalidPriorElement := "Event_0gzaaxbzz"
@@ -397,7 +397,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			processCompletionAssertions: completionAssertions,
 		},
 		"successfully retries fatally errored process from element within gateway": {
-			bpmnParams: bpmParamsFn,
+			buildBpmnParams: bpmParamsFn,
 			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) []retryParams {
 				wfState := fatalErrors[0].WorkflowState
 
@@ -417,7 +417,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			processCompletionAssertions: completionAssertions,
 		},
 		"successfully retries fatally errored process from within an element within a nested gateway": {
-			bpmnParams: func(def fatalErrorHandledHandlerDef) bpmnParams {
+			buildBpmnParams: func(def fatalErrorHandledHandlerDef) bpmnParams {
 				return bpmnParams{
 					bpmnDetails: bpmnDetails{
 						processId: "Process_0ljss15",
@@ -461,7 +461,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 				require.NoError(t, err)
 
 				return []retryParams{{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars,
-					priorElementId: "Activity_04xle61"}} //stage 11 on branch of gateway
+					priorElementId: "Activity_04xle61"}} //stage 11 on branch of nested gateway
 			},
 			assertExpectedRetryErr: func(err error) { assert.NoError(t, err) },
 			expectRetrySuccess:     true,
@@ -477,13 +477,88 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 				},
 			},
 		},
-		//TODO what happens if there are failures on multiple gateway branches???
-		// we'd probably need to retry multiple with multiple element ids
+		"successfully retries fatally errored process from within 2 elements within a nested parallel gateway": {
+			buildBpmnParams: func(def fatalErrorHandledHandlerDef) bpmnParams {
+				return bpmnParams{
+					bpmnDetails: bpmnDetails{
+						processId: "Process_0ljss15",
+						bpmnFile:  "../../../testdata/gateway-nested-exclusive-parallel-test.bpmn",
+						wfName:    "NestedExclusiveParallelNestedGateway",
+					},
+					svcTasks: map[string]task.ServiceFn{
+						"../gateway/nested_gateway_test_stage1.yaml":  def.nestedStage1,
+						"../gateway/nested_gateway_test_stage11.yaml": def.nestedStage11,
+						"../gateway/nested_gateway_test_stage2.yaml":  def.nestedStage2,
+						"../gateway/nested_gateway_test_stage12.yaml": def.nestedStage12,
+						"../gateway/nested_gateway_test_stage3.yaml":  def.nestedStage3,
+					},
+					execParams: []executionParams{{
+						startVars:        startVarsFrom(t, map[string]any{"svcTasksToFail": []string{"stage11", "stage12"}}),
+						expectingFailure: true,
+					}},
+					getExpectedFatalErrs: func(ctx context.Context, cl *client.Client, wfName string, workflowId string, executionIds []string) []*model.FatalError {
+						fatalErrors := make([]*model.FatalError, 0)
+						require.Eventually(t, func() bool {
+							failedExecId := executionIds[0]
+							fErrs, err := cl.GetFatalErrors(ctx, wfName, workflowId, failedExecId, "")
+							require.NoError(t, err)
+							fatalErrors = append(fatalErrors, fErrs...)
+							return len(fErrs) == 2
+						}, 3*time.Second, 100*time.Millisecond)
+						return fatalErrors
+					},
+					fatalErrorHandlerDef: def,
+				}
+			},
+			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) []retryParams {
+				wfState := fatalErrors[0].WorkflowState
 
-		//TODO test case for parallel gateway failure and a retry on a different branch
-		//TODO this should probably also be exercised with inclusive gateways where we retry from a branch
-		//that is not taken
+				decodedVars := model.NewVars()
+				err := decodedVars.Decode(ctx, wfState.Vars)
+				require.NoError(t, err)
+
+				decodedVars.SetStrings(svcTasksToFailKey, []string{})
+				encodedVars, err := decodedVars.Encode(ctx)
+				require.NoError(t, err)
+
+				wfState2 := fatalErrors[1].WorkflowState
+
+				decodedVars2 := model.NewVars()
+				err = decodedVars2.Decode(ctx, wfState2.Vars)
+				require.NoError(t, err)
+
+				decodedVars2.SetStrings(svcTasksToFailKey, []string{})
+				encodedVars2, err := decodedVars2.Encode(ctx)
+				require.NoError(t, err)
+
+				return []retryParams{
+					{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars, priorElementId: "Activity_04xle61"},    //stage 11 on branch of nested gateway
+					{processInstanceId: wfState2.ProcessInstanceId, elementId: wfState2.ElementId, vars: encodedVars2, priorElementId: "Activity_0baxcnj"}, //stage 12 on branch of nested gateway
+				}
+			},
+			assertExpectedRetryErr: func(err error) { assert.NoError(t, err) },
+			expectRetrySuccess:     true,
+			processCompletionAssertions: []func(e processCompletion){
+				func(e processCompletion) {
+					value1, err := e.vars.GetInt64("value1")
+					assert.NoError(t, err)
+					assert.Equal(t, int64(1), value1)
+
+					val11, err := e.vars.GetInt64("val11")
+					assert.NoError(t, err)
+					assert.Equal(t, int64(11), val11)
+
+					val12, err := e.vars.GetInt64("val12")
+					assert.NoError(t, err)
+					assert.Equal(t, int64(12), val12)
+				},
+			},
+		},
+		//TODO test case for parallel gateway failure and a retry on a different branch (probably should detect and prevent this...)
+		//TODO this should probably also be exercised with inclusive gateways where we retry from a branch that is not taken
 		//^ both these cases should result in validation failures
+		// need to have an awareness of what branch a failure is on and whether the retry point is on a different, successful branch
+		// should we validate against this or leave it up to the user to understand this is a pointless retry attempt???
 
 		//TODO retry from an element outside of a gateway with failed svc task
 		//need to ensure the old gateway KV entry is cleaned up - should be picked up by assert clean KV
@@ -502,7 +577,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 
 			fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 
-			completionChan, wfName, fatalErrors := runFatallyErroringProcessesFn(ctx, ns, cl, testParams.bpmnParams(fatalErrorHandlerDef))
+			completionChan, wfName, fatalErrors := runFatallyErroringProcessesFn(ctx, ns, cl, testParams.buildBpmnParams(fatalErrorHandlerDef))
 
 			retryFatallyErroredProcessFn(ctx, cl, fatalErrors, testParams.buildRetryParams, testParams.assertExpectedRetryErr)
 			if testParams.expectRetrySuccess {
