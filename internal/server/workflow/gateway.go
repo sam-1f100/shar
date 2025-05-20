@@ -308,16 +308,16 @@ func (s *Engine) completeGateway(ctx context.Context, job *model.WorkflowState) 
 //}
 //
 
-type GatewayOperations struct {
+type gatewayOperations struct {
 	workflowOperations *WorkflowOperations
 	natsService        *natz.NatsService
 }
 
-func newGatewayOperations(workflowOperations *WorkflowOperations, natsService *natz.NatsService) *GatewayOperations {
-	return &GatewayOperations{workflowOperations: workflowOperations, natsService: natsService}
+func newGatewayOperations(workflowOperations *WorkflowOperations, natsService *natz.NatsService) *gatewayOperations {
+	return &gatewayOperations{workflowOperations: workflowOperations, natsService: natsService}
 }
 
-func (g GatewayOperations) ensureGatewayRetryable(ctx context.Context, retryState *model.WorkflowState, failedElementId string) error {
+func (g gatewayOperations) ensureGatewayRetryable(ctx context.Context, retryState *model.WorkflowState, failedElementId string) error {
 	workflow, err := g.workflowOperations.GetWorkflow(ctx, retryState.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("ensureGatewayRetryable get workflow %s: %w", failedElementId, err)
@@ -328,7 +328,7 @@ func (g GatewayOperations) ensureGatewayRetryable(ctx context.Context, retryStat
 
 	var nonTraversedGateways []string
 	var gatewayInstanceErrs []error
-	for convergentGatewayId, _ := range retryElement.WithinGateways {
+	for convergentGatewayId := range retryElement.WithinGateways {
 		traversedGatewayPath, ok := retryState.TraversedGatewayPaths[convergentGatewayId]
 		if !ok {
 			nonTraversedGateways = append(nonTraversedGateways, convergentGatewayId)
@@ -355,7 +355,7 @@ func (g GatewayOperations) ensureGatewayRetryable(ctx context.Context, retryStat
 	return nil
 }
 
-func (g GatewayOperations) ensureGatewayInstance(ctx context.Context, gatewayInstanceId string) error {
+func (g gatewayOperations) ensureGatewayInstance(ctx context.Context, gatewayInstanceId string) error {
 	ns := subj.GetNS(ctx)
 	kvs, err := g.natsService.KvsFor(ctx, ns)
 	if err != nil {

@@ -109,7 +109,7 @@ type Operations struct {
 	indexer            *usertaskindexer.UserTaskIndexer
 	historyOperations  *HistoryOperations
 	workflowOperations *WorkflowOperations
-	gatewayOperations  *GatewayOperations
+	gatewayOperations  *gatewayOperations
 }
 
 // NewOperations constructs a new Operations instance
@@ -974,6 +974,7 @@ func forEachTimedStartElement(pr *model.Process, fn func(element *model.Element)
 
 // GetWorkflow - retrieves a workflow model given its ID
 func (s *Operations) GetWorkflow(ctx context.Context, workflowID string) (*model.Workflow, error) {
+	// TODO eventually, we probably want to make client calls to this call directly to workflowOperations.GetWorkflow in a bid to decompose the massive Operations struct
 	return s.workflowOperations.GetWorkflow(ctx, workflowID)
 }
 

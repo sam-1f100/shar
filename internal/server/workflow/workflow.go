@@ -13,11 +13,13 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 )
 
+// WorkflowOperations is a place to hang operations related to the Workflow model off of
 type WorkflowOperations struct {
 	sCache      cache.Backend[string, any]
 	natsService *natz.NatsService
 }
 
+// NewWorkflowOperations constructs a new WorkflowOperations struct
 func NewWorkflowOperations(natsService *natz.NatsService) (*WorkflowOperations, error) {
 	ristrettoCache, err := cache.NewRistrettoCacheBackend[string, any]()
 	if err != nil {
@@ -30,6 +32,7 @@ func NewWorkflowOperations(natsService *natz.NatsService) (*WorkflowOperations, 
 	}, nil
 }
 
+// GetWorkflow - retrieves a workflow model given its ID
 func (wfo *WorkflowOperations) GetWorkflow(ctx context.Context, workflowID string) (*model.Workflow, error) {
 	getWorkflowFn := func() (*model.Workflow, error) {
 		ns := subj.GetNS(ctx)

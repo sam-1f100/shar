@@ -243,9 +243,8 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 		wfName := bpmP.bpmnDetails.wfName
 
 		workflowId, executionIds, completionChan := runExecutions(ctx, bpmP.fatalErrorHandlerDef, cl, ns, bpmP.execParams, bpmP.bpmnDetails, bpmP.svcTasks)
-		var fatalErrors []*model.FatalError
 
-		fatalErrors = bpmP.getExpectedFatalErrs(ctx, cl, wfName, workflowId, executionIds)
+		fatalErrors := bpmP.getExpectedFatalErrs(ctx, cl, wfName, workflowId, executionIds)
 
 		return completionChan, wfName, fatalErrors
 	}
