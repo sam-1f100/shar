@@ -45,8 +45,8 @@ type Engine struct {
 	exprEngine              expression.Engine
 }
 
-// New returns an instance of the core workflow engine.
-func New(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, options *option.ServerOptions) (*Engine, error) {
+// NewEngine returns an instance of the core workflow engine.
+func NewEngine(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, options *option.ServerOptions) (*Engine, error) {
 	if options.Concurrency < 1 || options.Concurrency > 200 {
 		return nil, fmt.Errorf("invalid concurrency: %w", errors2.New("invalid concurrency set"))
 	}
