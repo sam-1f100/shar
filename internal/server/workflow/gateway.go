@@ -317,15 +317,28 @@ func newGatewayOperations(workflowOperations *WorkflowOperations, natsService *n
 	return &gatewayOperations{workflowOperations: workflowOperations, natsService: natsService}
 }
 
-func (g gatewayOperations) ensureGatewayRetryable(ctx context.Context, retryState *model.WorkflowState, failedElementId string) error {
+func (g gatewayOperations) handleGatewayRetry(ctx context.Context, retryState *model.WorkflowState, failedElementId string, failedState *model.WorkflowState) error {
 	workflow, err := g.workflowOperations.GetWorkflow(ctx, retryState.WorkflowId)
 	if err != nil {
-		return fmt.Errorf("ensureGatewayRetryable get workflow %s: %w", failedElementId, err)
+		return fmt.Errorf("ensureGatewayRetryable get workflow workflowId %s: %w", retryState.WorkflowId, err)
 	}
 
 	elementsById := common.ElementTable(workflow)
 	retryElement := elementsById[retryState.ElementId]
+	failedElement := elementsById[failedElementId]
 
+	if err = g.ensureGatewayRetryable(ctx, retryState, retryElement); err != nil {
+		return fmt.Errorf("ensureGatewayRetryable: %w", err)
+	}
+
+	if err = g.cleanupDeadGatewayInstances(ctx, retryElement, failedElement, failedState); err != nil {
+		return fmt.Errorf("cleanup dead gateways: %w", err)
+	}
+
+	return nil
+}
+
+func (g gatewayOperations) ensureGatewayRetryable(ctx context.Context, retryState *model.WorkflowState, retryElement *model.Element) error {
 	var nonTraversedGateways []string
 	var gatewayInstanceErrs []error
 	for convergentGatewayId := range retryElement.WithinGateways {
@@ -334,7 +347,7 @@ func (g gatewayOperations) ensureGatewayRetryable(ctx context.Context, retryStat
 			nonTraversedGateways = append(nonTraversedGateways, convergentGatewayId)
 		}
 
-		err = g.ensureGatewayInstance(ctx, traversedGatewayPath.GatewayInstanceId)
+		err := g.ensureGatewayInstance(ctx, traversedGatewayPath.GatewayInstanceId)
 		if err != nil {
 			gatewayInstanceErrs = append(gatewayInstanceErrs, err)
 		}
@@ -346,7 +359,7 @@ func (g gatewayOperations) ensureGatewayRetryable(ctx context.Context, retryStat
 
 	if len(gatewayInstanceErrs) > 0 {
 		gwErrStrings := make([]string, len(gatewayInstanceErrs))
-		for _, err = range gatewayInstanceErrs {
+		for _, err := range gatewayInstanceErrs {
 			gwErrStrings = append(gwErrStrings, err.Error())
 		}
 		return fmt.Errorf("ensuring gateway instances: '%s'", gwErrStrings)
@@ -375,6 +388,36 @@ func (g gatewayOperations) ensureGatewayInstance(ctx context.Context, gatewayIns
 		err = common.Save(ctx, kvs.WfGateway, gatewayInstanceId, gwInstance)
 		if err != nil {
 			return fmt.Errorf("ensureGatewayInstance save gateway instance %s: %w", gatewayInstanceId, err)
+		}
+	}
+	return nil
+}
+
+func (g gatewayOperations) cleanupDeadGatewayInstances(ctx context.Context, retryElement *model.Element, failedElement *model.Element, failedState *model.WorkflowState) error {
+	//if our retry element is outside any gateways a failed element is part of, clean up any dead gateway instance data
+	var deadConvergentGatewayIds []string
+	for convergentGatewayId, _ := range failedElement.WithinGateways {
+		if _, ok := retryElement.WithinGateways[convergentGatewayId]; !ok {
+			// Clean up dead gateway instance data
+			deadConvergentGatewayIds = append(deadConvergentGatewayIds, convergentGatewayId)
+		}
+	}
+
+	if len(deadConvergentGatewayIds) == 0 {
+		return nil
+	} else {
+		ns := subj.GetNS(ctx)
+		kvs, err := g.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			return fmt.Errorf("cleanupDeadGatewayInstances get KVs for ns %s: %w", ns, err)
+		}
+
+		for _, deadConvergentGatewayId := range deadConvergentGatewayIds {
+			traversedGatewayPath := failedState.TraversedGatewayPaths[deadConvergentGatewayId]
+			err = common.Delete(ctx, kvs.WfGateway, traversedGatewayPath.GatewayInstanceId)
+			if err != nil {
+				return fmt.Errorf("cleanupDeadGatewayInstances delete from gateway KV for gw instanceId %s: %w", deadConvergentGatewayId, err)
+			}
 		}
 	}
 
