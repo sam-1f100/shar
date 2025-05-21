@@ -263,51 +263,6 @@ func (s *Engine) completeGateway(ctx context.Context, job *model.WorkflowState) 
 	return nil
 }
 
-//TODO check the elementId of the retryState and re-init any gateways if necessary
-// (we can check for any gateway ids on the workflow state)
-// we also probably need to check to see if the gateway state already exists (if we are retrying from an element within an active gateway)
-// OR if we need to
-
-// need to think of various scenarios and if/when to recreate gateway state
-// e.g.
-
-// if failedElement outside gateway and retryElement outside any gateway
-//    -no state reconstruction is required
-// if failedElement outside gateway and retryElement withinGateway
-//    -recreate gwInstanceState of any gateways retryElement is within
-// if failedElement within gateway && retryElement withinGateway
-//    -recreate any gateway instances the retryElement is within (optional as the gwIid will exist!)
-// if failedElement within gateway && retryElement outsideGateway
-//    -no state reconstruction is needed
-
-// failed element considerations:
-// if failed element within gateway and retryElement is outside failedGateway
-//    -tidy state of gateway containing failure (as the executed gateway branches may have different var vals/never be traversed)
-//       how to determine which gateway instance id to clean???
-//       we know all convergent gw elementIds but we won't know which one is the immediate parent...probably need to keep track of this in the parser
-// 1) if failed within a gateway, and we want to replay from outside the gateway, should we delete the gateway state we are within seeing as any
-// branches that may have executed may now no longer be valid if we are retrying from a prior element and modifying vars? These modified vars might then
-// cause different forthcoming gateway paths to be executed. The element that failed might not even be executed in the retry!!!
-// ^ we should probably do this as the gateway instance id is a uuid and created on entry to the divergent gateway.
-// if we do not clean it up, the entry will stay there forever and build up over time...
-
-// failed gateway type considerations: are there any restrictions when retrying from an element within a gateway containing a failed element???
-// are differences needed for
-//       inclusive
-//           if we try retrying from a non executed branch, there won't be history and attempt will fail
-//       exclusive
-//           if we try retrying from a non executed branch, there won't be history and attempt will fail
-//       parallel
-//           with parallel
-// for all - we probably should only allow retry from a point on the branch that failed if we are retrying from a point within the failed gateway
-// is this something we can figure out in the parser???
-// we might need to expand the element model to have something like gatewayMetaData for each element
-// gatewayMetaData {
-//  withinGateways map<string,bool> //key is convergent gateway id, value is whether this element is on a branch of the immediately enclosing gateway
-//  priorBranchElements // is a list of prior element ids on this branch of the immediately enclosing gateway.
-//}
-//
-
 type gatewayOperations struct {
 	workflowOperations *WorkflowOperations
 	natsService        *natz.NatsService
