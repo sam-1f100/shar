@@ -396,7 +396,7 @@ func (g gatewayOperations) ensureGatewayInstance(ctx context.Context, gatewayIns
 func (g gatewayOperations) cleanupDeadGatewayInstances(ctx context.Context, retryElement *model.Element, failedElement *model.Element, failedState *model.WorkflowState) error {
 	//if our retry element is outside any gateways a failed element is part of, clean up any dead gateway instance data
 	var deadConvergentGatewayIds []string
-	for convergentGatewayId, _ := range failedElement.WithinGateways {
+	for convergentGatewayId := range failedElement.WithinGateways {
 		if _, ok := retryElement.WithinGateways[convergentGatewayId]; !ok {
 			// Clean up dead gateway instance data
 			deadConvergentGatewayIds = append(deadConvergentGatewayIds, convergentGatewayId)
