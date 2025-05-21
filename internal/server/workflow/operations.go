@@ -2262,8 +2262,8 @@ func getFatalError(ctx context.Context, ops *Operations, processInstanceId, elem
 }
 
 // RetryActivity publishes the state from a prior FatalError to attempt a retry. Vars are optional and if present, are merged for retry.
-func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
-	fatalErr, err := getFatalError(ctx, s, processInstanceId, elementId)
+func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string, failedElementId string, vars []byte, priorElementId string) error {
+	fatalErr, err := getFatalError(ctx, s, processInstanceId, failedElementId)
 
 	if err != nil {
 		return fmt.Errorf("getting fatal error to retry: %w", err)
@@ -2282,7 +2282,7 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 	} else {
 		history, err := s.historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, priorElementId)
 		if err != nil {
-			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 		}
 
 		if history == nil {
@@ -2295,12 +2295,12 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 			vrs := model2.NewServerVars()
 			err = vrs.Decode(ctx, vars)
 			if err != nil {
-				return fmt.Errorf("decode vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+				return fmt.Errorf("decode vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 			}
 			historyVrs := model2.NewServerVars()
 			err = historyVrs.Decode(ctx, retryState.Vars)
 			if err != nil {
-				return fmt.Errorf("decode history vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+				return fmt.Errorf("decode history vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 			}
 			for varName, varVal := range vrs.Vals {
 				historyVrs.Vals[varName] = varVal
@@ -2308,15 +2308,15 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 
 			updatedVars, err := historyVrs.Encode(ctx)
 			if err != nil {
-				return fmt.Errorf("encode updated history vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, elementId, err)
+				return fmt.Errorf("encode updated history vars while retrying for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 			}
 			retryState.Vars = updatedVars
 		}
 	}
 
-	err = s.gatewayOperations.ensureGatewayRetryable(ctx, retryState, elementId)
+	err = s.gatewayOperations.handleGatewayRetry(ctx, retryState, failedElementId, fatalErr.WorkflowState)
 	if err != nil {
-		return fmt.Errorf("ensureGatewayRetryable: %w", err)
+		return fmt.Errorf("handleGatewayRetry: %w", err)
 	}
 
 	if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowActivityRetry, subj.GetNS(ctx)), retryState); err != nil {

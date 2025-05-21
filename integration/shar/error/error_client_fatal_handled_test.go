@@ -235,6 +235,11 @@ type bpmnParams struct {
 }
 
 func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
+	const value1VarName = "value1"
+	const value2VarName = "value2"
+	const val11VarName = "val11"
+	const val12VarName = "val12"
+
 	t.Parallel()
 	pId1 := int64(1)
 	pId2 := int64(2)
@@ -327,10 +332,10 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, pId1, pId)
 			//assert vals from stage 2
-			value1, err := ele.vars.GetInt64("value1")
+			value1, err := ele.vars.GetInt64(value1VarName)
 			assert.NoError(t, err)
 			assert.Equal(t, int64(11), value1)
-			value2, err := ele.vars.GetInt64("value2")
+			value2, err := ele.vars.GetInt64(value2VarName)
 			assert.NoError(t, err)
 			assert.Equal(t, int64(22), value2)
 		},
@@ -339,10 +344,10 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, pId2, pId)
 			//assert vals from stage 1
-			value1, err := ele.vars.GetInt64("value1")
+			value1, err := ele.vars.GetInt64(value1VarName)
 			assert.NoError(t, err)
 			assert.Equal(t, int64(1), value1)
-			value2, err := ele.vars.GetInt64("value2")
+			value2, err := ele.vars.GetInt64(value2VarName)
 			assert.NoError(t, err)
 			assert.Equal(t, int64(2), value2)
 		},
@@ -467,11 +472,11 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			expectRetrySuccess:     true,
 			processCompletionAssertions: []func(e processCompletion){
 				func(e processCompletion) {
-					value1, err := e.vars.GetInt64("value1")
+					value1, err := e.vars.GetInt64(value1VarName)
 					assert.NoError(t, err)
 					assert.Equal(t, int64(1), value1)
 
-					val11, err := e.vars.GetInt64("val11")
+					val11, err := e.vars.GetInt64(val11VarName)
 					assert.NoError(t, err)
 					assert.Equal(t, int64(11), val11)
 				},
@@ -486,6 +491,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 						wfName:    "NestedExclusiveParallelNestedGateway",
 					},
 					svcTasks: map[string]task.ServiceFn{
+						"../gateway/nested_gateway_test_stage0.yaml":  def.nestedStage0,
 						"../gateway/nested_gateway_test_stage1.yaml":  def.nestedStage1,
 						"../gateway/nested_gateway_test_stage11.yaml": def.nestedStage11,
 						"../gateway/nested_gateway_test_stage2.yaml":  def.nestedStage2,
@@ -540,17 +546,87 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 			expectRetrySuccess:     true,
 			processCompletionAssertions: []func(e processCompletion){
 				func(e processCompletion) {
-					value1, err := e.vars.GetInt64("value1")
+					value1, err := e.vars.GetInt64(value1VarName)
 					assert.NoError(t, err)
 					assert.Equal(t, int64(1), value1)
 
-					val11, err := e.vars.GetInt64("val11")
+					val11, err := e.vars.GetInt64(val11VarName)
 					assert.NoError(t, err)
 					assert.Equal(t, int64(11), val11)
 
-					val12, err := e.vars.GetInt64("val12")
+					val12, err := e.vars.GetInt64(val12VarName)
 					assert.NoError(t, err)
 					assert.Equal(t, int64(12), val12)
+				},
+			},
+		},
+		"successfully retries fatally errored process from outside failed gateway element": {
+			buildBpmnParams: func(def fatalErrorHandledHandlerDef) bpmnParams {
+				return bpmnParams{
+					bpmnDetails: bpmnDetails{
+						processId: "Process_0ljss15",
+						bpmnFile:  "../../../testdata/gateway-nested-exclusive-parallel-test.bpmn",
+						wfName:    "NestedExclusiveParallelNestedGateway",
+					},
+					svcTasks: map[string]task.ServiceFn{
+						"../gateway/nested_gateway_test_stage0.yaml":  def.nestedStage0,
+						"../gateway/nested_gateway_test_stage1.yaml":  def.nestedStage1,
+						"../gateway/nested_gateway_test_stage11.yaml": def.nestedStage11,
+						"../gateway/nested_gateway_test_stage2.yaml":  def.nestedStage2,
+						"../gateway/nested_gateway_test_stage12.yaml": def.nestedStage12,
+						"../gateway/nested_gateway_test_stage3.yaml":  def.nestedStage3,
+					},
+					execParams: []executionParams{{
+						startVars:        startVarsFrom(t, map[string]any{"svcTasksToFail": []string{"stage11"}}),
+						expectingFailure: true,
+					}},
+					getExpectedFatalErrs: func(ctx context.Context, cl *client.Client, wfName string, workflowId string, executionIds []string) []*model.FatalError {
+						fatalErrors := make([]*model.FatalError, 0)
+						require.Eventually(t, func() bool {
+							failedExecId := executionIds[0]
+							fErrs, err := cl.GetFatalErrors(ctx, wfName, workflowId, failedExecId, "")
+							require.NoError(t, err)
+							fatalErrors = append(fatalErrors, fErrs...)
+							return len(fErrs) == 1
+						}, 3*time.Second, 100*time.Millisecond)
+						return fatalErrors
+					},
+					fatalErrorHandlerDef: def,
+				}
+			},
+			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) []retryParams {
+				wfState := fatalErrors[0].WorkflowState
+
+				decodedVars := model.NewVars()
+				err := decodedVars.Decode(ctx, wfState.Vars)
+				require.NoError(t, err)
+
+				decodedVars.SetStrings(svcTasksToFailKey, []string{})
+				decodedVars.SetBool("takeBranch", false)
+
+				encodedVars, err := decodedVars.Encode(ctx)
+				require.NoError(t, err)
+
+				return []retryParams{
+					{processInstanceId: wfState.ProcessInstanceId, elementId: wfState.ElementId, vars: encodedVars, priorElementId: "Activity_14mgadm"}, //stage 0
+				}
+			},
+			assertExpectedRetryErr: func(err error) { assert.NoError(t, err) },
+			expectRetrySuccess:     true,
+			processCompletionAssertions: []func(e processCompletion){
+				func(e processCompletion) {
+					value2, err := e.vars.GetInt64(value2VarName)
+					assert.NoError(t, err)
+					assert.Equal(t, int64(2), value2)
+
+					_, err = e.vars.GetInt64(value1VarName)
+					assert.Error(t, err, "workflow var %s not present:", value1VarName)
+
+					_, err = e.vars.GetInt64(val11VarName)
+					assert.Error(t, err, "workflow var %s not present:", val11VarName)
+
+					_, err = e.vars.GetInt64(val12VarName)
+					assert.Error(t, err, "workflow var %s not present:", val12VarName)
 				},
 			},
 		},
@@ -741,6 +817,11 @@ func (d *fatalErrorHandledHandlerDef) maybePanic(vars model.Vars, svcTaskName st
 	if slices.Index(svcTasksToFail, svcTaskName) > -1 {
 		panic(fmt.Errorf("fail this service task with fatal err"))
 	}
+}
+
+func (d *fatalErrorHandledHandlerDef) nestedStage0(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+	fmt.Println("Nested Stage 0")
+	return vars, nil
 }
 
 func (d *fatalErrorHandledHandlerDef) nestedStage1(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
