@@ -423,8 +423,7 @@ func (s *Server) saveSpan(ctx context.Context, name string, oldState *model.Work
 	} else {
 		parentID = common.KSuidTo64bit(common.TrackingID(oldState.Id).ParentID())
 	}
-	parentSpan := trace.SpanContext{}
-	parentSpan = trace.NewSpanContext(trace.SpanContextConfig{
+	parentSpan := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: traceID,
 		SpanID:  parentID,
 	})
