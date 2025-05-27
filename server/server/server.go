@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
+	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/server/server/option"
 	natz "gitlab.com/shar-workflow/shar/server/services/natz"
@@ -69,13 +70,15 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		return nil, fmt.Errorf("create natsService: %w", err)
 	}
 
-	historyOperations := workflow.NewHistoryOperations(natsService)
-	wfOperations, err := workflow.NewWorkflowOperations(natsService)
+	exprEngine := &expression.ExprEngine{}
+	taskOperations := workflow.NewTaskOperations(natsService)
+	wfOperations, err := workflow.NewWorkflowOperations(natsService, taskOperations, exprEngine)
 	if err != nil {
 		return nil, fmt.Errorf("create wfOperations: %w", err)
 	}
+	historyOperations := workflow.NewHistoryOperations(natsService)
 
-	operations, err := workflow.NewOperations(natsService, natsConnConfig, historyOperations, wfOperations)
+	operations, err := workflow.NewOperations(natsService, natsConnConfig, exprEngine, historyOperations, wfOperations, taskOperations)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
 	}

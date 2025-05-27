@@ -435,7 +435,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 				}
 				ut = dur.Shift(ut)
 			}
-			err = c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowElementTimedExecute, subj.GetNS(ctx)), timerState, WithEmbargo(int(ut.UnixNano())))
+			err = c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowElementTimedExecute, subj.GetNS(ctx)), timerState, natz.WithEmbargo(int(ut.UnixNano())))
 			if err != nil {
 				return fmt.Errorf("publish timed execute during activity start: %w", err)
 			}
@@ -487,6 +487,10 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err := c.operations.startJob(ctx, messages.WorkflowJobUserTaskExecute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start user task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
+		if err := c.operations.createUserTask(ctx, newState); err != nil {
+			return fmt.Errorf("open user task during publish workflow state: %w", err)
+		}
+
 	case element.ManualTask:
 		if err := c.operations.startJob(ctx, messages.WorkflowJobManualTaskExecute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start manual task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
@@ -555,7 +559,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskExecute, subj.GetNS(ctx)), newState); err != nil {
 			return fmt.Errorf("publish timer task execute job: %w", err)
 		}
-		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskComplete, subj.GetNS(ctx)), newState, WithEmbargo(embargo)); err != nil {
+		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskComplete, subj.GetNS(ctx)), newState, natz.WithEmbargo(embargo)); err != nil {
 			return fmt.Errorf("publish timer task execute complete: %w", err)
 		}
 	case element.EndEvent:

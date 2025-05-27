@@ -15,6 +15,9 @@ packages:
   gitlab.com/shar-workflow/shar/common/cache:
     Backend:
       recursive: True
+  gitlab.com/shar-workflow/shar/server/services/natz:
+    PublishOpt:
+      recursive: True
   gitlab.com/shar-workflow/shar/internal/server/workflow:
     Ops:
       recursive: True

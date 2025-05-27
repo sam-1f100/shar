@@ -1,6 +1,7 @@
-package workflow
+package natz
 
-type publishOptions struct {
+// PublishOptions represents all options that are changeable when publishing workflow state
+type PublishOptions struct {
 	Embargo int
 	ID      string
 	headers map[string]string
@@ -8,15 +9,15 @@ type publishOptions struct {
 
 // PublishOpt represents an option that can be used when publishing a workflow state
 type PublishOpt interface {
-	Apply(n *publishOptions)
+	Apply(n *PublishOptions)
 }
 
 type publishEmbargoOption struct {
 	value int
 }
 
-// Apply adds the embargo value to the publishOptions type
-func (o *publishEmbargoOption) Apply(n *publishOptions) { n.Embargo = o.value }
+// Apply adds the embargo value to the PublishOptions type
+func (o *publishEmbargoOption) Apply(n *PublishOptions) { n.Embargo = o.value }
 
 // WithEmbargo allows the specification of an embargo time on a workflow state message
 func WithEmbargo(embargo int) *publishEmbargoOption { //nolint
@@ -27,8 +28,8 @@ type publishHeadersOption struct {
 	headers map[string]string
 }
 
-// Apply adds the embargo value to the publishOptions type
-func (o *publishHeadersOption) Apply(n *publishOptions) { n.headers = o.headers }
+// Apply adds the embargo value to the PublishOptions type
+func (o *publishHeadersOption) Apply(n *PublishOptions) { n.headers = o.headers }
 
 // WithHeaders allows the addition of extra headers to a workflow state message
 func WithHeaders(headers map[string]string) *publishHeadersOption { //nolint
