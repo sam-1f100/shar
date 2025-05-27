@@ -1,27 +1,21 @@
 package workflow
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
 	errors2 "errors"
 	"fmt"
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
-	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
-	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/common/version"
-	"gitlab.com/shar-workflow/shar/common/workflow"
-	"gitlab.com/shar-workflow/shar/internal"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
 	"gitlab.com/shar-workflow/shar/model"
@@ -32,13 +26,8 @@ import (
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
-	maps2 "golang.org/x/exp/maps"
-	"golang.org/x/exp/slices"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
-	"reflect"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -68,7 +57,7 @@ type Ops interface {
 	DeleteJob(ctx context.Context, trackingID string) error
 	ListExecutions(ctx context.Context, workflowName string, wch chan<- *model.ListExecutionItem, errs chan<- error)
 	ListExecutionProcesses(ctx context.Context, id string) ([]string, error)
-	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt) error
+	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error
 	SignalFatalErrorTeardown(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	SignalFatalErrorPause(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error
@@ -102,18 +91,17 @@ type Ops interface {
 // retrieving workflow-related information, and managing workflow execution.
 type Operations struct {
 	natsService        *natz.NatsService
-	publishTimeout     time.Duration
-	sendMiddleware     []middleware.Send
 	tr                 trace.Tracer
 	exprEngine         expression.Engine
 	indexer            *usertaskindexer.UserTaskIndexer
 	historyOperations  *HistoryOperations
 	workflowOperations *WorkflowOperations
 	gatewayOperations  *gatewayOperations
+	taskOperations     *TaskOperations
 }
 
 // NewOperations constructs a new Operations instance
-func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations) (*Operations, error) {
+func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, exprEngine *expression.ExprEngine, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations, taskOperations *TaskOperations) (*Operations, error) {
 	indexer, err := usertaskindexer.New(natsConn.Conn, usertaskindexer.IndexOptions{
 		IndexToDisk: false,
 		WarmupDelay: 20 * time.Second,
@@ -129,25 +117,19 @@ func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfigu
 
 	return &Operations{
 		natsService:        natsService,
-		publishTimeout:     time.Second * 30,
-		sendMiddleware:     []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
 		tr:                 otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
-		exprEngine:         &expression.ExprEngine{},
+		exprEngine:         exprEngine,
 		indexer:            indexer,
 		historyOperations:  historyOperations,
 		workflowOperations: workflowOperations,
 		gatewayOperations:  gatewayOperations,
+		taskOperations:     taskOperations,
 	}, nil
 }
 
 // LoadWorkflow loads a model.Process describing a workflow into the engine ready for execution.
 func (c *Operations) LoadWorkflow(ctx context.Context, model *model.Workflow) (string, error) {
-	// Store the workflow model and return an ID
-	wfID, err := c.storeWorkflow(ctx, model)
-	if err != nil {
-		return "", fmt.Errorf("store workflow: %w", err)
-	}
-	return wfID, nil
+	return c.workflowOperations.LoadWorkflow(ctx, model)
 }
 
 // Launch starts a new instance of a workflow and returns an execution ID.
@@ -596,332 +578,12 @@ func (s *Operations) SaveUserTask(ctx context.Context, id string, b []byte, over
 
 // ListWorkflows returns a list of all the workflows in SHAR.
 func (s *Operations) ListWorkflows(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error) {
-
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		err2 := fmt.Errorf("get KVs for ns %s: %w", ns, err)
-		log := logx.FromContext(ctx)
-		log.Error("ListWorkflows get KVs", "error", err)
-		errs <- err2
-		return
-	}
-
-	ks, err := nsKVs.WfVersion.Keys(ctx)
-	if errors2.Is(err, jetstream.ErrNoKeysFound) {
-		ks = []string{}
-	} else if err != nil {
-		errs <- err
-		return
-	}
-
-	v := &model.WorkflowVersions{}
-	for _, k := range ks {
-		err := common.LoadObj(ctx, nsKVs.WfVersion, k, v)
-		if errors2.Is(err, jetstream.ErrNoKeysFound) {
-			continue
-		}
-		if err != nil {
-			errs <- err
-		}
-		res <- &model.ListWorkflowResponse{
-			Name:    k,
-			Version: v.Version[len(v.Version)-1].Number,
-		}
-
-	}
-}
-
-func (s *Operations) validateUniqueProcessIdFor(ctx context.Context, wf *model.Workflow) error {
-	existingProcessWorkflowNames := make(map[string]string)
-
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	for processId := range wf.Process {
-		workFlowName, err := nsKVs.WfProcess.Get(ctx, processId)
-		if errors2.Is(err, jetstream.ErrKeyNotFound) {
-			continue
-		}
-		wfName := string(workFlowName.Value())
-		if wfName != wf.Name {
-			existingProcessWorkflowNames[processId] = wfName
-		}
-	}
-
-	if len(existingProcessWorkflowNames) > 0 {
-		s := make([]string, len(existingProcessWorkflowNames))
-
-		for pName, wName := range existingProcessWorkflowNames {
-			s = append(s, fmt.Sprintf("[process: %s, workflow: %s]", pName, wName))
-		}
-
-		existingProcessWorkflows := strings.Join(s, ",")
-		return fmt.Errorf("These process names already exist under different workflows %s", existingProcessWorkflows)
-	}
-
-	return nil
-}
-
-// StoreWorkflow stores a workflow definition and returns a unique ID
-func (s *Operations) storeWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
-	err := s.validateUniqueProcessIdFor(ctx, wf)
-	if err != nil {
-		return "", fmt.Errorf("process names are not unique: %w", err)
-	}
-
-	err = s.validateUniqueMessageNames(ctx, wf)
-	if err != nil {
-		return "", fmt.Errorf("message names are not globally unique: %w", err)
-	}
-
-	// Populate Metadata
-	s.populateMetadata(wf)
-
-	// get this workflow name if it has already been registered
-	ns := subj.GetNS(ctx)
-
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	wfID := ksuid.New().String()
-
-	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, i *model.Process) (uint64, error) {
-		ret, err := nsKVs.WfProcess.Put(ctx, i.Id, []byte(wf.Name))
-		if err != nil {
-			return 0, fmt.Errorf("store the workflow process mapping: %w", err)
-		}
-		return ret, nil
-	}
-
-	err3 := s.ProcessTasks(ctx, wf, s.ensureServiceTaskConsumer, createWorkflowProcessMappingFn)
-	if err3 != nil {
-		return "", err3
-	}
-
-	hash, err2 := workflow.GetHash(wf)
-	if err2 != nil {
-		return "", fmt.Errorf("store workflow failed to get the workflow hash: %w", err2)
-	}
-
-	var newWf bool
-	log := logx.FromContext(ctx)
-	if err := common.UpdateObj(ctx, nsKVs.WfVersion, wf.Name, &model.WorkflowVersions{}, func(v *model.WorkflowVersions) (*model.WorkflowVersions, error) {
-		n := len(v.Version)
-		if v.Version == nil || n == 0 {
-			v.Version = make([]*model.WorkflowVersion, 0, 1)
-		} else {
-			if bytes.Equal(hash, v.Version[n-1].Sha256) {
-				wfID = v.Version[n-1].Id
-				log.Info("workflow version already exists", keys.WorkflowID, v.Version[n-1].Sha256)
-				return v, nil
-			}
-		}
-		newWf = true
-		err = common.SaveObj(ctx, nsKVs.Wf, wfID, wf)
-		if err != nil {
-			return nil, fmt.Errorf("save workflow: %s", wf.Name)
-		}
-		v.Version = append(v.Version, &model.WorkflowVersion{Id: wfID, Sha256: hash, Number: int32(n) + 1}) //nolint:gosec
-		log.Info("workflow version created", keys.WorkflowID, hash)
-		return v, nil
-	}); err != nil {
-		return "", fmt.Errorf("update workflow version for: %s", wf.Name)
-	}
-
-	if !newWf {
-		return wfID, nil
-	}
-
-	if err := s.ensureMessageBuckets(ctx, wf); err != nil {
-		return "", fmt.Errorf("create workflow message buckets: %w", err)
-	}
-
-	for _, pr := range wf.Process {
-		// Start all timed start events.
-		vErr := forEachTimedStartElement(pr, func(el *model.Element) error {
-			if el.Type == element.TimedStartEvent {
-				timer := &model.WorkflowState{
-					Id:           []string{},
-					WorkflowId:   wfID,
-					ExecutionId:  "",
-					ElementId:    el.Id,
-					ElementName:  el.Name,
-					UnixTimeNano: time.Now().UnixNano(),
-					Timer: &model.WorkflowTimer{
-						LastFired: 0,
-						Count:     0,
-					},
-					Vars:         []byte{},
-					WorkflowName: wf.Name,
-					ProcessId:    pr.Id,
-				}
-				if err := s.PublishWorkflowState(ctx, subj.NS(messages.WorkflowTimedExecute, ns), timer); err != nil {
-					return fmt.Errorf("publish workflow timed execute: %w", err)
-				}
-				return nil
-			}
-			return nil
-		})
-
-		if vErr != nil {
-			return "", fmt.Errorf("initialize all workflow timed start events for %s: %w", pr.Id, vErr)
-		}
-	}
-
-	return wfID, nil
-}
-
-func (s *Operations) ensureMessageBuckets(ctx context.Context, wf *model.Workflow) error {
-	//TODO should this be in natsService???
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	for _, m := range wf.Messages {
-
-		receivers, ok := wf.MessageReceivers[m.Name]
-		var rcvrBytes []byte
-		if !ok {
-			rcvrBytes = []byte{}
-		} else {
-			var err error
-			rcvrBytes, err = proto.Marshal(receivers)
-			if err != nil {
-				return fmt.Errorf("failed serialising message receivers: %w", err)
-			}
-		}
-
-		if err := common.Save(ctx, nsKVs.WfMsgTypes, m.Name, rcvrBytes); err != nil {
-			return &errors.ErrWorkflowFatal{Err: err}
-		}
-
-		ks := ksuid.New()
-
-		//TODO: this should only happen if there is a task associated with message send
-		if err := common.Save(ctx, nsKVs.WfClientTask, wf.Name+"_"+m.Name, []byte(ks.String())); err != nil {
-			return fmt.Errorf("create a client task during workflow creation: %w", err)
-		}
-
-		jxCfg := jetstream.ConsumerConfig{
-			Durable:       "ServiceTask_" + subj.GetNS(ctx) + "_" + wf.Name + "_" + m.Name,
-			Description:   "",
-			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + "." + wf.Name + "_" + m.Name,
-			AckPolicy:     jetstream.AckExplicitPolicy,
-			MaxAckPending: 65536,
-		}
-		if _, err := s.natsService.Js.CreateOrUpdateConsumer(ctx, "WORKFLOW", jxCfg); err != nil {
-			return fmt.Errorf("add service task consumer: %w", err)
-		}
-	}
-	return nil
+	s.workflowOperations.ListWorkflows(ctx, res, errs)
 }
 
 // ProcessTasks iterates over service tasks in the processes of a given workflow setting, validating them and setting their uid into their element definitions
 func (s *Operations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
-	for _, i := range wf.Process {
-		for _, j := range i.Elements {
-			if j.Type == element.ServiceTask || j.Type == element.UserTask {
-				id, err := s.GetTaskSpecUID(ctx, j.Execute)
-				if err != nil && errors2.Is(err, jetstream.ErrKeyNotFound) {
-					return fmt.Errorf("task %s is not registered: %w", j.Execute, err)
-				}
-				j.Version = &id
-
-				def, err := s.GetTaskSpecByUID(ctx, id)
-				if err != nil {
-					return fmt.Errorf("look up task spec for '%s': %w", j.Execute, err)
-				}
-
-				// Validate the input parameters
-				if def.Parameters != nil && def.Parameters.Input != nil {
-					for _, val := range def.Parameters.Input {
-						if !val.Mandatory {
-							continue
-						}
-						if _, ok := j.InputTransform[val.Name]; !ok {
-							return fmt.Errorf("mandatory input parameter %s was expected for service task %s", val.Name, j.Id)
-						}
-					}
-				}
-
-				// Validate the output parameters
-				// Collate all the variables from the output transforms
-				outVars := make(map[string]struct{})
-				for varN, exp := range j.OutputTransform {
-					vars, err := expression.GetVariables(ctx, s.exprEngine, exp)
-					if err != nil {
-						return fmt.Errorf("an error occurred getting the variables from the output expression for %s in service task %s", varN, j.Id)
-					}
-					// Take the variables and add them to the list
-					for _, i := range vars {
-						outVars[i.Name] = struct{}{}
-					}
-				}
-				if def.Parameters != nil && def.Parameters.Output != nil {
-					for _, val := range def.Parameters.Output {
-						if !val.Mandatory {
-							continue
-						}
-						if _, ok := outVars[val.Name]; !ok {
-							return fmt.Errorf("mandatory output parameter %s was expected for service task %s", val.Name, j.Id)
-						}
-					}
-				}
-
-				// Merge default retry policy.
-				if r := j.RetryBehaviour; r == nil { // No behaviour given in the BPMN
-					if def.Behaviour.DefaultRetry != nil { // Behaviour defined by
-						j.RetryBehaviour = def.Behaviour.DefaultRetry
-					}
-				} else {
-					retry := j.RetryBehaviour.Number
-					j.RetryBehaviour = def.Behaviour.DefaultRetry
-					if retry != 0 {
-						j.RetryBehaviour.Number = retry
-					}
-				}
-
-				// Check to make sure errors can't set variable values that are not handled.
-				if j.RetryBehaviour.DefaultExceeded.Action == model.RetryErrorAction_SetVariableValue {
-					if _, ok := outVars[j.RetryBehaviour.DefaultExceeded.Variable]; !ok {
-						return fmt.Errorf("retry exceeded output parameter %s was expected for service task %s, but is not handled", j.RetryBehaviour.DefaultExceeded.VariableValue, j.Id)
-					}
-				}
-
-				// Check to make sure workflow errors exist and are handled in the service task.
-				if j.RetryBehaviour.DefaultExceeded.Action == model.RetryErrorAction_ThrowWorkflowError {
-					errCode := j.RetryBehaviour.DefaultExceeded.ErrorCode
-					errIndex := slices.IndexFunc(wf.Errors, func(e *model.Error) bool { return e.Code == errCode })
-					if errIndex == -1 {
-						return fmt.Errorf("%s retry exceeded error code %s is not declared", j.Id, errCode)
-					}
-					wfErr := wf.Errors[errIndex]
-					handleIndex := slices.IndexFunc(j.Errors, func(e *model.CatchError) bool { return e.ErrorId == wfErr.Id })
-					if handleIndex == -1 {
-						return fmt.Errorf("%s retry exceeded error code %s can be thrown but is not handled", j.Id, errCode)
-					}
-				}
-
-				if err := svcTaskConsFn(ctx, id); err != nil {
-					return fmt.Errorf("ensure consumer for service task %s:%w", j.Execute, err)
-				}
-			}
-		}
-
-		_, err := wfProcessMappingFn(ctx, wf, i)
-		if err != nil {
-			return fmt.Errorf("store the process to workflow mapping: %w", err)
-		}
-	}
-	return nil
+	return s.workflowOperations.ProcessTasks(ctx, wf, svcTaskConsFn, wfProcessMappingFn)
 }
 
 // WorkflowProcessMappingFn defines the type of a function that creates a workflow to process mapping
@@ -937,25 +599,6 @@ type ServiceTaskConsumerFn func(ctx context.Context, id string) error
 
 // NoOpServiceTaskConsumerFn no op service task consumer fn
 func NoOpServiceTaskConsumerFn(_ context.Context, _ string) error {
-	return nil
-}
-
-// ensureServiceTaskConsumer creates or updates a service task consumer.
-func (s *Operations) ensureServiceTaskConsumer(ctx context.Context, uid string) error {
-	//TODO should this be in natsService???
-	ns := subj.GetNS(ctx)
-
-	jxCfg := jetstream.ConsumerConfig{
-		Durable:       "ServiceTask_" + ns + "_" + uid,
-		Description:   "",
-		FilterSubject: subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + uid,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		MemoryStorage: s.natsService.StorageType == jetstream.MemoryStorage,
-	}
-
-	if _, err := s.natsService.Js.CreateOrUpdateConsumer(ctx, "WORKFLOW", jxCfg); err != nil {
-		return fmt.Errorf("add service task consumer: %w", err)
-	}
 	return nil
 }
 
@@ -1364,59 +1007,9 @@ func (s *Operations) ListExecutionProcesses(ctx context.Context, id string) ([]s
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
-func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt) error {
-	//TODO should this be in natsService???
-	c := &publishOptions{}
-	for _, i := range opts {
-		i.Apply(c)
-	}
-	state.UnixTimeNano = time.Now().UnixNano()
-
-	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
-	msg.Header.Set(internal.EmbargoNatsHeader, strconv.Itoa(c.Embargo))
-	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
-	msg.Header.Set("Type", "*model.WorkflowState")
-	if c.headers != nil {
-		for k, v := range c.headers {
-			msg.Header.Set(k, v)
-		}
-	}
-	b, err := proto.Marshal(state)
-	if err != nil {
-		return fmt.Errorf("marshal proto during publish workflow state: %w", err)
-	}
-	msg.Data = b
-	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
-		return fmt.Errorf("add header to published workflow state: %w", err)
-	}
-
-	wrappedMessage := common.NewNatsMsgWrapper(msg)
-	for _, i := range s.sendMiddleware {
-		if err := i(ctx, wrappedMessage); err != nil {
-			return fmt.Errorf("apply middleware %s: %w", reflect.TypeOf(i), err)
-		}
-	}
-
-	if !trace.SpanContextFromContext(ctx).IsValid() {
-		msg.Header.Set("traceparent", state.TraceParent)
-	}
-
-	pubCtx, cancel := context.WithTimeout(ctx, s.publishTimeout)
-	defer cancel()
-	if c.ID == "" {
-		c.ID = ksuid.New().String()
-	}
-
-	if _, err := s.natsService.TxJS.PublishMsg(pubCtx, msg, jetstream.WithMsgID(c.ID)); err != nil {
-		log := logx.FromContext(ctx)
-		log.Error("publish message", "error", err, slog.String("nats.msg.id", c.ID), slog.Any("state", state), slog.String("subject", msg.Subject))
-		return fmt.Errorf("publish workflow state message: %w", err)
-	}
-
-	if stateName == subj.NS(messages.WorkflowJobUserTaskExecute, subj.GetNS(ctx)) {
-		if err := s.createUserTask(ctx, state); err != nil {
-			return fmt.Errorf("open user task during publish workflow state: %w", err)
-		}
+func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error {
+	if err := s.natsService.PublishWorkflowState(ctx, stateName, state, opts...); err != nil {
+		return fmt.Errorf("publish workflow state: %w", err)
 	}
 	return nil
 }
@@ -1444,24 +1037,8 @@ func (s *Operations) signaFatalError(ctx context.Context, state *model.WorkflowS
 
 // PublishMsg publishes a workflow message.
 func (s *Operations) PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error {
-	//TODO should this be in natsService???
-	msg := nats.NewMsg(subject)
-	b, err := proto.Marshal(sharMsg)
-	if err != nil {
-		return fmt.Errorf("marshal message for publishing: %w", err)
-	}
-	msg.Data = b
-	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
-		return fmt.Errorf("add header to published message: %w", err)
-	}
-	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
-	pubCtx, cancel := context.WithTimeout(ctx, s.publishTimeout)
-	defer cancel()
-	id := ksuid.New().String()
-	if _, err := s.natsService.TxJS.PublishMsg(ctx, msg, jetstream.WithMsgID(id)); err != nil {
-		log := logx.FromContext(pubCtx)
-		log.Error("publish message", "error", err, slog.String("nats.msg.id", id), slog.Any("msg", sharMsg), slog.String("subject", msg.Subject))
-		return fmt.Errorf("publish message: %w", err)
+	if err := s.natsService.PublishMsg(ctx, subject, sharMsg); err != nil {
+		return fmt.Errorf("publish msg: %w", err)
 	}
 	return nil
 }
@@ -1745,42 +1322,6 @@ func (s *Operations) DeprecateTaskSpec(ctx context.Context, uid []string) error 
 	return nil
 }
 
-func (s *Operations) populateMetadata(wf *model.Workflow) {
-	for _, process := range wf.Process {
-		process.Metadata = &model.Metadata{}
-		for _, elem := range process.Elements {
-			if elem.Type == element.TimedStartEvent {
-				process.Metadata.TimedStart = true
-			}
-		}
-	}
-}
-
-func (s *Operations) validateUniqueMessageNames(ctx context.Context, wf *model.Workflow) error {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	existingMessageTypes := map[string]struct{}{}
-	for _, msgType := range wf.Messages {
-		messageReceivers := &model.MessageReceivers{}
-		err := common.LoadObj(ctx, nsKVs.WfMsgTypes, msgType.Name, messageReceivers)
-
-		if err == nil && messageReceivers.AssociatedWorkflowName != wf.Name {
-			existingMessageTypes[msgType.Name] = struct{}{}
-		}
-	}
-	existingMessages := strings.Join(maps2.Keys(existingMessageTypes), ",")
-
-	if len(existingMessageTypes) > 0 {
-		return fmt.Errorf("these messages already exist for other workflows: %s", existingMessages)
-	}
-
-	return nil
-}
-
 // checkProcessTaskDeprecation checks if all the tasks in a process have not been deprecated.
 func (s *Operations) checkProcessTaskDeprecation(ctx context.Context, workflow *model.Workflow, processId string) error {
 	pr := workflow.Process[processId]
@@ -1963,7 +1504,7 @@ func (s *Operations) ListExecutableProcesses(ctx context.Context, wch chan<- *mo
 }
 
 // startJob launches a user/service task
-func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte, opts ...PublishOpt) error {
+func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte, opts ...natz.PublishOpt) error {
 	job.Execute = &el.Execute
 	// el.Version is only used for versioned tasks such as service tasks
 	if el.Version != nil {

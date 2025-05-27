@@ -13,14 +13,25 @@ import (
 	"gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"golang.org/x/exp/maps"
 	"golang.org/x/exp/slices"
 	"google.golang.org/protobuf/proto"
 )
 
+// TaskOperations is a struct off of which to hang varios svc task related opereations off of
+type TaskOperations struct {
+	natsService *natz.NatsService
+}
+
+// NewTaskOperations construct new Task Operations
+func NewTaskOperations(natsService *natz.NatsService) *TaskOperations {
+	return &TaskOperations{natsService: natsService}
+}
+
 // GetTaskSpecUID fetches
-func (s *Operations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
-	tskVer, err := s.GetTaskSpecVersions(ctx, name)
+func (to *TaskOperations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
+	tskVer, err := to.GetTaskSpecVersions(ctx, name)
 	if err != nil {
 		return "", fmt.Errorf("opening task spec versions: %w", err)
 	}
@@ -29,9 +40,9 @@ func (s *Operations) GetTaskSpecUID(ctx context.Context, name string) (string, e
 }
 
 // GetTaskSpecVersions fetches the versions of a given task spec name
-func (s *Operations) GetTaskSpecVersions(ctx context.Context, name string) (*model.TaskSpecVersions, error) {
+func (to *TaskOperations) GetTaskSpecVersions(ctx context.Context, name string) (*model.TaskSpecVersions, error) {
 	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
+	nsKVs, err := to.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
@@ -41,6 +52,55 @@ func (s *Operations) GetTaskSpecVersions(ctx context.Context, name string) (*mod
 		return nil, fmt.Errorf("opening task spec versions: %w", err)
 	}
 	return tskVer, nil
+}
+
+// GetTaskSpecByUID fetches a task spec from the database.
+func (to *TaskOperations) GetTaskSpecByUID(ctx context.Context, uid string) (*model.TaskSpec, error) {
+	ns := subj.GetNS(ctx)
+	nsKVs, err := to.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
+	}
+
+	spec := &model.TaskSpec{}
+	if err := common.LoadObj(ctx, nsKVs.WfTaskSpec, uid, spec); err != nil {
+		return nil, fmt.Errorf("loading task spec: %w", err)
+	}
+	return spec, nil
+}
+
+// ensureServiceTaskConsumer creates or updates a service task consumer.
+func (to *TaskOperations) ensureServiceTaskConsumer(ctx context.Context, uid string) error {
+	//TODO should this be in natsService???
+	ns := subj.GetNS(ctx)
+
+	jxCfg := jetstream.ConsumerConfig{
+		Durable:       "ServiceTask_" + ns + "_" + uid,
+		Description:   "",
+		FilterSubject: subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + uid,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
+	}
+
+	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, "WORKFLOW", jxCfg); err != nil {
+		return fmt.Errorf("add service task consumer: %w", err)
+	}
+	return nil
+}
+
+// GetTaskSpecUID fetches
+func (s *Operations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
+	return s.taskOperations.GetTaskSpecUID(ctx, name)
+}
+
+// GetTaskSpecByUID fetches a task spec from the database.
+func (s *Operations) GetTaskSpecByUID(ctx context.Context, uid string) (*model.TaskSpec, error) {
+	return s.taskOperations.GetTaskSpecByUID(ctx, uid)
+}
+
+// GetTaskSpecVersions fetches the versions of a given task spec name
+func (s *Operations) GetTaskSpecVersions(ctx context.Context, name string) (*model.TaskSpecVersions, error) {
+	return s.taskOperations.GetTaskSpecVersions(ctx, name)
 }
 
 // PutTaskSpec writes a task spec to the database.
@@ -56,7 +116,7 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 		return "", fmt.Errorf("put task spec: hash task: %w", err)
 	}
 	spec.Metadata.Uid = uid
-	if err := s.ensureServiceTaskConsumer(ctx, uid); err != nil {
+	if err := s.taskOperations.ensureServiceTaskConsumer(ctx, uid); err != nil {
 		return "", fmt.Errorf("ensure consumer for service task %s:%w", uid, err)
 	}
 
@@ -87,21 +147,6 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 	return uid, nil
 }
 
-// GetTaskSpecByUID fetches a task spec from the database.
-func (s *Operations) GetTaskSpecByUID(ctx context.Context, uid string) (*model.TaskSpec, error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	spec := &model.TaskSpec{}
-	if err := common.LoadObj(ctx, nsKVs.WfTaskSpec, uid, spec); err != nil {
-		return nil, fmt.Errorf("loading task spec: %w", err)
-	}
-	return spec, nil
-}
-
 // GetTaskSpecUsageByName produces a report of running and executable places where the task spec is in use.
 func (s *Operations) GetTaskSpecUsageByName(ctx context.Context, name string) (*model.TaskSpecUsageReport, error) {
 	ns := subj.GetNS(ctx)
@@ -110,7 +155,7 @@ func (s *Operations) GetTaskSpecUsageByName(ctx context.Context, name string) (*
 		return nil, fmt.Errorf("getKVs for ns %s: %w", ns, err)
 	}
 
-	taskSpecVersions, err := s.GetTaskSpecVersions(ctx, name)
+	taskSpecVersions, err := s.taskOperations.GetTaskSpecVersions(ctx, name)
 	if err != nil {
 		return nil, fmt.Errorf("get task spec versions: %w", err)
 	}
