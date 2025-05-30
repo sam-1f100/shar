@@ -6,14 +6,14 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
-	"github.com/stretchr/testify/assert"
-	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/messages"
 	"io"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"gitlab.com/shar-workflow/shar/model"
 
 	"github.com/segmentio/ksuid"
 
@@ -57,6 +57,7 @@ func TestBundle(t *testing.T) {
 	vars := model.NewVars()
 	vars.SetInt64("carried", 32768)
 	vars.SetString("errorCode", "")
+
 	// Launch the workflow
 	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: vars})
 	require.NoError(t, err)
@@ -83,8 +84,6 @@ func TestBundle(t *testing.T) {
 
 		time.Sleep(1 * time.Second)
 	}
-
-	tst.AssertExpectedKVKey(ns, messages.KvTracking, executionId, 20*time.Second, t)
 }
 
 func createArchive(files []string, buf io.Writer) error {

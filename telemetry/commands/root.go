@@ -3,12 +3,13 @@ package commands
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/ctxkey"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -73,7 +74,7 @@ var RootCmd = &cobra.Command{
 		if len(os.Args) > 1 && os.Args[1] == "--remove" {
 			// Attempt both in case one failed last time, and deal with errors after
 			err1 := js.DeleteConsumer(ctx, "WORKFLOW_TELEMETRY", "Tracing")
-			err2 := js.DeleteKeyValue(ctx, messages.KvTracking)
+			err2 := js.DeleteKeyValue(ctx, messages.KvTelemetry)
 			if err1 != nil {
 				panic(err1)
 			}

@@ -382,6 +382,7 @@ func runExecutions(ctx context.Context, d fatalErrorHandledHandlerDef, cl *clien
 	require.NoError(d.test, err)
 
 	for i, executionParam := range executionParams {
+
 		// Launch the workflow
 		executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processId, Vars: executionParam.startVars})
 		require.NoError(d.test, err)

@@ -91,9 +91,6 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processGeneralAbort(ctx); err != nil {
 		return fmt.Errorf("general abort handler: %w", err)
 	}
-	if err := s.processTracking(ctx); err != nil {
-		return fmt.Errorf("start tracking handler: %w", err)
-	}
 	if err := s.processWorkflowEvents(ctx); err != nil {
 		return fmt.Errorf("start workflow events handler: %w", err)
 	}
@@ -876,56 +873,6 @@ func (s *Engine) processTraversals(ctx context.Context) error {
 		return fmt.Errorf("traversal processor: %w", err)
 	}
 	return nil
-}
-
-func (s *Engine) processTracking(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "tracking", s.closing, "WORKFLOW.*.State.>", "Tracking", 1, s.receiveMiddleware, s.track, s.operations.SignalFatalErrorTeardown)
-	if err != nil {
-		return fmt.Errorf("tracking processor: %w", err)
-	}
-	return nil
-}
-
-func (s *Engine) track(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return false, fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	sj := msg.Subject()
-
-	switch {
-	case
-		strings.HasSuffix(sj, messages.StateExecutionExecute),
-		strings.HasSuffix(sj, messages.StateProcessExecute),
-		strings.HasSuffix(sj, messages.StateTraversalExecute),
-		strings.HasSuffix(sj, messages.StateActivityExecute),
-		strings.Contains(sj, messages.StateJobExecute):
-		st := &model.WorkflowState{}
-		if err := proto.Unmarshal(msg.Data(), st); err != nil {
-			return false, fmt.Errorf("unmarshal failed during tracking 'execute' event: %w", err)
-		}
-		if err := common.SaveObj(ctx, nsKVs.WfTracking, st.ExecutionId, st); err != nil {
-			return false, fmt.Errorf("save tracking information: %w", err)
-		}
-	case
-		strings.HasSuffix(sj, messages.StateExecutionComplete),
-		strings.HasSuffix(sj, messages.StateProcessComplete),
-		strings.HasSuffix(sj, messages.StateTraversalComplete),
-		strings.HasSuffix(sj, messages.StateActivityComplete),
-		strings.Contains(sj, messages.StateJobComplete):
-		st := &model.WorkflowState{}
-		if err := proto.Unmarshal(msg.Data(), st); err != nil {
-			return false, fmt.Errorf("unmarshall failed during tracking 'complete' event: %w", err)
-		}
-		if err := nsKVs.WfTracking.Delete(ctx, st.ExecutionId); err != nil {
-			return false, fmt.Errorf("delete workflow instance upon completion: %w", err)
-		}
-	default:
-
-	}
-	return true, nil
 }
 
 func (s *Engine) processCompletedJobs(ctx context.Context) error {

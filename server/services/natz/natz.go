@@ -4,6 +4,8 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"sync"
+
 	"github.com/goccy/go-yaml"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -11,7 +13,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"sync"
 )
 
 // NatsConfig holds the current nats configuration for SHAR.
@@ -52,7 +53,7 @@ type NamespaceKvs struct {
 	WfTaskSpecVer     jetstream.KeyValue
 	Wf                jetstream.KeyValue
 	WfVersion         jetstream.KeyValue
-	WfTracking        jetstream.KeyValue
+	WfTelemetry       jetstream.KeyValue
 	Job               jetstream.KeyValue
 	OwnerName         jetstream.KeyValue
 	OwnerID           jetstream.KeyValue
@@ -159,7 +160,7 @@ func initNamespacedKvs(ctx context.Context, ns string, js jetstream.JetStream, s
 	kvs := make(map[string]*jetstream.KeyValue)
 
 	kvs[namespace.PrefixWith(ns, messages.KvExecution)] = &nKvs.WfExecution
-	kvs[namespace.PrefixWith(ns, messages.KvTracking)] = &nKvs.WfTracking
+	kvs[namespace.PrefixWith(ns, messages.KvTelemetry)] = &nKvs.WfTelemetry
 	kvs[namespace.PrefixWith(ns, messages.KvDefinition)] = &nKvs.Wf
 	kvs[namespace.PrefixWith(ns, messages.KvJob)] = &nKvs.Job
 	kvs[namespace.PrefixWith(ns, messages.KvVersion)] = &nKvs.WfVersion

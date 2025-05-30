@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/client"
@@ -13,12 +14,6 @@ import (
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
 	"go.opentelemetry.io/otel/codes"
 
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	model2 "gitlab.com/shar-workflow/shar/internal/model"
-	"gitlab.com/shar-workflow/shar/server/messages"
-	"gitlab.com/shar-workflow/shar/telemetry/config"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -28,6 +23,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	model2 "gitlab.com/shar-workflow/shar/internal/model"
+	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/telemetry/config"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -463,67 +465,6 @@ func (s *Integration) GetNats() (*nats.Conn, error) {
 	return con, nil
 }
 
-// TrackingUpdatesFor sends to the received channel when tracking updates for a given namespace and execution id are received
-func (s *Integration) TrackingUpdatesFor(namespace string, executionId string, received chan struct{}, duration time.Duration, t *testing.T) {
-	jetStream, err := s.GetJetstream()
-	require.NoError(t, err)
-	ctx := context.Background()
-	timeOutChannel := time.After(duration)
-
-	for {
-		select {
-		case <-timeOutChannel:
-			assert.Fail(t, "failed to get "+messages.KvTracking+" update channel")
-		default:
-			kv, err := jetStream.KeyValue(ctx, ns.PrefixWith(namespace, messages.KvTracking))
-
-			if errors.Is(err, jetstream.ErrBucketNotFound) {
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-
-			watch, err := kv.Watch(ctx, executionId, jetstream.UpdatesOnly())
-			require.NoError(t, err)
-			<-watch.Updates()
-			received <- struct{}{}
-			return
-		}
-	}
-}
-
-// AssertExpectedKVKey waits for timeout for the existence of the expected key in the given kv and namespace.
-func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key string, timeout time.Duration, t *testing.T) {
-	jetStream, err := s.GetJetstream()
-	require.NoError(t, err)
-	ctx := context.Background()
-	timeOutChannel := time.After(timeout)
-	startTime := time.Now()
-
-	for {
-		kv, err := jetStream.KeyValue(ctx, ns.PrefixWith(namespace, kvName))
-
-		if errors.Is(err, jetstream.ErrBucketNotFound) {
-			time.Sleep(500 * time.Millisecond)
-			now := time.Now()
-			require.WithinDuration(t, startTime, now, timeout)
-			continue
-		}
-
-		watch, err := kv.Watch(ctx, key)
-		require.NoError(t, err)
-
-		select {
-		case <-timeOutChannel:
-			assert.Fail(t, "failed to get "+kvName+" update channel")
-			return
-		case kvEnt := <-watch.Updates():
-			if kvEnt != nil {
-				return
-			}
-		}
-	}
-}
-
 // WaitForChan waits for a chan T with a duration timeout and runs the provided assertion functions.
 func WaitForChan[T any](t *testing.T, c chan T, d time.Duration, assertions ...func(ele T)) {
 	select {
@@ -651,4 +592,92 @@ func (s *Integration) CreateContext(ctx context.Context, t *testing.T) (context.
 			trace.WithSpanKind(trace.SpanKindClient),
 		)
 	return newCtx, &TestContext{Span: span, t: t}
+}
+
+// Wiretap waits for a specific message type to be received
+type Wiretap struct {
+	con *nats.Conn
+	wt  chan *model.WorkflowState
+	sub *nats.Subscription
+	t   *testing.T
+}
+
+// Close shuts down a wiretap
+func (w *Wiretap) Close() {
+	err := w.sub.Unsubscribe()
+	if err != nil {
+		slog.Error(fmt.Sprintf("failed to unsubscribe wiretap: %v", err))
+	}
+	w.con.Close()
+}
+
+// AwaitReceived waits for a message on the wiretap,
+func (w *Wiretap) AwaitReceived(duration time.Duration) *model.WorkflowState {
+	var state *model.WorkflowState
+	select {
+	case <-time.After(duration):
+		assert.Fail(w.t, "timed out waiting for completion")
+		break
+	case state = <-w.wt:
+		assert.NotNil(w.t, state)
+	}
+	return state
+}
+
+// Wiretap creates a new message capture
+func (s *Integration) Wiretap(t *testing.T, ns string, sharSubject string) *Wiretap {
+	c, err := nats.Connect(s.NatsURL)
+	assert.NoError(t, err)
+	tap := make(chan *model.WorkflowState, 1)
+	wt := &Wiretap{con: c, wt: tap, t: t}
+	go func() {
+		for {
+			sub, err := c.Subscribe("WORKFLOW."+ns+sharSubject, func(msg *nats.Msg) {
+				var state model.WorkflowState
+				err := proto.Unmarshal(msg.Data, &state)
+				if err != nil {
+					t.Errorf("failed to unmarshal message: %v", err)
+				}
+				wt.wt <- &state
+			})
+			if err != nil {
+				t.Errorf("failed to subscribe to %s: %v", ns, err)
+			}
+			wt.sub = sub
+		}
+	}()
+	return wt
+}
+
+// AssertExpectedKVKey waits for timeout for the existence of the expected key in the given kv and namespace.
+func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key string, timeout time.Duration, t *testing.T) {
+	jetStream, err := s.GetJetstream()
+	require.NoError(t, err)
+	ctx := context.Background()
+	timeOutChannel := time.After(timeout)
+	startTime := time.Now()
+
+	for {
+		kv, err := jetStream.KeyValue(ctx, ns.PrefixWith(namespace, kvName))
+
+		if errors.Is(err, jetstream.ErrBucketNotFound) {
+			time.Sleep(500 * time.Millisecond)
+			now := time.Now()
+			require.WithinDuration(t, startTime, now, timeout)
+			continue
+		}
+
+		watch, err := kv.Watch(ctx, key)
+		require.NoError(t, err)
+
+		select {
+		case <-timeOutChannel:
+			assert.Fail(t, "failed to get "+kvName+" update channel")
+			return
+		case kvEnt := <-watch.Updates():
+			if kvEnt != nil {
+				return
+			}
+		}
+	}
 }

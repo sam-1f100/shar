@@ -64,7 +64,7 @@ func _TestSimpleStrongStruct(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	support.WaitForChan(t, d.trackingReceived, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)

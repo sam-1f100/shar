@@ -32,7 +32,7 @@ func main() {
 		"KV_default_" + messages.KvJob,
 		"KV_default_" + messages.KvVersion,
 		"KV_default_" + messages.KvDefinition,
-		"KV_default_" + messages.KvTracking,
+		"KV_default_" + messages.KvTelemetry,
 		"KV_default_" + messages.KvInstance,
 		"KV_default_" + messages.KvExecution,
 		"KV_default_" + messages.KvUserTask,

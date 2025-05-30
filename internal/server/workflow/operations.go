@@ -1150,10 +1150,7 @@ func (s *Operations) deleteExecution(ctx context.Context, state *model.WorkflowS
 	}
 
 	//TODO: Loop through all messages checking for process subscription and remove
-
-	if err := nsKVs.WfTracking.Delete(ctx, state.ExecutionId); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return fmt.Errorf("delete workflow tracking: %w", err)
-	}
+	
 	if err := s.PublishWorkflowState(ctx, messages.ExecutionTerminated, state); err != nil {
 		return fmt.Errorf("send workflow terminate message: %w", err)
 	}

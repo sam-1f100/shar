@@ -226,7 +226,7 @@ buckets:
       bucket: WORKFLOW_EXECUTION
       description: ""
   - nats-config:
-      bucket: WORKFLOW_TRACKING
+      bucket: WORKFLOW_TELEM
       description: ""
   - nats-config:
       bucket: WORKFLOW_OWNERID

@@ -7,14 +7,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/ctxkey"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"log/slog"
 	"os"
 	"strings"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/telemetry"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/nats-io/nats.go"
@@ -171,7 +172,7 @@ func (s *Server) Listen() error {
 
 	closer := make(chan struct{})
 
-	kv, err := s.js.KeyValue(ctx, namespace.PrefixWith(namespace.Default, messages.KvTracking))
+	kv, err := s.js.KeyValue(ctx, namespace.PrefixWith(namespace.Default, messages.KvTelemetry))
 	if err != nil {
 		return fmt.Errorf("listen failed to attach to tracking key value database: %w", err)
 	}

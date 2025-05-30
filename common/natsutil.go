@@ -5,9 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/ctxkey"
-	"gitlab.com/shar-workflow/shar/internal"
-	"gitlab.com/shar-workflow/shar/model"
 	"log/slog"
 	"maps"
 	"math/big"
@@ -16,6 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/internal"
+	"gitlab.com/shar-workflow/shar/model"
 
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
@@ -263,8 +264,6 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 	log := logx.FromContext(ctx)
 	receivers := make([]jetstream.MessagesContext, 0, concurrency)
 
-	var headerLock = sync.Mutex{}
-
 	for i := 0; i < concurrency; i++ {
 		// shared js.Consumer and consumer.Messages per unit of concurrency fails
 		// shared js.Consumer and shared consumer.Messages works
@@ -306,11 +305,11 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					log.Error("message fetch error", "error", err)
 					continue
 				}
-				headerLock.Lock()
+
 				ctx, err := header.FromMsgHeaderToCtx(ctx, m.Headers())
 				sharNamespaceHeader := m.Headers().Get(header.SharNamespace)
 				embargo := m.Headers().Get(internal.EmbargoNatsHeader)
-				headerLock.Unlock()
+
 				if x := sharNamespaceHeader; x == "" {
 					log.Error("message without namespace", slog.Any("subject", m.Subject()))
 					if err := m.Ack(); err != nil {
@@ -345,9 +344,9 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					service = svc.(string)
 				}
 				executeCtx, executeLog := logx.NatsMessageLoggingEntrypoint(context.WithValue(context.Background(), ctxkey.Service, service), "server", m.Headers())
-				headerLock.Lock()
+
 				executeCtx = header.Copy(ctx, executeCtx)
-				headerLock.Unlock()
+
 				executeCtx = subj.SetNS(executeCtx, sharNamespaceHeader)
 
 				for _, i := range middleware {
