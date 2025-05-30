@@ -482,11 +482,11 @@ func WaitForChan[T any](t *testing.T, c chan T, d time.Duration, assertions ...f
 // WaitForExpectedCompletions will wait up to timeout for expectedCompletions on the completion channel
 func WaitForExpectedCompletions(t *testing.T, expectedCompletions int, completion chan struct{}, timeout time.Duration) {
 	var c int
-	for i := 0; i < expectedCompletions; i++ {
+	for {
 		select {
 		case <-completion:
 			c = c + 1
-			if c == expectedCompletions-1 {
+			if c == expectedCompletions {
 				return
 			} else {
 				continue
