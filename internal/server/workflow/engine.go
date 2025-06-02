@@ -701,9 +701,6 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 				if joberr == nil {
 					j.Vars = state.Vars
 					j.Error = state.Error
-					if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowJobLaunchComplete, j); err != nil {
-						return fmt.Errorf("activity complete processor failed to publish job launch complete: %w", err)
-					}
 				}
 				if err := c.operations.DeleteJob(ctx, jobID); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
 					return fmt.Errorf("activity complete processor failed to delete job %s: %w", jobID, err)

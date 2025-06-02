@@ -79,10 +79,10 @@ func (d *testSubWorkflowHandlerDef) afterCallingSubProcess(_ context.Context, _ 
 }
 
 func (d *testSubWorkflowHandlerDef) duringSubProcess(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
-	x, err := vars.GetInt64("z")
+	z, err := vars.GetInt64("z")
 	require.NoError(d.t, err)
 	newVars := model.NewVars()
-	newVars.SetInt64("z", x+41)
+	newVars.SetInt64("z", z+41)
 	return newVars, nil
 }
 
