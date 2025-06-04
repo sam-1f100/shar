@@ -1051,28 +1051,6 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 			}
 		}
 		// Get a lock for this message subject
-		//TODO presumably this is so there is no contention over messages arriving near
-		// the same time for a given subject???
-		// Does this matter though??? we seem to only be interested in the count of messages on
-		// a subject which is a read operation on stream info...
-		// if 2 messages on the same subject are processed at the same time, do they really need
-		// the lock? It seems that the critical thing is the count of the messages on the subject,
-		// we aren't modifying state...
-		// ...
-		// although maybe it does matter...if the first message arrives, is processed by a
-		// client, the count satisfies the requirement and the recv function signals to continue
-		// processing, we probably don't want the second message to signal processing again...
-		// ...
-		// should the lock be the first thing in consume as opposed to the completion buffer check???
-		// what if 2 messages on the subject are processed at the exact same instant on separate consumer
-		// client instances???
-		// currently, both will pass the completionBuffer test, try getting a lock (of which one wins)
-		// first will proceed, invoke the recvFn (and continue) then attempt message cleanup.
-		// The second will then get the lock invoke the recvFn (and continue AGAIN) then attempt message cleanup...
-
-		//TODO any error that returns the function doesn't ack, so if the error keeps occurring, the
-		// consumer client will never make progress...
-
 		var granted bool
 		var lErr error
 

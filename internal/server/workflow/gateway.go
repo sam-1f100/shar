@@ -41,26 +41,8 @@ func (s *Engine) processGatewayActivation(ctx context.Context) error {
 		gwIID, _, _ := s.GetGatewayInstanceID(&job)
 		gw := &model.Gateway{}
 
-		//if job.ElementId == "Gateway_1ps8xyt" {
-		//	id := common.TrackingID(job.Id)
-		//	slog.Info("###gatewayConvergent", "id", id.ID(), "job.ExecutionId", job.ExecutionId, "job.ProcessInstanceId", job.ProcessInstanceId)
-		//}
-
 		if err := common.LoadObj(ctx, nsKVs.WfGateway, gwIID, gw); errors2.Is(err, jetstream.ErrKeyNotFound) {
 			return false, fmt.Errorf("%s could not load gateway information: %w", errors.Fn(), err)
-
-			//TODO why is there a special case for the first arrived gateway branch?
-			// different topics are published to but processed by the same consumer client code.
-			// Why is it important we know which branch arrived first???
-
-			//TODO! if we convert this to a nats wg, we could extract the gateway instance this
-			// element is closing and publish to the appropriate WORKFLOW.State.Execute.Gateway.<gwIID>
-			// subject.
-			// We'd probably also want to save the message received here to HISTORY
-			// the history entry could be of the format processInstanceId.trackingId.historyType
-			// the tracking id of each incoming message should be unique per incoming branch of a gateway
-			// we'd potentially need to add a new way to query the history kv to handle when we
-			// know processId and type, but not tracking id
 		} else if len(gw.Vars) == 1 { // first arrived branch
 			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowJobGatewayTaskExecute, &job); err != nil {
 				return false, fmt.Errorf("%s failed to execute gateway to KV: %w", errors.Fn(), err)
