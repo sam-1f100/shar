@@ -40,7 +40,6 @@ type Ops interface {
 	GetTaskSpecUsageByName(ctx context.Context, name string) (*model.TaskSpecUsageReport, error)
 	GetExecutableWorkflowIds(ctx context.Context) ([]string, error)
 	GetTaskSpecUsage(ctx context.Context, uid []string) (*model.TaskSpecUsageReport, error)
-	LoadWorkflow(ctx context.Context, model *model.Workflow) (string, error)
 	Launch(ctx context.Context, processId string, vars []byte, headers []byte) (string, string, error)
 	LaunchWithParent(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string) (string, string, error)
 	CancelProcessInstance(ctx context.Context, state *model.WorkflowState) error
@@ -48,10 +47,7 @@ type Ops interface {
 	CompleteServiceTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error
 	CompleteSendMessageTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error
 	CompleteUserTask(ctx context.Context, jobId string) error
-	ListWorkflows(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error)
 	ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error
-	GetWorkflow(ctx context.Context, workflowID string) (*model.Workflow, error)
-	StreamWorkflowVersions(ctx context.Context, workflowName string, wch chan<- *model.WorkflowVersion, errs chan<- error)
 	GetExecution(ctx context.Context, executionID string) (*model.Execution, error)
 	GetJob(ctx context.Context, trackingID string) (*model.WorkflowState, error)
 	DeleteJob(ctx context.Context, trackingID string) error
@@ -79,8 +75,6 @@ type Ops interface {
 	RetryActivity(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error
 	PersistFatalError(ctx context.Context, fatalError *model.FatalError) (bool, error)
 	DeleteFatalError(ctx context.Context, state *model.WorkflowState) error
-	DisableWorkflow(ctx context.Context, workflowName string) error
-	EnableWorkflow(ctx context.Context, workflowName string) error
 	ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error)
 	SaveUserTask(ctx context.Context, id string, v []byte, overwrite bool) error
 	OpenUserTask(ctx context.Context, id string, owner string) ([]byte, error)
@@ -125,11 +119,6 @@ func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfigu
 		gatewayOperations:  gatewayOperations,
 		taskOperations:     taskOperations,
 	}, nil
-}
-
-// LoadWorkflow loads a model.Process describing a workflow into the engine ready for execution.
-func (c *Operations) LoadWorkflow(ctx context.Context, model *model.Workflow) (string, error) {
-	return c.workflowOperations.LoadWorkflow(ctx, model)
 }
 
 // Launch starts a new instance of a workflow and returns an execution ID.
@@ -185,7 +174,7 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 	}
 
 	// get the last version of the workflow
-	wf, err := c.GetWorkflow(ctx, wfID)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, wfID)
 
 	if err != nil {
 		reterr = engineErr(ctx, "get workflow", err,
@@ -576,11 +565,6 @@ func (s *Operations) SaveUserTask(ctx context.Context, id string, b []byte, over
 	return nil
 }
 
-// ListWorkflows returns a list of all the workflows in SHAR.
-func (s *Operations) ListWorkflows(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error) {
-	s.workflowOperations.ListWorkflows(ctx, res, errs)
-}
-
 // ProcessTasks iterates over service tasks in the processes of a given workflow setting, validating them and setting their uid into their element definitions
 func (s *Operations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
 	return s.workflowOperations.ProcessTasks(ctx, wf, svcTaskConsFn, wfProcessMappingFn)
@@ -615,12 +599,6 @@ func forEachTimedStartElement(pr *model.Process, fn func(element *model.Element)
 	return nil
 }
 
-// GetWorkflow - retrieves a workflow model given its ID
-func (s *Operations) GetWorkflow(ctx context.Context, workflowID string) (*model.Workflow, error) {
-	// TODO eventually, we probably want to make client calls to this call directly to workflowOperations.GetWorkflow in a bid to decompose the massive Operations struct
-	return s.workflowOperations.GetWorkflow(ctx, workflowID)
-}
-
 // getWorkflowNameFor - get the worflow name a process is associated with
 func (s *Operations) getWorkflowNameFor(ctx context.Context, processId string) (string, error) {
 	ns := subj.GetNS(ctx)
@@ -638,28 +616,6 @@ func (s *Operations) getWorkflowNameFor(ctx context.Context, processId string) (
 	}
 }
 
-// StreamWorkflowVersions - send the versions of the workflow down the supplied channel
-func (s *Operations) StreamWorkflowVersions(ctx context.Context, workflowName string, wch chan<- *model.WorkflowVersion, errs chan<- error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get KVs for ns %s: %w", ns, err)
-		return
-	}
-
-	ver := &model.WorkflowVersions{}
-	if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
-		errs <- fmt.Errorf("load object: %w", errors.ErrWorkflowVersionNotFound)
-		return
-	} else if err != nil {
-		errs <- fmt.Errorf("load workflow from KV: %w", err)
-		return
-	}
-	for _, i := range ver.Version {
-		wch <- i
-	}
-}
-
 // createExecution given a workflow, starts a new execution and returns its ID
 func (s *Operations) createExecution(ctx context.Context, execution *model.Execution) (*model.Execution, error) {
 	executionID := ksuid.New().String()
@@ -674,7 +630,7 @@ func (s *Operations) createExecution(ctx context.Context, execution *model.Execu
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	wf, err := s.GetWorkflow(ctx, execution.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, execution.WorkflowId)
 
 	if err := common.SaveObj(ctx, nsKVs.WfExecution, executionID, execution); err != nil {
 		return nil, fmt.Errorf("save execution object to KV: %w", err)
@@ -1630,7 +1586,7 @@ func (s *Operations) GetCompensationOutputVariables(ctx context.Context, process
 // doesn't support the specified error code.
 func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState) error {
 	// get the workflow, so we can look up the error definitions
-	wf, err := c.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("get workflow definition for handle workflow error: %w", err)
 	}
@@ -1934,37 +1890,6 @@ func (s *Operations) DeleteFatalError(ctx context.Context, state *model.Workflow
 	err = common.Delete(ctx, kvsFor.WfFatalError, fatalErrorKey(state.WorkflowName, state.WorkflowId, state.ExecutionId, state.ProcessInstanceId, state.ElementId))
 	if err != nil {
 		return fmt.Errorf("delete fatal error: %w", err)
-	}
-
-	return nil
-}
-
-// DisableWorkflow stops a workflow from being launched
-func (s *Operations) DisableWorkflow(ctx context.Context, workflowName string) error {
-	isExecutionDisabled := true
-	return s.makeExecutable(ctx, workflowName, isExecutionDisabled)
-}
-
-// EnableWorkflow allows a workflow to be launched
-func (s *Operations) EnableWorkflow(ctx context.Context, workflowName string) error {
-	isExecutionDisabled := false
-	return s.makeExecutable(ctx, workflowName, isExecutionDisabled)
-}
-
-func (s *Operations) makeExecutable(ctx context.Context, workflowName string, isExecutionDisabled bool) error {
-	ns := subj.GetNS(ctx)
-	kvs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return fmt.Errorf("get kvs for makeExecutable %t: %w", isExecutionDisabled, err)
-	}
-
-	wfVersion := &model.WorkflowVersions{}
-	err = common.UpdateObj(ctx, kvs.WfVersion, workflowName, wfVersion, func(wfVersion *model.WorkflowVersions) (*model.WorkflowVersions, error) {
-		wfVersion.IsExecutionDisabled = isExecutionDisabled
-		return wfVersion, nil
-	})
-	if err != nil {
-		return fmt.Errorf("set makeExecutable %t: %w", isExecutionDisabled, err)
 	}
 
 	return nil

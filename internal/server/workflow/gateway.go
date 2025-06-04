@@ -99,7 +99,7 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 		return false, err
 	}
 	// Gateway logic
-	wf, err := s.operations.GetWorkflow(ctx, wfState.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, wfState.WorkflowId)
 	if err != nil {
 		return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("process gateway execute failed: %w", err)}
 	}

@@ -120,7 +120,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 							}
 							continue
 						}
-						wf, err := s.operations.GetWorkflow(ctx, pi.WorkflowId)
+						wf, err := s.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 						if err != nil {
 							log.Error("get workflow", "error", err)
 							continue

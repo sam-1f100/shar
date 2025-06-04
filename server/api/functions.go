@@ -49,7 +49,7 @@ func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsReq
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.ListWorkflows(ctx, res, errs)
+	s.workflowOperations.ListWorkflows(ctx, res, errs)
 }
 
 func (s *Endpoints) listUserTasks(ctx context.Context, req *model.ListUserTasksRequest, res chan<- *model.ListUserTasksResponse, errs chan<- error) {
@@ -207,7 +207,7 @@ func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRe
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize complete user task: %w", err2)
 	}
-	res, err := s.operations.LoadWorkflow(ctx, wf.Workflow)
+	res, err := s.workflowOperations.LoadWorkflow(ctx, wf.Workflow)
 	if err != nil {
 		return nil, fmt.Errorf("store workflow: %w", err)
 	}
@@ -289,7 +289,7 @@ func (s *Endpoints) getUserTask(ctx context.Context, req *model.GetUserTaskReque
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 	}
-	wf, err := s.operations.GetWorkflow(ctx, job.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {
 		return nil, fmt.Errorf("get user task failed to get workflow: %w", err)
 	}
@@ -322,7 +322,7 @@ func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkf
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.StreamWorkflowVersions(ctx, req.Name, wch, errs)
+	s.workflowOperations.StreamWorkflowVersions(ctx, req.Name, wch, errs)
 }
 
 func (s *Endpoints) getWorkflow(ctx context.Context, req *model.GetWorkflowRequest) (*model.GetWorkflowResponse, error) {
@@ -330,7 +330,7 @@ func (s *Endpoints) getWorkflow(ctx context.Context, req *model.GetWorkflowReque
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 	}
-	ret, err := s.operations.GetWorkflow(ctx, req.Id)
+	ret, err := s.workflowOperations.GetWorkflow(ctx, req.Id)
 	if err != nil {
 		return nil, fmt.Errorf("get workflow: %w", err)
 	}
@@ -587,7 +587,7 @@ func (s *Endpoints) disableWorkflow(ctx context.Context, req *model.DisableWorkf
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.operations.DisableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.DisableWorkflow(authCtx, req.WorkflowName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to disable workflow: %w", err)
 	}
@@ -601,7 +601,7 @@ func (s *Endpoints) enableWorkflow(ctx context.Context, req *model.EnableWorkflo
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.operations.EnableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.EnableWorkflow(authCtx, req.WorkflowName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to enable workflow: %w", err)
 	}

@@ -122,6 +122,28 @@ func (wfo *WorkflowOperations) LoadWorkflow(ctx context.Context, model *model.Wo
 	return wfID, nil
 }
 
+// StreamWorkflowVersions - send the versions of the workflow down the supplied channel
+func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workflowName string, wch chan<- *model.WorkflowVersion, errs chan<- error) {
+	ns := subj.GetNS(ctx)
+	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		errs <- fmt.Errorf("get KVs for ns %s: %w", ns, err)
+		return
+	}
+
+	ver := &model.WorkflowVersions{}
+	if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
+		errs <- fmt.Errorf("load object: %w", errors.ErrWorkflowVersionNotFound)
+		return
+	} else if err != nil {
+		errs <- fmt.Errorf("load workflow from KV: %w", err)
+		return
+	}
+	for _, i := range ver.Version {
+		wch <- i
+	}
+}
+
 // StoreWorkflow stores a workflow definition and returns a unique ID
 func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
 	err := wfo.validateUniqueProcessIdFor(ctx, wf)
@@ -447,5 +469,36 @@ func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workf
 			return fmt.Errorf("store the process to workflow mapping: %w", err)
 		}
 	}
+	return nil
+}
+
+// DisableWorkflow stops a workflow from being launched
+func (wfo *WorkflowOperations) DisableWorkflow(ctx context.Context, workflowName string) error {
+	isExecutionDisabled := true
+	return wfo.makeExecutable(ctx, workflowName, isExecutionDisabled)
+}
+
+// EnableWorkflow allows a workflow to be launched
+func (wfo *WorkflowOperations) EnableWorkflow(ctx context.Context, workflowName string) error {
+	isExecutionDisabled := false
+	return wfo.makeExecutable(ctx, workflowName, isExecutionDisabled)
+}
+
+func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName string, isExecutionDisabled bool) error {
+	ns := subj.GetNS(ctx)
+	kvs, err := wfo.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return fmt.Errorf("get kvs for makeExecutable %t: %w", isExecutionDisabled, err)
+	}
+
+	wfVersion := &model.WorkflowVersions{}
+	err = common.UpdateObj(ctx, kvs.WfVersion, workflowName, wfVersion, func(wfVersion *model.WorkflowVersions) (*model.WorkflowVersions, error) {
+		wfVersion.IsExecutionDisabled = isExecutionDisabled
+		return wfVersion, nil
+	})
+	if err != nil {
+		return fmt.Errorf("set makeExecutable %t: %w", isExecutionDisabled, err)
+	}
+
 	return nil
 }

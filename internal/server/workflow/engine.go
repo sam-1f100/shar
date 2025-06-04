@@ -38,6 +38,7 @@ type Engine struct {
 	natsService             *natz.NatsService
 	operations              *Operations
 	historyOperations       *HistoryOperations
+	workflowOperations      *WorkflowOperations
 	concurrency             int
 	allowOrphanServiceTasks bool
 	telCfg                  telemetry.Config
@@ -46,7 +47,7 @@ type Engine struct {
 }
 
 // NewEngine returns an instance of the core workflow engine.
-func NewEngine(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, options *option.ServerOptions) (*Engine, error) {
+func NewEngine(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, wfOperations *WorkflowOperations, options *option.ServerOptions) (*Engine, error) {
 	if options.Concurrency < 1 || options.Concurrency > 200 {
 		return nil, fmt.Errorf("invalid concurrency: %w", errors2.New("invalid concurrency set"))
 	}
@@ -57,6 +58,7 @@ func NewEngine(natsService *natz.NatsService, operations *Operations, historyOpe
 		natsService:             natsService,
 		operations:              operations,
 		historyOperations:       historyOperations,
+		workflowOperations:      wfOperations,
 		concurrency:             options.Concurrency,
 		allowOrphanServiceTasks: options.AllowOrphanServiceTasks,
 		telCfg:                  options.TelemetryConfig,
@@ -209,7 +211,7 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		ws.ElementType = target.Type
 		ws.ElementId = target.Id
 
-		if wf, err := c.operations.GetWorkflow(ctx, ws.WorkflowId); err != nil {
+		if wf, err := c.workflowOperations.GetWorkflow(ctx, ws.WorkflowId); err != nil {
 			return &errors.ErrWorkflowFatal{Err: fmt.Errorf("get workflow: %w", err)}
 		} else {
 			els := map[string]*model.Element{}
@@ -372,7 +374,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 	}
 
 	// get the corresponding workflow definition
-	workflow, err := c.operations.GetWorkflow(ctx, pi.WorkflowId)
+	workflow, err := c.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 	if err != nil {
 		return engineErr(ctx, "get workflow", err,
 			slog.String(keys.ExecutionID, pi.ExecutionId),
@@ -496,7 +498,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 			return engineErr(ctx, "start manual task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.MessageIntermediateThrowEvent:
-		wf, err := c.operations.GetWorkflow(ctx, pi.WorkflowId)
+		wf, err := c.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 		if err != nil {
 			return fmt.Errorf("get workflow for intermediate throw event: %w", err)
 		}
@@ -672,7 +674,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	}
 
 	// get the relevant workflow
-	wf, err := c.operations.GetWorkflow(ctx, pi.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 	if err != nil {
 		return engineErr(ctx, "fetch job workflow", err,
 			slog.String(keys.JobType, job.ElementType),
@@ -744,7 +746,7 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 		return fmt.Errorf("activity complete processor failed to get process instance: %w", pierr)
 	}
 
-	wf, err := c.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("activity complete processor failed to get workflow: %w", err)
 	}
@@ -802,7 +804,7 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 }
 
 func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState) error {
-	wf, err := c.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return &errors.ErrWorkflowFatal{Err: errors.ErrWorkflowNotFound}
 	}
@@ -821,7 +823,7 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.WorkflowState, execution *model.Execution, due int64) (bool, int, error) {
 	ctx, log := logx.ContextWith(ctx, "engine.timedExecuteProcessor")
 	slog.Info("timedExecuteProcessor")
-	wf, err := c.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		log.Error("get timer proto workflow", "error", err)
 		return true, 0, fmt.Errorf("get timer proto workflow: %w", err)
