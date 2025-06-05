@@ -7,52 +7,52 @@ package shar;
 //import "google/protobu f/any.proto";
 
 service Shar {
-  rpc StoreWorkflow (StoreWorkflowRequest) returns (StoreWorkflowResponse);
-  rpc CancelProcessInstance (CancelProcessInstanceRequest) returns (CancelProcessInstanceResponse);
-  rpc LaunchProcess (LaunchWorkflowRequest) returns (LaunchWorkflowResponse);
-  rpc ListWorkflows (ListWorkflowsRequest) returns (ListWorkflowsResponse);
-  rpc ListExecutionProcesses (ListExecutionProcessesRequest) returns (ListExecutionProcessesResponse);
-  rpc ListExecution (ListExecutionRequest) returns (ListExecutionResponse);
-  rpc SendMessage (SendMessageRequest) returns (SendMessageResponse);
-  rpc CompleteManualTask (CompleteManualTaskRequest) returns (CompleteManualTaskResponse);
-  rpc CompleteServiceTask (CompleteServiceTaskRequest) returns (CompleteServiceTaskResponse);
+  rpc StoreWorkflow (StoreWorkflowRequest) returns (StoreWorkflowResponse); // StoreWorkflow persists the bpmn model into shar
+  rpc CancelProcessInstance (CancelProcessInstanceRequest) returns (CancelProcessInstanceResponse); // CancelProcessInstance cancels the process instance given the process instance id
+  rpc LaunchProcess (LaunchWorkflowRequest) returns (LaunchWorkflowResponse);// LaunchProcess launches a new instance of the given process id with the given vars and headers
+  rpc ListWorkflows (ListWorkflowsRequest) returns (ListWorkflowsResponse); // ListWorkflows lists all bpmn workflows that have been stored in SHAR
+  rpc ListExecutionProcesses (ListExecutionProcessesRequest) returns (ListExecutionProcessesResponse); // ListExecutionProcesses lists all process instance ids associated with the given execution id
+  rpc ListExecution (ListExecutionRequest) returns (ListExecutionResponse); // ListExecution lists all currently running executions in SHAR for the given workflow name
+  rpc SendMessage (SendMessageRequest) returns (SendMessageResponse); // SendMessage will send a message for a given message name and correlation id. If correlation id is not supplied, it will look for a process id that is startable by message name and launch it.
+  rpc CompleteManualTask (CompleteManualTaskRequest) returns (CompleteManualTaskResponse); // CompleteManualTask completes a manual task for a given tracking id with the supplied vars
+  rpc CompleteServiceTask (CompleteServiceTaskRequest) returns (CompleteServiceTaskResponse); // CompleteServiceTask completes a service task for a given tracking id with the supplied vars
 
-  rpc ListUserTasks (ListUserTasksRequest) returns (ListUserTasksResponse);
-  rpc OpenUserTask (OpenUserTaskRequest) returns (OpenUserTaskResponse);
-  rpc SaveUserTask (SaveUserTaskRequest) returns (SaveUserTaskResponse);
-  rpc AbandonUserTask (AbandonUserTaskRequest) returns (AbandonUserTaskResponse);
-  rpc CompleteUserTask (CompleteUserTaskRequest) returns (CompleteUserTaskResponse);
+  rpc ListUserTasks (ListUserTasksRequest) returns (ListUserTasksResponse); // ListUserTasks lists user tasks for the given owner and group
+  rpc OpenUserTask (OpenUserTaskRequest) returns (OpenUserTaskResponse); // OpenUserTask opens a user task
+  rpc SaveUserTask (SaveUserTaskRequest) returns (SaveUserTaskResponse); // SaveUserTask saves a user task with the given vars
+  rpc AbandonUserTask (AbandonUserTaskRequest) returns (AbandonUserTaskResponse); // AbandonUserTask
+  rpc CompleteUserTask (CompleteUserTaskRequest) returns (CompleteUserTaskResponse); // CompleteUserTask completes the user task with the provided id
 
-  rpc GetUserTask (GetUserTaskRequest) returns (GetUserTaskResponse);
-  rpc HandleWorkflowError (HandleWorkflowErrorRequest) returns (HandleWorkflowErrorResponse);
-  rpc HandleWorkflowFatalError (HandleWorkflowFatalErrorRequest) returns (HandleWorkflowFatalErrorResponse);
-  rpc CompleteSendMessageTask (CompleteSendMessageRequest) returns (CompleteSendMessageResponse);
-  rpc GetWorkflowVersions (GetWorkflowVersionsRequest) returns (GetWorkflowVersionsResponse);
-  rpc GetWorkflow (GetWorkflowRequest) returns (GetWorkflowResponse);
-  rpc GetProcessInstanceStatus (GetProcessInstanceStatusRequest) returns (GetProcessInstanceStatusResponse);
-  rpc GetProcessHistory (GetProcessHistoryRequest) returns (GetProcessHistoryResponse);
-  rpc GetVersionInfo (GetVersionInfoRequest) returns (GetVersionInfoResponse);
-  rpc RegisterTask (RegisterTaskRequest) returns (RegisterTaskResponse);
-  rpc GetTaskSpec (GetTaskSpecRequest) returns (GetTaskSpecResponse);
-  rpc DeprecateServiceTask (DeprecateServiceTaskRequest) returns (DeprecateServiceTaskResponse);
-  rpc GetTaskSpecVersions (GetTaskSpecVersionsRequest) returns (GetTaskSpecVersionsResponse);
-  rpc GetTaskSpecUsage (GetTaskSpecUsageRequest) returns (GetTaskSpecUsageResponse);
-  rpc ListTaskSpecUIDs (ListTaskSpecUIDsRequest) returns (ListTaskSpecUIDsResponse);
-  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
-  rpc Log(LogRequest) returns (LogResponse);
-  rpc GetJob (GetJobRequest) returns (GetJobResponse);
-  rpc ResolveWorkflow (ResolveWorkflowRequest) returns (ResolveWorkflowResponse);
-  rpc RetryActivity (RetryActivityRequest) returns (RetryActivityResponse);
-  rpc DisableWorkflow (DisableWorkflowRequest) returns (DisableWorkflowResponse);
-  rpc EnableWorkflow (EnableWorkflowRequest) returns (EnableWorkflowResponse);
+  rpc GetUserTask (GetUserTaskRequest) returns (GetUserTaskResponse); // GetUserTask retrieves the user task with the given owner and tracking id
+  rpc HandleWorkflowError (HandleWorkflowErrorRequest) returns (HandleWorkflowErrorResponse); // HandleWorkflowError invokes bpmn error paths for a given task
+  rpc HandleWorkflowFatalError (HandleWorkflowFatalErrorRequest) returns (HandleWorkflowFatalErrorResponse); // HandleWorkflowFatalError triggers fatal error handling mechanisms for service tasks
+  rpc CompleteSendMessageTask (CompleteSendMessageRequest) returns (CompleteSendMessageResponse); // CompleteSendMessageTask accepts message send completion events from the client
+  rpc GetWorkflowVersions (GetWorkflowVersionsRequest) returns (GetWorkflowVersionsResponse); // GetWorkflowVersions retrieves workflow versions for the supplied bpmn workflow name
+  rpc GetWorkflow (GetWorkflowRequest) returns (GetWorkflowResponse); // GetWorkflow gets a workflow given its uuid
+  rpc GetProcessInstanceStatus (GetProcessInstanceStatusRequest) returns (GetProcessInstanceStatusResponse); // GetProcessInstanceStatus retrieves the currently executing element of the given process instance id
+  rpc GetProcessHistory (GetProcessHistoryRequest) returns (GetProcessHistoryResponse); // GetProcessHistory retrieves the element execution history of the given process instance id
+  rpc GetVersionInfo (GetVersionInfoRequest) returns (GetVersionInfoResponse); // GetVersionInfo gets version info of the server and minimum compatible client version
+  rpc RegisterTask (RegisterTaskRequest) returns (RegisterTaskResponse); // RegisterTask validates and register a service task specification
+  rpc GetTaskSpec (GetTaskSpecRequest) returns (GetTaskSpecResponse); // GetTaskSpec retrieves a task spec given the service task uid
+  rpc DeprecateServiceTask (DeprecateServiceTaskRequest) returns (DeprecateServiceTaskResponse); // DeprecateServiceTask deprecates a service task for the provided name given it is not part of an executing workflow/process instance
+  rpc GetTaskSpecVersions (GetTaskSpecVersionsRequest) returns (GetTaskSpecVersionsResponse); // GetTaskSpecVersions gets the versions of a service task of the given name
+  rpc GetTaskSpecUsage (GetTaskSpecUsageRequest) returns (GetTaskSpecUsageResponse); // GetTaskSpecUsage returns the process ids (and their workflow names) that reference the given service task uids
+  rpc ListTaskSpecUIDs (ListTaskSpecUIDsRequest) returns (ListTaskSpecUIDsResponse); // ListTaskSpecUIDs lists (optionally including deprecated) service tasks defined in SHAR
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse); // Heartbeat receives pings from SHAR clients for use with client telemetry metrics
+  rpc Log(LogRequest) returns (LogResponse); // Log publishes a message to the log subject
+  rpc GetJob (GetJobRequest) returns (GetJobResponse); // GetJob retreives a job by the provided job id
+  rpc ResolveWorkflow (ResolveWorkflowRequest) returns (ResolveWorkflowResponse); // ResolveWorkflow populates service task uids into the given processes service task elements
+  rpc RetryActivity (RetryActivityRequest) returns (RetryActivityResponse); // RetryActivity will retry a fatally errored service task of the provided process instance id with the given element id and vars. If the optional priorElementId is provided, the process will be retried from that element
+  rpc DisableWorkflow (DisableWorkflowRequest) returns (DisableWorkflowResponse); // DisableWorkflow will disable a workflow of the given name and prevent its processes from being launched
+  rpc EnableWorkflow (EnableWorkflowRequest) returns (EnableWorkflowResponse); // EnableWorkflow will re-enable the workflow of the given name
 }
 
 message StoreWorkflowRequest {
-  Workflow workflow = 1;
+  Workflow workflow = 1; // Workflow describes the bpmn processes
 }
 
 message StoreWorkflowResponse {
-  string WorkflowId = 1;
+  string WorkflowId = 1; // WorkflowId the id of the workflow
 }
 
 message CancelProcessInstanceResponse {

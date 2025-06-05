@@ -584,7 +584,7 @@ func (HandlingStrategy) EnumDescriptor() ([]byte, []int) {
 
 type StoreWorkflowRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Workflow      *Workflow              `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	Workflow      *Workflow              `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"` // Workflow describes the bpmn processes
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -628,7 +628,7 @@ func (x *StoreWorkflowRequest) GetWorkflow() *Workflow {
 
 type StoreWorkflowResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkflowId    string                 `protobuf:"bytes,1,opt,name=WorkflowId,proto3" json:"WorkflowId,omitempty"`
+	WorkflowId    string                 `protobuf:"bytes,1,opt,name=WorkflowId,proto3" json:"WorkflowId,omitempty"` // WorkflowId the id of the workflow
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

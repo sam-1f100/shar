@@ -45,7 +45,7 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointFn(s.Listener, "APIHandleWorkflowFatalError", messages.APIHandleWorkflowFatalError, func() *model.HandleWorkflowFatalErrorRequest { return &model.HandleWorkflowFatalErrorRequest{} }, s.handleWorkflowFatalError)
 	RegisterEndpointFn(s.Listener, "APICompleteSendMessageTask", messages.APICompleteSendMessageTask, func() *model.CompleteSendMessageRequest { return &model.CompleteSendMessageRequest{} }, s.completeSendMessageTask)
 	RegisterEndpointFn(s.Listener, "APIGetWorkflow", messages.APIGetWorkflow, func() *model.GetWorkflowRequest { return &model.GetWorkflowRequest{} }, s.getWorkflow)
-	RegisterEndpointFn(s.Listener, "APIGetProcessHistory", messages.APIGetVersionInfo, func() *model.GetVersionInfoRequest { return &model.GetVersionInfoRequest{} }, s.versionInfo)
+	RegisterEndpointFn(s.Listener, "APIGetVersionInfo", messages.APIGetVersionInfo, func() *model.GetVersionInfoRequest { return &model.GetVersionInfoRequest{} }, s.versionInfo)
 	RegisterEndpointFn(s.Listener, "APIRegisterTask", messages.APIRegisterTask, func() *model.RegisterTaskRequest { return &model.RegisterTaskRequest{} }, s.registerTask)
 	RegisterEndpointFn(s.Listener, "APIGetTaskSpec", messages.APIGetTaskSpec, func() *model.GetTaskSpecRequest { return &model.GetTaskSpecRequest{} }, s.getTaskSpec)
 	RegisterEndpointFn(s.Listener, "APIDeprecateServiceTask", messages.APIDeprecateServiceTask, func() *model.DeprecateServiceTaskRequest { return &model.DeprecateServiceTaskRequest{} }, s.deprecateServiceTask)
