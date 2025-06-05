@@ -38,6 +38,7 @@ type Engine struct {
 	natsService             *natz.NatsService
 	operations              *Operations
 	historyOperations       *HistoryOperations
+	workflowOperations      *WorkflowOperations
 	concurrency             int
 	allowOrphanServiceTasks bool
 	telCfg                  telemetry.Config
@@ -45,8 +46,8 @@ type Engine struct {
 	exprEngine              expression.Engine
 }
 
-// New returns an instance of the core workflow engine.
-func New(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, options *option.ServerOptions) (*Engine, error) {
+// NewEngine returns an instance of the core workflow engine.
+func NewEngine(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, wfOperations *WorkflowOperations, options *option.ServerOptions) (*Engine, error) {
 	if options.Concurrency < 1 || options.Concurrency > 200 {
 		return nil, fmt.Errorf("invalid concurrency: %w", errors2.New("invalid concurrency set"))
 	}
@@ -57,6 +58,7 @@ func New(natsService *natz.NatsService, operations *Operations, historyOperation
 		natsService:             natsService,
 		operations:              operations,
 		historyOperations:       historyOperations,
+		workflowOperations:      wfOperations,
 		concurrency:             options.Concurrency,
 		allowOrphanServiceTasks: options.AllowOrphanServiceTasks,
 		telCfg:                  options.TelemetryConfig,
@@ -193,39 +195,11 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 
 	elem := el[state.ElementId]
 
-	reciprocatedDivergentGateway := elem.Type == element.Gateway && elem.Gateway.Direction == model.GatewayDirection_divergent && elem.Gateway.ReciprocalId != ""
+	gatewayInstanceId := ksuid.New().String()
 
-	divergentGatewayReciprocalInstanceId := ksuid.New().String()
-
-	// Check traversals from a reciprocated divergent gateway
-	if reciprocatedDivergentGateway {
-		expectedPaths := make([]string, 0, len(targets))
-		for k := range targets {
-			expectedPaths = append(expectedPaths, k)
-		}
-		if state.GatewayExpectations == nil {
-			state.GatewayExpectations = make(map[string]*model.GatewayExpectations)
-		}
-		state.GatewayExpectations[divergentGatewayReciprocalInstanceId] = &model.GatewayExpectations{
-			ExpectedPaths: expectedPaths,
-		}
-
-		gw := &model.Gateway{
-			MetExpectations: make(map[string]string),
-			Vars:            [][]byte{state.Vars},
-			Visits:          0,
-		}
-		gwIID := divergentGatewayReciprocalInstanceId
-
-		ns := subj.GetNS(ctx)
-		nsKVs, err := c.natsService.KvsFor(ctx, ns)
-		if err != nil {
-			return fmt.Errorf("traverse get kvs for ns: %w", err)
-		}
-		if err := common.SaveObj(ctx, nsKVs.WfGateway, gwIID, gw); err != nil {
-			return fmt.Errorf("%s failed to save gateway to KV: %w", errors.Fn(), err)
-		}
-
+	err := c.handleGateway(ctx, elem, targets, state, gatewayInstanceId)
+	if err != nil {
+		return err
 	}
 
 	for branchID, elID := range targets {
@@ -237,7 +211,7 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		ws.ElementType = target.Type
 		ws.ElementId = target.Id
 
-		if wf, err := c.operations.GetWorkflow(ctx, ws.WorkflowId); err != nil {
+		if wf, err := c.workflowOperations.GetWorkflow(ctx, ws.WorkflowId); err != nil {
 			return &errors.ErrWorkflowFatal{Err: fmt.Errorf("get workflow: %w", err)}
 		} else {
 			els := map[string]*model.Element{}
@@ -245,26 +219,7 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 			ws.ElementName = els[ws.ElementId].Name
 		}
 
-		// Check traversals that lead to solitary convergent gateways
-		if target.Type == element.Gateway && target.Gateway.Direction == model.GatewayDirection_convergent && target.Gateway.ReciprocalId == "" {
-			if ws.SatisfiesGatewayExpectation == nil {
-				ws.SatisfiesGatewayExpectation = make(map[string]*model.SatisfiesGateway)
-			}
-			if _, ok := ws.SatisfiesGatewayExpectation[target.Id]; !ok {
-				ws.SatisfiesGatewayExpectation[target.Id] = &model.SatisfiesGateway{InstanceTracking: make([]string, 0)}
-			}
-			ws.SatisfiesGatewayExpectation[target.Id].InstanceTracking = append(ws.SatisfiesGatewayExpectation[target.Id].InstanceTracking, "-,"+branchID)
-		}
-
-		if reciprocatedDivergentGateway {
-			if ws.SatisfiesGatewayExpectation == nil {
-				ws.SatisfiesGatewayExpectation = make(map[string]*model.SatisfiesGateway)
-			}
-			if _, ok := ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId]; !ok {
-				ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId] = &model.SatisfiesGateway{InstanceTracking: make([]string, 0)}
-			}
-			ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId].InstanceTracking = append(ws.SatisfiesGatewayExpectation[elem.Gateway.ReciprocalId].InstanceTracking, divergentGatewayReciprocalInstanceId+","+branchID)
-		}
+		setTraversedGatewayPath(target, ws, branchID, gatewayInstanceId, elem)
 
 		if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowTraversalExecute, ws); err != nil {
 			log.Error("publish workflow state", "error", err)
@@ -272,6 +227,72 @@ func (c *Engine) traverse(ctx context.Context, _ *model.ProcessInstance, trackin
 		}
 	}
 	return nil
+}
+
+func setTraversedGatewayPath(target *model.Element, ws *model.WorkflowState, branchID string, gatewayInstanceId string, elem *model.Element) {
+	// Check traversals that lead to solitary convergent gateways
+	if target.Type == element.Gateway && target.Gateway.Direction == model.GatewayDirection_convergent && target.Gateway.ReciprocalId == "" {
+		if ws.TraversedGatewayPaths == nil {
+			ws.TraversedGatewayPaths = make(map[string]*model.TraversedGatewayPath)
+		}
+		convergentGatewayId := target.Id
+		if _, ok := ws.TraversedGatewayPaths[convergentGatewayId]; !ok {
+			ws.TraversedGatewayPaths[target.Id] = &model.TraversedGatewayPath{}
+		}
+		ws.TraversedGatewayPaths[convergentGatewayId].PathId = branchID
+		ws.TraversedGatewayPaths[convergentGatewayId].ConvergentGatewayElementId = convergentGatewayId
+		ws.TraversedGatewayPaths[convergentGatewayId].GatewayInstanceId = gatewayInstanceId
+	}
+
+	if isReciprocatedDivergentGateway(elem) {
+		if ws.TraversedGatewayPaths == nil {
+			ws.TraversedGatewayPaths = make(map[string]*model.TraversedGatewayPath)
+		}
+		convergentGatewayId := elem.Gateway.ReciprocalId
+		if _, ok := ws.TraversedGatewayPaths[convergentGatewayId]; !ok {
+			ws.TraversedGatewayPaths[convergentGatewayId] = &model.TraversedGatewayPath{}
+		}
+		ws.TraversedGatewayPaths[convergentGatewayId].PathId = branchID
+		ws.TraversedGatewayPaths[convergentGatewayId].ConvergentGatewayElementId = convergentGatewayId
+		ws.TraversedGatewayPaths[convergentGatewayId].GatewayInstanceId = gatewayInstanceId
+	}
+}
+
+func (c *Engine) handleGateway(ctx context.Context, elem *model.Element, targets map[string]string, state *model.WorkflowState, gatewayInstanceId string) error {
+	// Check traversals from a reciprocated divergent gateway
+	if isReciprocatedDivergentGateway(elem) {
+		expectedPaths := make([]string, 0, len(targets))
+		for k := range targets {
+			expectedPaths = append(expectedPaths, k)
+		}
+		if state.GatewayInstancePaths == nil {
+			state.GatewayInstancePaths = make(map[string]*model.GatewayPaths)
+		}
+		state.GatewayInstancePaths[gatewayInstanceId] = &model.GatewayPaths{
+			ExpectedPaths: expectedPaths,
+		}
+
+		gw := &model.Gateway{
+			MetExpectations: make(map[string]string),
+			Vars:            [][]byte{state.Vars},
+			Visits:          0,
+		}
+		ns := subj.GetNS(ctx)
+		nsKVs, err := c.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			return fmt.Errorf("traverse get kvs for ns: %w", err)
+		}
+
+		if err := common.SaveObj(ctx, nsKVs.WfGateway, gatewayInstanceId, gw); err != nil {
+			return fmt.Errorf("%s failed to save gateway to KV: %w", errors.Fn(), err)
+		}
+
+	}
+	return nil
+}
+
+func isReciprocatedDivergentGateway(elem *model.Element) bool {
+	return elem.Type == element.Gateway && elem.Gateway.Direction == model.GatewayDirection_divergent && elem.Gateway.ReciprocalId != ""
 }
 
 // activityStartProcessor handles the behaviour of each BPMN element
@@ -293,7 +314,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 	}
 
 	// get the corresponding workflow definition
-	workflow, err := c.operations.GetWorkflow(ctx, pi.WorkflowId)
+	workflow, err := c.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 	if err != nil {
 		return engineErr(ctx, "get workflow", err,
 			slog.String(keys.ExecutionID, pi.ExecutionId),
@@ -356,7 +377,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 				}
 				ut = dur.Shift(ut)
 			}
-			err = c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowElementTimedExecute, subj.GetNS(ctx)), timerState, WithEmbargo(int(ut.UnixNano())))
+			err = c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowElementTimedExecute, subj.GetNS(ctx)), timerState, natz.WithEmbargo(int(ut.UnixNano())))
 			if err != nil {
 				return fmt.Errorf("publish timed execute during activity start: %w", err)
 			}
@@ -408,12 +429,16 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err := c.operations.startJob(ctx, messages.WorkflowJobUserTaskExecute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start user task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
+		if err := c.operations.createUserTask(ctx, newState); err != nil {
+			return fmt.Errorf("open user task during publish workflow state: %w", err)
+		}
+
 	case element.ManualTask:
 		if err := c.operations.startJob(ctx, messages.WorkflowJobManualTaskExecute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start manual task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.MessageIntermediateThrowEvent:
-		wf, err := c.operations.GetWorkflow(ctx, pi.WorkflowId)
+		wf, err := c.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 		if err != nil {
 			return fmt.Errorf("get workflow for intermediate throw event: %w", err)
 		}
@@ -476,7 +501,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskExecute, subj.GetNS(ctx)), newState); err != nil {
 			return fmt.Errorf("publish timer task execute job: %w", err)
 		}
-		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskComplete, subj.GetNS(ctx)), newState, WithEmbargo(embargo)); err != nil {
+		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskComplete, subj.GetNS(ctx)), newState, natz.WithEmbargo(embargo)); err != nil {
 			return fmt.Errorf("publish timer task execute complete: %w", err)
 		}
 	case element.EndEvent:
@@ -589,7 +614,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	}
 
 	// get the relevant workflow
-	wf, err := c.operations.GetWorkflow(ctx, pi.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 	if err != nil {
 		return engineErr(ctx, "fetch job workflow", err,
 			slog.String(keys.JobType, job.ElementType),
@@ -661,7 +686,7 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 		return fmt.Errorf("activity complete processor failed to get process instance: %w", pierr)
 	}
 
-	wf, err := c.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("activity complete processor failed to get workflow: %w", err)
 	}
@@ -669,20 +694,6 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 	els := common.ElementTable(wf)
 	newID := common.TrackingID(state.Id).Pop()
 	el := els[state.ElementId]
-	// intermediateLinkCatchEvent - manually attach outbound connections.
-	if el.Type == element.LinkIntermediateThrowEvent {
-		var target *model.Element
-		for _, elTest := range els {
-			if elTest.Type == element.LinkIntermediateCatchEvent && elTest.Execute == el.Execute {
-				target = elTest
-				break
-			}
-		}
-		if target == nil {
-			return &errors.ErrWorkflowFatal{Err: errors2.New("corresponding catch not found")}
-		}
-		el.Outbound = &model.Targets{Target: []*model.Target{{Target: target.Id}}}
-	}
 	if pierr == nil {
 		if err = c.traverse(ctx, pi, newID, el.Outbound, els, state); errors.IsWorkflowFatal(err) {
 			log.Error("workflow fatally terminated whilst traversing", "error", err, slog.String(keys.ProcessInstanceID, pi.ProcessInstanceId), slog.String(keys.WorkflowID, pi.WorkflowId), slog.String(keys.ElementID, state.ElementId))
@@ -733,7 +744,7 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 }
 
 func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState) error {
-	wf, err := c.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return &errors.ErrWorkflowFatal{Err: errors.ErrWorkflowNotFound}
 	}
@@ -752,7 +763,7 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.WorkflowState, execution *model.Execution, due int64) (bool, int, error) {
 	ctx, log := logx.ContextWith(ctx, "engine.timedExecuteProcessor")
 	slog.Info("timedExecuteProcessor")
-	wf, err := c.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		log.Error("get timer proto workflow", "error", err)
 		return true, 0, fmt.Errorf("get timer proto workflow: %w", err)

@@ -1,7 +1,6 @@
 package linter
 
 import (
-	errors2 "errors"
 	"fmt"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
@@ -41,18 +40,7 @@ func findProcessStarts(process *model.Process) []*model.Element {
 
 func directedColouredTraverse(el *model.Element, visited map[string]*model.Element, instruction *directedTraversalInstruction, index map[string]*model.Element) error {
 	targets := make([]string, 0)
-	if el.Type == element.LinkIntermediateThrowEvent {
-		var target *model.Element
-		for _, srch := range index {
-			if srch != el && srch.Execute == el.Execute {
-				target = el
-			}
-		}
-		if target == nil {
-			return fmt.Errorf("find element referred to in %s %s(%s): %w", el.Type, el.Name, el.Id, errors2.New("link references non-existent target"))
-		}
-		targets = append(targets, target.Id)
-	} else if el.Outbound != nil {
+	if el.Outbound != nil {
 		for _, t := range el.Outbound.Target {
 			targets = append(targets, t.Target)
 		}
