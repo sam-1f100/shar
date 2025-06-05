@@ -32,20 +32,20 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	}
 	msgs := make(map[string]string)
 	errs := make(map[string]string)
-	doc, err := xmlquery.Parse(bytes.NewReader(raw))
+	bpmnDoc, err := xmlquery.Parse(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("parse xml: %w", err)
 	}
 
 	///TODO: Align namespace for the parse (the aliases are used in the XML navigation instead of the namespaces)
 
-	prXmls := doc.SelectElements("//bpmn:process")
+	prXmls := bpmnDoc.SelectElements("//bpmn:process")
 	wf := &model.Workflow{
 		Name:             name,
 		Process:          make(map[string]*model.Process, len(prXmls)),
 		MessageReceivers: make(map[string]*model.MessageReceivers),
 	}
-	if collaboration := doc.SelectElements("//bpmn:collaboration"); len(collaboration) > 0 {
+	if collaboration := bpmnDoc.SelectElements("//bpmn:collaboration"); len(collaboration) > 0 {
 		if err := parseCollaboration(wf, collaboration[0]); err != nil {
 			return nil, fmt.Errorf("parse collaboration: %w", err)
 		}
@@ -56,13 +56,21 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		pr := &model.Process{
 			Elements: make([]*model.Element, 0),
 		}
-		msgXML := doc.SelectElements("//bpmn:message")
-		errXML := doc.SelectElements("//bpmn:error")
+		msgXML := bpmnDoc.SelectElements("//bpmn:message")
+		errXML := bpmnDoc.SelectElements("//bpmn:error")
 		pr.Id = prXML.SelectAttr("id")
-		if err := parseProcess(doc, wf, prXML, pr, msgXML, errXML, msgs, errs); err != nil {
+		if err := parseProcess(bpmnDoc, wf, prXML, pr, msgXML, errXML, msgs, errs); err != nil {
 			return nil, fmt.Errorf("parse process: %w", err)
 		}
 		wf.Process[pr.Id] = pr
+	}
+
+	elementsById := common.ElementTable(wf)
+	for _, e := range elementsById {
+		err = element.AttachLinkElementOutbounds(e, elementsById)
+		if err != nil {
+			return nil, fmt.Errorf("attach link elements: %w", err)
+		}
 	}
 
 	if err := tagWorkflow(wf); err != nil {
@@ -82,7 +90,11 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	for _, process := range wf.Process {
 		elesById := make(map[string]*model.Element)
 		common.IndexProcessElements(process.Elements, elesById)
-		findConvergentGatewayOutputTransforms(elesById, populateConvergentGatewayOutputTransforms)
+
+		err = processElements(elesById)
+		if err != nil {
+			return nil, fmt.Errorf("populate element gateway relationships: %w", err)
+		}
 	}
 	compressed, err := compress(raw)
 	if err != nil {
@@ -91,6 +103,125 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	wf.GzipSource = compressed
 	wf.Name = name
 	return wf, nil
+}
+
+type elementContext struct {
+	withinGateways                  map[string]string
+	convergentGatewayElementOutputs map[string]map[string]string
+}
+
+func (ec elementContext) deepCopy() elementContext {
+	cpy := elementContext{withinGateways: make(map[string]string), convergentGatewayElementOutputs: ec.convergentGatewayElementOutputs}
+
+	//if we don't do this, future context changes/deletes will incorrectly
+	//remove gateway entries for the other branches of a divergent gateway
+	for convergentGatewayElementId, v := range ec.withinGateways {
+		cpy.withinGateways[convergentGatewayElementId] = v
+	}
+
+	return cpy
+}
+
+type elementHandler func(ele *model.Element, ec elementContext) (elementContext, error)
+
+func gatewayElementHandler(ele *model.Element, ec elementContext) (elementContext, error) {
+	if ele.Type == element.Gateway {
+		if ele.Gateway.Direction == model.GatewayDirection_divergent {
+			convergentGatewayElementId := ele.Gateway.ReciprocalId
+			ec.withinGateways[convergentGatewayElementId] = ""
+			ec.convergentGatewayElementOutputs[convergentGatewayElementId] = make(map[string]string)
+		}
+		if ele.Gateway.Direction == model.GatewayDirection_convergent {
+			delete(ec.withinGateways, ele.Id)
+
+			//populate output transforms into convergent gateway here
+			if ele.OutputTransform == nil {
+				ele.OutputTransform = make(map[string]string)
+			}
+			elementOutputs := ec.convergentGatewayElementOutputs[ele.Id]
+			for elementOutputName, expr := range elementOutputs {
+				ele.OutputTransform[elementOutputName] = expr
+			}
+		}
+	} else {
+		ele.WithinGateways = ec.withinGateways
+		if len(ec.withinGateways) > 0 {
+			//collect outputs of elements within gateways
+			for convergentGatewayId := range ec.withinGateways {
+				var gatewayElementOutputs map[string]string
+				var ok bool
+				if gatewayElementOutputs, ok = ec.convergentGatewayElementOutputs[convergentGatewayId]; !ok {
+					gatewayElementOutputs = make(map[string]string)
+					ec.convergentGatewayElementOutputs[convergentGatewayId] = gatewayElementOutputs
+				}
+				for outputVarName, expr := range ele.OutputTransform {
+					gatewayElementOutputs[outputVarName] = expr
+				}
+			}
+		}
+	}
+
+	return ec, nil
+}
+
+type visitedElement struct {
+	id          string
+	elementType string
+}
+
+func processElements(elesById map[string]*model.Element) error {
+	startEvents := findStartEvent(elesById)
+
+	geh := gatewayElementHandler
+	ec := elementContext{withinGateways: make(map[string]string), convergentGatewayElementOutputs: make(map[string]map[string]string)}
+	visitedElements := make(map[string]visitedElement)
+	for _, startEvent := range startEvents {
+		err := traverse(startEvent, elesById, visitedElements, ec, geh)
+		if err != nil {
+			return fmt.Errorf("traversing process elements: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func traverse(ele *model.Element, elesById map[string]*model.Element, visitedElements map[string]visitedElement, ec elementContext, elementHandler elementHandler) error {
+	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent {
+		return nil
+	}
+	if visited, alreadyVisited := visitedElements[ele.Id]; alreadyVisited && visited.elementType != element.Gateway { //handle cycles
+		return nil
+	} else {
+		visitedElements[ele.Id] = visitedElement{id: ele.Id, elementType: ele.Type}
+	}
+
+	ec, err := elementHandler(ele, ec)
+	if err != nil {
+		return fmt.Errorf("handling element '%s': err: %w", ele.Type, err)
+	}
+
+	for _, target := range ele.Outbound.Target {
+		eleId := target.Target
+		nextElement := elesById[eleId]
+
+		newElementContext := ec.deepCopy()
+		err := traverse(nextElement, elesById, visitedElements, newElementContext, elementHandler)
+		if err != nil {
+			return fmt.Errorf("traversing elements in process: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func findStartEvent(elesById map[string]*model.Element) []*model.Element {
+	var startElements []*model.Element
+	for _, el := range elesById {
+		if el.Type == element.StartEvent || el.Type == element.TimedStartEvent {
+			startElements = append(startElements, el)
+		}
+	}
+	return startElements
 }
 
 func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error {
@@ -116,77 +247,66 @@ func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error 
 	return nil
 }
 
-func parseProcess(doc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, pr *model.Process, msgXML []*xmlquery.Node, errXML []*xmlquery.Node, msgs map[string]string, errs map[string]string) error {
+func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, pr *model.Process, msgXML []*xmlquery.Node, errXML []*xmlquery.Node, msgs map[string]string, errs map[string]string) error {
 	if msgXML != nil {
-		if err := parseMessages(doc, wf, msgXML, msgs); err != nil {
+		if err := parseMessages(bpmnDoc, wf, msgXML, msgs); err != nil {
 			return fmt.Errorf("parse messages: %w", err)
 		}
 	}
-	for _, i := range prXML.SelectElements("*") {
-		if err := parseElements(doc, wf, pr, i, msgs, errs); err != nil {
+	for _, processElement := range prXML.SelectElements("*") {
+		if err := parseElements(bpmnDoc, wf, pr, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("failed to parse elements: %w", err)
 		}
 	}
 
 	if errXML != nil {
-		parseErrors(doc, wf, errXML, errs)
+		parseErrors(bpmnDoc, wf, errXML, errs)
 	}
-	for _, i := range prXML.SelectElements("//bpmn:boundaryEvent") {
+	for _, boundaryEvent := range prXML.SelectElements("//bpmn:boundaryEvent") {
 		els := make(map[string]*model.Element)
 		common.IndexProcessElements(pr.Elements, els)
-		if err := parseBoundaryEvent(doc, i, pr, els); err != nil {
+		if err := parseBoundaryEvent(bpmnDoc, boundaryEvent, pr, els); err != nil {
 			return fmt.Errorf("parsing boundary events: %w", err)
 		}
 	}
 	return nil
 }
 
-func populateConvergentGatewayOutputTransforms(convergentGatewayOutboundTransform map[string]string, convergentGatewayId string, elesById map[string]*model.Element) {
-	convergentGateway := elesById[convergentGatewayId]
-	convergentGateway.OutputTransform = make(map[string]string, len(convergentGatewayOutboundTransform))
-	for k, v := range convergentGatewayOutboundTransform {
-		convergentGateway.OutputTransform[k] = v
-	}
-}
+func findAllElementsWithinGateways(elesById map[string]*model.Element) map[string]map[string]struct{} {
+	convergentGatewayBranchElementIds := make(map[string]map[string]struct{})
 
-func findConvergentGatewayOutputTransforms(elesById map[string]*model.Element, convergentGatewayOutboundTransformHandlerFn func(map[string]string, string, map[string]*model.Element)) {
-	inclusiveDivergentConvergentGateways := make(map[string]string)
-	for _, e := range elesById {
-		if e.Type == element.Gateway && e.Gateway.Direction == model.GatewayDirection_convergent {
-			convergentGatewayId := e.Id
-			divergentGatewayId := e.Gateway.ReciprocalId
-			inclusiveDivergentConvergentGateways[divergentGatewayId] = convergentGatewayId
+	divergentConvergentGateways := make(map[string]string)
+	for _, ele := range elesById {
+		if ele.Type == element.Gateway && ele.Gateway.Direction == model.GatewayDirection_convergent {
+			convergentGatewayId := ele.Id
+			divergentGatewayId := ele.Gateway.ReciprocalId
+			divergentConvergentGateways[divergentGatewayId] = convergentGatewayId
 		}
 	}
 
-	for divergentGatewayId, convergentGatewayId := range inclusiveDivergentConvergentGateways {
+	for divergentGatewayId, convergentGatewayId := range divergentConvergentGateways {
 		divergentGateway := elesById[divergentGatewayId]
 
-		convergentGatewayOutboundTransform := make(map[string]string)
-		findGatewayBranchOutputTransforms(convergentGatewayOutboundTransform, divergentGateway, convergentGatewayId, elesById)
+		gatewayElementIdsOnAllBranches := make(map[string]struct{})
+		findGatewayBranchElements(divergentGateway, convergentGatewayId, gatewayElementIdsOnAllBranches, elesById)
 
-		convergentGatewayOutboundTransformHandlerFn(convergentGatewayOutboundTransform, convergentGatewayId, elesById)
+		convergentGatewayBranchElementIds[convergentGatewayId] = gatewayElementIdsOnAllBranches
 	}
 
+	return convergentGatewayBranchElementIds
 }
 
-func findGatewayBranchOutputTransforms(outboundTransform map[string]string, el *model.Element, convergentGatewayId string, elesById map[string]*model.Element) {
+func findGatewayBranchElements(el *model.Element, convergentGatewayId string, gatewayBranchElementIds map[string]struct{}, elesById map[string]*model.Element) {
 	for _, target := range el.Outbound.Target {
 		targetEle := elesById[target.Target]
-
-		if targetEle.OutputTransform != nil {
-			for k, v := range targetEle.OutputTransform {
-				outboundTransform[k] = v
-			}
-		}
+		gatewayBranchElementIds[targetEle.Id] = struct{}{}
 
 		if targetEle.Id == convergentGatewayId {
 			return
 		} else {
-			findGatewayBranchOutputTransforms(outboundTransform, targetEle, convergentGatewayId, elesById)
+			findGatewayBranchElements(targetEle, convergentGatewayId, gatewayBranchElementIds, elesById)
 		}
 	}
-
 }
 
 func findElementIdsWithType(eleIds []string, typ string, elements []*model.Element) []string {
@@ -229,25 +349,25 @@ func parseErrors(_ *xmlquery.Node, wf *model.Workflow, errNodes []*xmlquery.Node
 	wf.Errors = m
 }
 
-func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
-	if i.NamespaceURI == bpmnNS {
+func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, processElement *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
+	if processElement.NamespaceURI == bpmnNS {
 		el := &model.Element{
-			Type: i.Data,
+			Type: processElement.Data,
 		}
 
-		switch i.Data {
+		switch processElement.Data {
 		// These are handled specially
 		case "sequenceFlow", "incoming", "outgoing", "extensionElements", "boundaryEvent", "documentation", "association":
 			return nil
 		// Intermediate catch events need special processing
 		case "intermediateThrowEvent":
-			parseIntermediateThrowEvent(i, el)
+			parseIntermediateThrowEvent(processElement, el)
 		case "startEvent":
-			if err := parseStartEvent(i, el, msgs, pr.Id, wf); err != nil {
+			if err := parseStartEvent(processElement, el, msgs, pr.Id, wf); err != nil {
 				return fmt.Errorf("parse start event: %w", err)
 			}
 		case "endEvent":
-			if err := parseEndEvent(i, el); err != nil {
+			if err := parseEndEvent(processElement, el); err != nil {
 				return fmt.Errorf("parse end event: %w", err)
 			}
 		case "exclusiveGateway":
@@ -261,17 +381,17 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, i 
 			el.Gateway = &model.GatewaySpec{Type: model.GatewayType_inclusive}
 		}
 
-		parseCoreValues(i, el)
-		parseFlowInOut(doc, i, el)
-		parseDocumentation(i, el)
-		parseElementErrors(doc, i, el)
-		if err := parseZeebeExtensions(doc, el, i); err != nil {
+		parseCoreValues(processElement, el)
+		parseFlowInOut(doc, processElement, el)
+		parseDocumentation(processElement, el)
+		parseElementErrors(doc, processElement, el)
+		if err := parseZeebeExtensions(doc, el, processElement); err != nil {
 			return fmt.Errorf("parse zebee extensions: %w", err)
 		}
-		if err := parseSubprocess(doc, wf, el, i, msgs, errs); err != nil {
+		if err := parseSubprocess(doc, wf, el, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("parse sub-processes: %w", err)
 		}
-		if err := parseSubscription(wf, el, i, msgs, errs); err != nil {
+		if err := parseSubscription(wf, el, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("parse subscription: %w", err)
 		}
 		pr.Elements = append(pr.Elements, el)
@@ -360,8 +480,8 @@ func parseElementErrors(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element)
 	}
 }
 
-func parseBoundaryEvent(doc *xmlquery.Node, i *xmlquery.Node, pr *model.Process, els map[string]*model.Element) error {
-	attach := i.SelectAttr("attachedToRef")
+func parseBoundaryEvent(bpmnDoc *xmlquery.Node, boundaryEvent *xmlquery.Node, pr *model.Process, els map[string]*model.Element) error {
+	attach := boundaryEvent.SelectAttr("attachedToRef")
 	var el *model.Element
 	for _, i := range pr.Elements {
 		if i.Id == attach {
@@ -370,7 +490,7 @@ func parseBoundaryEvent(doc *xmlquery.Node, i *xmlquery.Node, pr *model.Process,
 		}
 	}
 	if err := parseCompensationEventData(
-		doc, i, el, "//bpmn:compensateEventDefinition/@id",
+		bpmnDoc, boundaryEvent, el, "//bpmn:compensateEventDefinition/@id",
 		func(ref *xmlquery.Node, attach *model.Element, target string) any {
 			attach.CompensateWith = &target
 			els[target].IsForCompensation = true
@@ -380,10 +500,10 @@ func parseBoundaryEvent(doc *xmlquery.Node, i *xmlquery.Node, pr *model.Process,
 		return fmt.Errorf("processing error event definition: %w", err)
 	}
 	if err := parseBoundaryEventData(
-		doc, i, el, "//bpmn:errorEventDefinition/@errorRef",
+		bpmnDoc, boundaryEvent, el, "//bpmn:errorEventDefinition/@errorRef",
 		func(ref *xmlquery.Node, attach *model.Element, target string) any {
 			newCatchErr := &model.CatchError{
-				Id:      i.SelectElement("//bpmn:errorEventDefinition/@id").InnerText(),
+				Id:      boundaryEvent.SelectElement("//bpmn:errorEventDefinition/@id").InnerText(),
 				ErrorId: ref.InnerText(),
 				Target:  target,
 			}
@@ -394,11 +514,11 @@ func parseBoundaryEvent(doc *xmlquery.Node, i *xmlquery.Node, pr *model.Process,
 		return fmt.Errorf("processing error event definition: %w", err)
 	}
 	if err := parseBoundaryEventData(
-		doc, i, el, "//bpmn:timerEventDefinition",
+		bpmnDoc, boundaryEvent, el, "//bpmn:timerEventDefinition",
 		func(ref *xmlquery.Node, attach *model.Element, target string) any {
-			durationExpr := i.SelectElement("//bpmn:timeDuration").InnerText()
+			durationExpr := boundaryEvent.SelectElement("//bpmn:timeDuration").InnerText()
 			newTimer := &model.Timer{
-				Id:       i.SelectElement("//bpmn:timerEventDefinition/@id").InnerText(),
+				Id:       boundaryEvent.SelectElement("//bpmn:timerEventDefinition/@id").InnerText(),
 				Duration: durationExpr,
 				Target:   target,
 			}
@@ -429,16 +549,16 @@ func parseBoundaryEventData(doc *xmlquery.Node, node *xmlquery.Node, attachRef *
 	return nil
 }
 
-func parseCompensationEventData(doc *xmlquery.Node, node *xmlquery.Node, attachRef *model.Element, selector string, fn func(*xmlquery.Node, *model.Element, string) any) error {
+func parseCompensationEventData(bpmnDoc *xmlquery.Node, node *xmlquery.Node, attachRef *model.Element, selector string, fn func(*xmlquery.Node, *model.Element, string) any) error {
 	if ref := node.SelectElement(selector); ref != nil {
 		eventId := node.SelectAttr("id")
-		associations := doc.SelectElements("//bpmn:association")
+		associations := bpmnDoc.SelectElements("//bpmn:association")
 		var target string
 		for _, v := range associations {
 			if v.SelectAttr("sourceRef") == eventId {
 				target = v.SelectAttr("targetRef")
 				newNode := fn(node, attachRef, target)
-				if err := parseZeebeExtensions(doc, newNode, node); err != nil {
+				if err := parseZeebeExtensions(bpmnDoc, newNode, node); err != nil {
 					return fmt.Errorf("parsing zebee extensions: %w", err)
 				}
 			}

@@ -71,11 +71,17 @@ func findElementsReferencingUndefinedVars(ctx context.Context, eng expression.En
 		branchContexts[branchId] = bContext
 	}
 	if ele.Type == element.Gateway && ele.Gateway.Direction == model.GatewayDirection_convergent && ele.Gateway.Type == model.GatewayType_parallel {
-		findConvergentGatewayOutputTransforms(eles, func(convergentGatewayOutboundTransform map[string]string, convergentGatewayId string, elesById map[string]*model.Element) {
-			for k := range convergentGatewayOutboundTransform {
-				outputVars[k] = struct{}{}
+		convergentGatewayElementIds := findAllElementsWithinGateways(eles)
+		for _, gatewayElementIds := range convergentGatewayElementIds {
+			for eId := range gatewayElementIds {
+				eleOnGatewayBranch := eles[eId]
+				if eleOnGatewayBranch.OutputTransform != nil {
+					for varName := range eleOnGatewayBranch.OutputTransform {
+						outputVars[varName] = struct{}{}
+					}
+				}
 			}
-		})
+		}
 	}
 
 	var outbounds []outbound
@@ -107,19 +113,6 @@ func findElementsReferencingUndefinedVars(ctx context.Context, eng expression.En
 			}
 			outbounds = append(outbounds, target)
 		}
-	}
-
-	if ele.Type == element.LinkIntermediateThrowEvent {
-		var linkIntermediatCatchElement *model.Element
-		for _, e := range eles {
-			if e.Type == element.LinkIntermediateCatchEvent && ele.Execute == e.Execute {
-				linkIntermediatCatchElement = e
-			}
-		}
-		if linkIntermediatCatchElement == nil {
-			return fmt.Errorf("failed to find link intermediate catch element for link intermediate throw element")
-		}
-		outbounds = append(outbounds, &model.Target{Target: linkIntermediatCatchElement.Id})
 	}
 
 	var isNewBranch bool

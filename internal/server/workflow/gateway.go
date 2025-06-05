@@ -12,8 +12,10 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
+	"reflect"
 	"strings"
 )
 
@@ -38,6 +40,7 @@ func (s *Engine) processGatewayActivation(ctx context.Context) error {
 		}
 		gwIID, _, _ := s.GetGatewayInstanceID(&job)
 		gw := &model.Gateway{}
+
 		if err := common.LoadObj(ctx, nsKVs.WfGateway, gwIID, gw); errors2.Is(err, jetstream.ErrKeyNotFound) {
 			return false, fmt.Errorf("%s could not load gateway information: %w", errors.Fn(), err)
 		} else if len(gw.Vars) == 1 { // first arrived branch
@@ -66,11 +69,11 @@ func (s *Engine) processGatewayExecute(ctx context.Context) error {
 }
 
 func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg jetstream.Msg) (bool, error) {
-	var job model.WorkflowState
-	if err := proto.Unmarshal(msg.Data(), &job); err != nil {
+	var wfState model.WorkflowState
+	if err := proto.Unmarshal(msg.Data(), &wfState); err != nil {
 		return false, fmt.Errorf("unmarshal during process launch: %w", err)
 	}
-	if _, _, err := s.operations.hasValidProcess(ctx, job.ProcessInstanceId, job.ExecutionId); errors2.Is(err, errors.ErrExecutionNotFound) || errors2.Is(err, errors.ErrProcessInstanceNotFound) {
+	if _, _, err := s.operations.hasValidProcess(ctx, wfState.ProcessInstanceId, wfState.ExecutionId); errors2.Is(err, errors.ErrExecutionNotFound) || errors2.Is(err, errors.ErrProcessInstanceNotFound) {
 		log := logx.FromContext(ctx)
 		log.Log(ctx, slog.LevelDebug, "processLaunch aborted due to a missing process")
 		return true, err
@@ -78,19 +81,19 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 		return false, err
 	}
 	// Gateway logic
-	wf, err := s.operations.GetWorkflow(ctx, job.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, wfState.WorkflowId)
 	if err != nil {
 		return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("process gateway execute failed: %w", err)}
 	}
 	els := make(map[string]*model.Element)
-	common.IndexProcessElements(wf.Process[job.ProcessId].Elements, els)
-	el := els[job.ElementId]
+	common.IndexProcessElements(wf.Process[wfState.ProcessId].Elements, els)
+	el := els[wfState.ElementId]
 
-	gatewayIID, route, err := s.GetGatewayInstanceID(&job)
+	gatewayIID, pathId, err := s.GetGatewayInstanceID(&wfState)
 	if err != nil {
 		return false, fmt.Errorf("%s failed to find gateway instance ID: %w", errors.Fn(), err)
 	}
-	job.Execute = &gatewayIID
+	wfState.Execute = &gatewayIID
 
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
@@ -104,8 +107,8 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 			g.MetExpectations = make(map[string]string)
 		}
 		// TODO: This could be problematic in the case of an error after this line and needs splitting to ensure this value does not modified unchecked
-		g.MetExpectations[route] = ""
-		g.Vars = append(g.Vars, job.Vars)
+		g.MetExpectations[pathId] = ""
+		g.Vars = append(g.Vars, wfState.Vars)
 		g.Visits++
 		return g, nil
 	})
@@ -115,27 +118,27 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 
 	switch el.Gateway.Type {
 	case model.GatewayType_exclusive:
-		nv, err := s.mergeGatewayVars(ctx, gw)
+		mergedVars, err := s.mergeGatewayVars(ctx, gw)
 		if err != nil {
 			return false, fmt.Errorf("merge gateway variables: %w", &errors.ErrWorkflowFatal{Err: err})
 		}
-		job.Vars = nv
-		if err := s.completeGateway(ctx, &job); err != nil {
+		wfState.Vars = mergedVars
+		if err := s.completeGateway(ctx, &wfState); err != nil {
 			return false, err
 		}
 	case model.GatewayType_inclusive, model.GatewayType_parallel:
 
-		if len(gw.MetExpectations) >= len(job.GatewayExpectations[gatewayIID].ExpectedPaths) {
-			nv, err := s.mergeGatewayVars(ctx, gw)
+		if len(gw.MetExpectations) >= len(wfState.GatewayInstancePaths[gatewayIID].ExpectedPaths) {
+			mergedVars, err := s.mergeGatewayVars(ctx, gw)
 			if err != nil {
 				return false, fmt.Errorf("merge gateway variables: %w", &errors.ErrWorkflowFatal{Err: err})
 			}
-			job.Vars = nv
-			if err := s.completeGateway(ctx, &job); err != nil {
+			wfState.Vars = mergedVars
+			if err := s.completeGateway(ctx, &wfState); err != nil {
 				return false, err
 			}
 		} else {
-			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowJobGatewayTaskAwait, &job); err != nil {
+			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowJobGatewayTaskAwait, &wfState); err != nil {
 				return false, err
 			}
 		}
@@ -162,13 +165,11 @@ func (s *Engine) GetGatewayInstance(ctx context.Context, gatewayInstanceID strin
 // GetGatewayInstanceID - returns a gateawy instance ID and a satisfying route to that gateway.
 func (s *Engine) GetGatewayInstanceID(state *model.WorkflowState) (string, string, error) {
 	var gatewayIID string
-	var route string
-	if satisfiesGatewayExpectation, ok := state.SatisfiesGatewayExpectation[state.ElementId]; ok {
-		r := satisfiesGatewayExpectation.InstanceTracking[len(satisfiesGatewayExpectation.InstanceTracking)-1]
-		parts := strings.Split(r, ",")
-		gatewayIID = parts[0]
-		route = parts[1]
-		return gatewayIID, route, nil
+	var pathId string
+	if traversedGatewayPath, ok := state.TraversedGatewayPaths[state.ElementId]; ok {
+		gatewayIID = traversedGatewayPath.GatewayInstanceId
+		pathId = traversedGatewayPath.PathId
+		return gatewayIID, pathId, nil
 	}
 	return "", "", fmt.Errorf("discover gateway instance ID: %w", errors.ErrGatewayInstanceNotFound)
 }
@@ -193,7 +194,7 @@ func (s *Engine) mergeGatewayVars(ctx context.Context, gw *model.Gateway) ([]byt
 		}
 		for k, v := range v2.Vals {
 			bv, ok := base.Vals[k]
-			if !ok || bv != v {
+			if !ok || !equals(bv, v) {
 				ret.Vals[k] = v
 			}
 		}
@@ -203,6 +204,15 @@ func (s *Engine) mergeGatewayVars(ctx context.Context, gw *model.Gateway) ([]byt
 		return nil, fmt.Errorf("merge gateway vars failed to encode variable set: %w", err)
 	}
 	return retb, nil
+}
+
+func equals(bv any, v any) bool {
+	switch bv.(type) {
+	case []interface{}:
+		return reflect.DeepEqual(bv, v)
+	default:
+		return bv == v
+	}
 }
 
 // TODO: make resilient through message
@@ -233,4 +243,134 @@ func (s *Engine) completeGateway(ctx context.Context, job *model.WorkflowState) 
 		return fmt.Errorf("complete gateway failed with: %w", err)
 	}
 	return nil
+}
+
+type gatewayOperations struct {
+	workflowOperations *WorkflowOperations
+	natsService        *natz.NatsService
+}
+
+func newGatewayOperations(workflowOperations *WorkflowOperations, natsService *natz.NatsService) *gatewayOperations {
+	return &gatewayOperations{workflowOperations: workflowOperations, natsService: natsService}
+}
+
+func (g gatewayOperations) handleGatewayRetry(ctx context.Context, retryState *model.WorkflowState, failedElementId string, failedState *model.WorkflowState) error {
+	workflow, err := g.workflowOperations.GetWorkflow(ctx, retryState.WorkflowId)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayRetryable get workflow workflowId %s: %w", retryState.WorkflowId, err)
+	}
+
+	elementsById := common.ElementTable(workflow)
+	retryElement := elementsById[retryState.ElementId]
+	failedElement := elementsById[failedElementId]
+
+	if err = g.ensureGatewayRetryable(ctx, retryState, retryElement); err != nil {
+		return fmt.Errorf("ensureGatewayRetryable: %w", err)
+	}
+
+	if err = g.cleanupDeadGatewayInstances(ctx, retryElement, failedElement, failedState); err != nil {
+		return fmt.Errorf("cleanup dead gateways: %w", err)
+	}
+
+	return nil
+}
+
+func (g gatewayOperations) ensureGatewayRetryable(ctx context.Context, retryState *model.WorkflowState, retryElement *model.Element) error {
+	var nonTraversedGateways []string
+	var gatewayInstanceErrs []error
+	for convergentGatewayId := range retryElement.WithinGateways {
+		traversedGatewayPath, ok := retryState.TraversedGatewayPaths[convergentGatewayId]
+		if !ok {
+			nonTraversedGateways = append(nonTraversedGateways, convergentGatewayId)
+		}
+
+		err := g.ensureGatewayInstance(ctx, traversedGatewayPath.GatewayInstanceId)
+		if err != nil {
+			gatewayInstanceErrs = append(gatewayInstanceErrs, err)
+		}
+	}
+
+	if len(nonTraversedGateways) > 0 {
+		return fmt.Errorf("paths for these gateways were not traversed: '%s'", strings.Join(nonTraversedGateways, "', '"))
+	}
+
+	if len(gatewayInstanceErrs) > 0 {
+		gwErrStrings := make([]string, len(gatewayInstanceErrs))
+		for _, err := range gatewayInstanceErrs {
+			gwErrStrings = append(gwErrStrings, err.Error())
+		}
+		return fmt.Errorf("ensuring gateway instances: '%s'", gwErrStrings)
+	}
+
+	return nil
+}
+
+func (g gatewayOperations) ensureGatewayInstance(ctx context.Context, gatewayInstanceId string) error {
+	ns := subj.GetNS(ctx)
+	kvs, err := g.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayInstance get KVs for ns %s: %w", ns, err)
+	}
+
+	history, err := common.History(ctx, kvs.WfGateway, gatewayInstanceId)
+	if err != nil {
+		return fmt.Errorf("ensureGatewayInstance get history for gateway instance %s: %w", gatewayInstanceId, err)
+	}
+
+	if gatewayInstanceAlreadyExists(history) {
+		return nil
+	} else {
+		//reinstate gateway
+		gwInstance := latestGatewayInstance(history)
+		err = common.Save(ctx, kvs.WfGateway, gatewayInstanceId, gwInstance)
+		if err != nil {
+			return fmt.Errorf("ensureGatewayInstance save gateway instance %s: %w", gatewayInstanceId, err)
+		}
+	}
+	return nil
+}
+
+func (g gatewayOperations) cleanupDeadGatewayInstances(ctx context.Context, retryElement *model.Element, failedElement *model.Element, failedState *model.WorkflowState) error {
+	//if our retry element is outside any gateways a failed element is part of, clean up any dead gateway instance data
+	var deadConvergentGatewayIds []string
+	for convergentGatewayId := range failedElement.WithinGateways {
+		if _, ok := retryElement.WithinGateways[convergentGatewayId]; !ok {
+			// Clean up dead gateway instance data
+			deadConvergentGatewayIds = append(deadConvergentGatewayIds, convergentGatewayId)
+		}
+	}
+
+	if len(deadConvergentGatewayIds) == 0 {
+		return nil
+	} else {
+		ns := subj.GetNS(ctx)
+		kvs, err := g.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			return fmt.Errorf("cleanupDeadGatewayInstances get KVs for ns %s: %w", ns, err)
+		}
+
+		for _, deadConvergentGatewayId := range deadConvergentGatewayIds {
+			traversedGatewayPath := failedState.TraversedGatewayPaths[deadConvergentGatewayId]
+			err = common.Delete(ctx, kvs.WfGateway, traversedGatewayPath.GatewayInstanceId)
+			if err != nil {
+				return fmt.Errorf("cleanupDeadGatewayInstances delete from gateway KV for gw instanceId %s: %w", deadConvergentGatewayId, err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func latestGatewayInstance(history []jetstream.KeyValueEntry) []byte {
+	for i := len(history) - 1; i >= 0; i-- {
+		if len(history[i].Value()) > 0 {
+			return history[i].Value()
+		}
+	}
+	return nil
+}
+
+func gatewayInstanceAlreadyExists(history []jetstream.KeyValueEntry) bool {
+	current := len(history) - 1
+	return len(history[current].Value()) > 0
 }
