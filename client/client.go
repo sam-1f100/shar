@@ -378,11 +378,11 @@ func (c *Client) Listen(ctx context.Context) error {
 func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.SharNamespace, c.ns)
 	tasks := make(map[string]string)
-	for i := range c.listenTasks {
-		tasks[i] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+i, c.ns)
+	for uid := range c.listenTasks {
+		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+uid, c.ns)
 	}
-	for i := range c.msgListenTasks {
-		tasks[i] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+i, c.ns)
+	for uid := range c.msgListenTasks {
+		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
 	}
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
@@ -533,8 +533,9 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
-	for k, v := range tasks {
-		cName := "ServiceTask_" + c.ns + "_" + k
+	for uid, subject := range tasks {
+		//TODO don't ref the consumer by the uid
+		cName := "ServiceTask_" + c.ns + "_" + uid
 		c.logger.InfoContext(ctx, "listening for tasks", "subject", cName)
 		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
 		if err != nil {
@@ -545,7 +546,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, "WORKFLOW", "jobExecute", c.closer, v, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, "WORKFLOW", "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}

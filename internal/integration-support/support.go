@@ -570,9 +570,12 @@ func GetPackageName(packageNameStruct any) string {
 // Instead, call taskutil.LoadTaskFromYamlFile from an external application, and use taskutil.RegisterTaskFunctionFromYamlFile
 // inside the service task to register the function
 func RegisterTaskYamlFile(ctx context.Context, cl *client.Client, filename string, fn task2.ServiceFn) (string, error) {
+	//TODO this stores things on server, creates consumer
 	if _, err := taskutil.LoadTaskFromYamlFile(ctx, cl, filename); err != nil {
 		return "", fmt.Errorf("load task from yaml file: %w", err)
 	}
+
+	//TODO this is purely client side
 	svcTaskUid, err := taskutil.RegisterTaskFunctionFromYamlFile(ctx, cl, filename, fn)
 	if err != nil {
 		return "", fmt.Errorf("register task function from yaml file: %w", err)
