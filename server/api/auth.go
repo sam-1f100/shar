@@ -27,17 +27,19 @@ type Auth interface {
 
 // sharAuth is a struct implementing the Auth interface
 type sharAuth struct {
-	apiAuthZFn authz.APIFunc
-	apiAuthNFn authn.Check
-	operations workflow.Ops
+	apiAuthZFn         authz.APIFunc
+	apiAuthNFn         authn.Check
+	operations         workflow.Ops
+	workflowOperations *workflow.WorkflowOperations
 }
 
 // NewSharAuth constructs a new Shar Auth instance
-func NewSharAuth(apiAuthZFn authz.APIFunc, apiAuthNFn authn.Check, operations workflow.Ops) *sharAuth {
+func NewSharAuth(apiAuthZFn authz.APIFunc, apiAuthNFn authn.Check, operations workflow.Ops, wfOperations *workflow.WorkflowOperations) *sharAuth {
 	return &sharAuth{
-		apiAuthZFn: apiAuthZFn,
-		apiAuthNFn: apiAuthNFn,
-		operations: operations,
+		apiAuthZFn:         apiAuthZFn,
+		apiAuthNFn:         apiAuthNFn,
+		operations:         operations,
+		workflowOperations: wfOperations,
 	}
 }
 
@@ -76,7 +78,7 @@ func (a *sharAuth) authFromJobID(ctx context.Context, trackingID string) (contex
 	if err != nil {
 		return ctx, nil, fmt.Errorf("get job for authorization: %w", err)
 	}
-	w, err := a.operations.GetWorkflow(ctx, job.WorkflowId)
+	w, err := a.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {
 		return ctx, nil, fmt.Errorf("get workflow for authorization: %w", err)
 	}
@@ -128,7 +130,7 @@ func (a *sharAuth) authForNamedWorkflow(ctx context.Context, name string) (conte
 }
 
 func (a *sharAuth) authForWorkflowId(ctx context.Context, workflowId string) (context.Context, error) {
-	workflow, err := a.operations.GetWorkflow(ctx, workflowId)
+	workflow, err := a.workflowOperations.GetWorkflow(ctx, workflowId)
 	if err != nil {
 		return ctx, fmt.Errorf("get workflow for authorization: %w", err)
 	}

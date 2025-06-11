@@ -11,6 +11,8 @@ import (
 
 	model "gitlab.com/shar-workflow/shar/model"
 
+	natz "gitlab.com/shar-workflow/shar/server/services/natz"
+
 	proto "google.golang.org/protobuf/proto"
 
 	slog "log/slog"
@@ -451,100 +453,6 @@ func (_c *MockOps_DeprecateTaskSpec_Call) Return(_a0 error) *MockOps_DeprecateTa
 }
 
 func (_c *MockOps_DeprecateTaskSpec_Call) RunAndReturn(run func(context.Context, []string) error) *MockOps_DeprecateTaskSpec_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// DisableWorkflow provides a mock function with given fields: ctx, workflowName
-func (_m *MockOps) DisableWorkflow(ctx context.Context, workflowName string) error {
-	ret := _m.Called(ctx, workflowName)
-
-	if len(ret) == 0 {
-		panic("no return value specified for DisableWorkflow")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = rf(ctx, workflowName)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockOps_DisableWorkflow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DisableWorkflow'
-type MockOps_DisableWorkflow_Call struct {
-	*mock.Call
-}
-
-// DisableWorkflow is a helper method to define mock.On call
-//   - ctx context.Context
-//   - workflowName string
-func (_e *MockOps_Expecter) DisableWorkflow(ctx interface{}, workflowName interface{}) *MockOps_DisableWorkflow_Call {
-	return &MockOps_DisableWorkflow_Call{Call: _e.mock.On("DisableWorkflow", ctx, workflowName)}
-}
-
-func (_c *MockOps_DisableWorkflow_Call) Run(run func(ctx context.Context, workflowName string)) *MockOps_DisableWorkflow_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockOps_DisableWorkflow_Call) Return(_a0 error) *MockOps_DisableWorkflow_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockOps_DisableWorkflow_Call) RunAndReturn(run func(context.Context, string) error) *MockOps_DisableWorkflow_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// EnableWorkflow provides a mock function with given fields: ctx, workflowName
-func (_m *MockOps) EnableWorkflow(ctx context.Context, workflowName string) error {
-	ret := _m.Called(ctx, workflowName)
-
-	if len(ret) == 0 {
-		panic("no return value specified for EnableWorkflow")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = rf(ctx, workflowName)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockOps_EnableWorkflow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EnableWorkflow'
-type MockOps_EnableWorkflow_Call struct {
-	*mock.Call
-}
-
-// EnableWorkflow is a helper method to define mock.On call
-//   - ctx context.Context
-//   - workflowName string
-func (_e *MockOps_Expecter) EnableWorkflow(ctx interface{}, workflowName interface{}) *MockOps_EnableWorkflow_Call {
-	return &MockOps_EnableWorkflow_Call{Call: _e.mock.On("EnableWorkflow", ctx, workflowName)}
-}
-
-func (_c *MockOps_EnableWorkflow_Call) Run(run func(ctx context.Context, workflowName string)) *MockOps_EnableWorkflow_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockOps_EnableWorkflow_Call) Return(_a0 error) *MockOps_EnableWorkflow_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockOps_EnableWorkflow_Call) RunAndReturn(run func(context.Context, string) error) *MockOps_EnableWorkflow_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1349,65 +1257,6 @@ func (_c *MockOps_GetUserTaskIDs_Call) RunAndReturn(run func(context.Context, st
 	return _c
 }
 
-// GetWorkflow provides a mock function with given fields: ctx, workflowID
-func (_m *MockOps) GetWorkflow(ctx context.Context, workflowID string) (*model.Workflow, error) {
-	ret := _m.Called(ctx, workflowID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetWorkflow")
-	}
-
-	var r0 *model.Workflow
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*model.Workflow, error)); ok {
-		return rf(ctx, workflowID)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *model.Workflow); ok {
-		r0 = rf(ctx, workflowID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*model.Workflow)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, workflowID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockOps_GetWorkflow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetWorkflow'
-type MockOps_GetWorkflow_Call struct {
-	*mock.Call
-}
-
-// GetWorkflow is a helper method to define mock.On call
-//   - ctx context.Context
-//   - workflowID string
-func (_e *MockOps_Expecter) GetWorkflow(ctx interface{}, workflowID interface{}) *MockOps_GetWorkflow_Call {
-	return &MockOps_GetWorkflow_Call{Call: _e.mock.On("GetWorkflow", ctx, workflowID)}
-}
-
-func (_c *MockOps_GetWorkflow_Call) Run(run func(ctx context.Context, workflowID string)) *MockOps_GetWorkflow_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockOps_GetWorkflow_Call) Return(_a0 *model.Workflow, _a1 error) *MockOps_GetWorkflow_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockOps_GetWorkflow_Call) RunAndReturn(run func(context.Context, string) (*model.Workflow, error)) *MockOps_GetWorkflow_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // HandleWorkflowError provides a mock function with given fields: ctx, errorCode, inVars, state
 func (_m *MockOps) HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState) error {
 	ret := _m.Called(ctx, errorCode, inVars, state)
@@ -1865,98 +1714,6 @@ func (_c *MockOps_ListUserTasks_Call) RunAndReturn(run func(context.Context, str
 	return _c
 }
 
-// ListWorkflows provides a mock function with given fields: ctx, res, errs
-func (_m *MockOps) ListWorkflows(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error) {
-	_m.Called(ctx, res, errs)
-}
-
-// MockOps_ListWorkflows_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListWorkflows'
-type MockOps_ListWorkflows_Call struct {
-	*mock.Call
-}
-
-// ListWorkflows is a helper method to define mock.On call
-//   - ctx context.Context
-//   - res chan<- *model.ListWorkflowResponse
-//   - errs chan<- error
-func (_e *MockOps_Expecter) ListWorkflows(ctx interface{}, res interface{}, errs interface{}) *MockOps_ListWorkflows_Call {
-	return &MockOps_ListWorkflows_Call{Call: _e.mock.On("ListWorkflows", ctx, res, errs)}
-}
-
-func (_c *MockOps_ListWorkflows_Call) Run(run func(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error)) *MockOps_ListWorkflows_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(chan<- *model.ListWorkflowResponse), args[2].(chan<- error))
-	})
-	return _c
-}
-
-func (_c *MockOps_ListWorkflows_Call) Return() *MockOps_ListWorkflows_Call {
-	_c.Call.Return()
-	return _c
-}
-
-func (_c *MockOps_ListWorkflows_Call) RunAndReturn(run func(context.Context, chan<- *model.ListWorkflowResponse, chan<- error)) *MockOps_ListWorkflows_Call {
-	_c.Run(run)
-	return _c
-}
-
-// LoadWorkflow provides a mock function with given fields: ctx, _a1
-func (_m *MockOps) LoadWorkflow(ctx context.Context, _a1 *model.Workflow) (string, error) {
-	ret := _m.Called(ctx, _a1)
-
-	if len(ret) == 0 {
-		panic("no return value specified for LoadWorkflow")
-	}
-
-	var r0 string
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, *model.Workflow) (string, error)); ok {
-		return rf(ctx, _a1)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, *model.Workflow) string); ok {
-		r0 = rf(ctx, _a1)
-	} else {
-		r0 = ret.Get(0).(string)
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, *model.Workflow) error); ok {
-		r1 = rf(ctx, _a1)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockOps_LoadWorkflow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LoadWorkflow'
-type MockOps_LoadWorkflow_Call struct {
-	*mock.Call
-}
-
-// LoadWorkflow is a helper method to define mock.On call
-//   - ctx context.Context
-//   - _a1 *model.Workflow
-func (_e *MockOps_Expecter) LoadWorkflow(ctx interface{}, _a1 interface{}) *MockOps_LoadWorkflow_Call {
-	return &MockOps_LoadWorkflow_Call{Call: _e.mock.On("LoadWorkflow", ctx, _a1)}
-}
-
-func (_c *MockOps_LoadWorkflow_Call) Run(run func(ctx context.Context, _a1 *model.Workflow)) *MockOps_LoadWorkflow_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*model.Workflow))
-	})
-	return _c
-}
-
-func (_c *MockOps_LoadWorkflow_Call) Return(_a0 string, _a1 error) *MockOps_LoadWorkflow_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockOps_LoadWorkflow_Call) RunAndReturn(run func(context.Context, *model.Workflow) (string, error)) *MockOps_LoadWorkflow_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Log provides a mock function with given fields: ctx, req
 func (_m *MockOps) Log(ctx context.Context, req *model.LogRequest) error {
 	ret := _m.Called(ctx, req)
@@ -2333,7 +2090,7 @@ func (_c *MockOps_PublishMsg_Call) RunAndReturn(run func(context.Context, string
 }
 
 // PublishWorkflowState provides a mock function with given fields: ctx, stateName, state, opts
-func (_m *MockOps) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt) error {
+func (_m *MockOps) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error {
 	_va := make([]interface{}, len(opts))
 	for _i := range opts {
 		_va[_i] = opts[_i]
@@ -2348,7 +2105,7 @@ func (_m *MockOps) PublishWorkflowState(ctx context.Context, stateName string, s
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, *model.WorkflowState, ...PublishOpt) error); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, *model.WorkflowState, ...natz.PublishOpt) error); ok {
 		r0 = rf(ctx, stateName, state, opts...)
 	} else {
 		r0 = ret.Error(0)
@@ -2366,18 +2123,18 @@ type MockOps_PublishWorkflowState_Call struct {
 //   - ctx context.Context
 //   - stateName string
 //   - state *model.WorkflowState
-//   - opts ...PublishOpt
+//   - opts ...natz.PublishOpt
 func (_e *MockOps_Expecter) PublishWorkflowState(ctx interface{}, stateName interface{}, state interface{}, opts ...interface{}) *MockOps_PublishWorkflowState_Call {
 	return &MockOps_PublishWorkflowState_Call{Call: _e.mock.On("PublishWorkflowState",
 		append([]interface{}{ctx, stateName, state}, opts...)...)}
 }
 
-func (_c *MockOps_PublishWorkflowState_Call) Run(run func(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt)) *MockOps_PublishWorkflowState_Call {
+func (_c *MockOps_PublishWorkflowState_Call) Run(run func(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt)) *MockOps_PublishWorkflowState_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([]PublishOpt, len(args)-3)
+		variadicArgs := make([]natz.PublishOpt, len(args)-3)
 		for i, a := range args[3:] {
 			if a != nil {
-				variadicArgs[i] = a.(PublishOpt)
+				variadicArgs[i] = a.(natz.PublishOpt)
 			}
 		}
 		run(args[0].(context.Context), args[1].(string), args[2].(*model.WorkflowState), variadicArgs...)
@@ -2390,7 +2147,7 @@ func (_c *MockOps_PublishWorkflowState_Call) Return(_a0 error) *MockOps_PublishW
 	return _c
 }
 
-func (_c *MockOps_PublishWorkflowState_Call) RunAndReturn(run func(context.Context, string, *model.WorkflowState, ...PublishOpt) error) *MockOps_PublishWorkflowState_Call {
+func (_c *MockOps_PublishWorkflowState_Call) RunAndReturn(run func(context.Context, string, *model.WorkflowState, ...natz.PublishOpt) error) *MockOps_PublishWorkflowState_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2617,42 +2374,6 @@ func (_c *MockOps_SignalFatalErrorTeardown_Call) Return() *MockOps_SignalFatalEr
 }
 
 func (_c *MockOps_SignalFatalErrorTeardown_Call) RunAndReturn(run func(context.Context, *model.WorkflowState, *slog.Logger)) *MockOps_SignalFatalErrorTeardown_Call {
-	_c.Run(run)
-	return _c
-}
-
-// StreamWorkflowVersions provides a mock function with given fields: ctx, workflowName, wch, errs
-func (_m *MockOps) StreamWorkflowVersions(ctx context.Context, workflowName string, wch chan<- *model.WorkflowVersion, errs chan<- error) {
-	_m.Called(ctx, workflowName, wch, errs)
-}
-
-// MockOps_StreamWorkflowVersions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StreamWorkflowVersions'
-type MockOps_StreamWorkflowVersions_Call struct {
-	*mock.Call
-}
-
-// StreamWorkflowVersions is a helper method to define mock.On call
-//   - ctx context.Context
-//   - workflowName string
-//   - wch chan<- *model.WorkflowVersion
-//   - errs chan<- error
-func (_e *MockOps_Expecter) StreamWorkflowVersions(ctx interface{}, workflowName interface{}, wch interface{}, errs interface{}) *MockOps_StreamWorkflowVersions_Call {
-	return &MockOps_StreamWorkflowVersions_Call{Call: _e.mock.On("StreamWorkflowVersions", ctx, workflowName, wch, errs)}
-}
-
-func (_c *MockOps_StreamWorkflowVersions_Call) Run(run func(ctx context.Context, workflowName string, wch chan<- *model.WorkflowVersion, errs chan<- error)) *MockOps_StreamWorkflowVersions_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(chan<- *model.WorkflowVersion), args[3].(chan<- error))
-	})
-	return _c
-}
-
-func (_c *MockOps_StreamWorkflowVersions_Call) Return() *MockOps_StreamWorkflowVersions_Call {
-	_c.Call.Return()
-	return _c
-}
-
-func (_c *MockOps_StreamWorkflowVersions_Call) RunAndReturn(run func(context.Context, string, chan<- *model.WorkflowVersion, chan<- error)) *MockOps_StreamWorkflowVersions_Call {
 	_c.Run(run)
 	return _c
 }

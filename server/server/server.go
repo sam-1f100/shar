@@ -3,27 +3,30 @@ package server
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/go-version"
-	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/ctxkey"
-	version2 "gitlab.com/shar-workflow/shar/common/version"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"gitlab.com/shar-workflow/shar/internal/server/workflow"
-	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/api"
-	"gitlab.com/shar-workflow/shar/server/health"
-	"gitlab.com/shar-workflow/shar/server/server/option"
-	natz "gitlab.com/shar-workflow/shar/server/services/natz"
-	gogrpc "google.golang.org/grpc"
-	grpcHealth "google.golang.org/grpc/health/grpc_health_v1"
 	"log/slog"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/hashicorp/go-version"
+	"github.com/nats-io/nats.go"
+	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/internal/server/workflow"
+	"gitlab.com/shar-workflow/shar/server/server/option"
+	natz "gitlab.com/shar-workflow/shar/server/services/natz"
+
+	"github.com/jedib0t/go-pretty/v6/table"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	version2 "gitlab.com/shar-workflow/shar/common/version"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"gitlab.com/shar-workflow/shar/model"
+	"gitlab.com/shar-workflow/shar/server/api"
+	"gitlab.com/shar-workflow/shar/server/health"
+	gogrpc "google.golang.org/grpc"
+	grpcHealth "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 // Server is the shar server type responsible for hosting the SHAR API.
@@ -68,14 +71,20 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		return nil, fmt.Errorf("create natsService: %w", err)
 	}
 
+	exprEngine := &expression.ExprEngine{}
+	taskOperations := workflow.NewTaskOperations(natsService)
+	wfOperations, err := workflow.NewWorkflowOperations(natsService, taskOperations, exprEngine)
+	if err != nil {
+		return nil, fmt.Errorf("create wfOperations: %w", err)
+	}
 	historyOperations := workflow.NewHistoryOperations(natsService)
 
-	workflowOperations, err := workflow.NewOperations(natsService, historyOperations, natsConnConfig, global_telemetry.Get(ctx).TracerProvider)
+	operations, err := workflow.NewOperations(natsService, natsConnConfig, exprEngine, historyOperations, wfOperations, taskOperations, global_telemetry.Get(ctx).TracerProvider)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
 	}
 
-	engine, err := workflow.New(natsService, workflowOperations, historyOperations, defaultServerOptions)
+	engine, err := workflow.NewEngine(natsService, operations, historyOperations, wfOperations, defaultServerOptions)
 	if err != nil {
 		slog.Error("create workflow engine", slog.String("error", err.Error()))
 		return nil, fmt.Errorf("create workflow engine: %w", err)
@@ -83,8 +92,8 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 
 	listener := api.NewListener(natsConnConfig, global_telemetry.Get(ctx).TracerProvider, defaultServerOptions)
 
-	auth := api.NewSharAuth(defaultServerOptions.ApiAuthorizer, defaultServerOptions.ApiAuthenticator, workflowOperations)
-	endpoints := api.NewEndpoints(workflowOperations, historyOperations, auth, listener)
+	auth := api.NewSharAuth(defaultServerOptions.ApiAuthorizer, defaultServerOptions.ApiAuthenticator, operations, wfOperations)
+	endpoints := api.NewEndpoints(operations, historyOperations, wfOperations, auth, listener)
 
 	if err != nil {
 		return nil, fmt.Errorf("create api: %w", err)

@@ -4,15 +4,28 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"sync"
-
 	"github.com/goccy/go-yaml"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/header"
+	"gitlab.com/shar-workflow/shar/common/logx"
+	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
+	"gitlab.com/shar-workflow/shar/common/subj"
+	"gitlab.com/shar-workflow/shar/common/telemetry"
+	"gitlab.com/shar-workflow/shar/internal"
+	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/proto"
+	"log/slog"
+	"reflect"
+	"strconv"
+	"sync"
+	"time"
 )
 
 // NatsConfig holds the current nats configuration for SHAR.
@@ -35,13 +48,15 @@ type NatsConnConfiguration struct {
 // NatsService contains items enabling nats related communications e.g. publish, nats object manipulation
 // via jetstream and namespaced KV access.
 type NatsService struct {
-	Js          jetstream.JetStream
-	TxJS        jetstream.JetStream
-	Conn        common.NatsConn
-	txConn      common.NatsConn
-	StorageType jetstream.StorageType
-	sharKvs     map[string]*NamespaceKvs
-	Rwmx        sync.RWMutex
+	Js             jetstream.JetStream
+	TxJS           jetstream.JetStream
+	Conn           common.NatsConn
+	txConn         common.NatsConn
+	StorageType    jetstream.StorageType
+	sharKvs        map[string]*NamespaceKvs
+	Rwmx           sync.RWMutex
+	publishTimeout time.Duration
+	sendMiddleware []middleware.Send
 }
 
 // NamespaceKvs defines all the key value stores shar needs to operate
@@ -114,14 +129,92 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 	}
 
 	return &NatsService{
-		Js:          js,
-		TxJS:        txJS,
-		Conn:        nc.Conn,
-		txConn:      nc.TxConn,
-		StorageType: nc.StorageType,
-		sharKvs:     map[string]*NamespaceKvs{ns: nKvs},
+		Js:             js,
+		TxJS:           txJS,
+		Conn:           nc.Conn,
+		txConn:         nc.TxConn,
+		StorageType:    nc.StorageType,
+		sharKvs:        map[string]*NamespaceKvs{ns: nKvs},
+		publishTimeout: time.Second * 30,
+		sendMiddleware: []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
 	}, nil
 
+}
+
+// PublishWorkflowState publishes a SHAR state object to a given subject
+func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt) error {
+	c := &PublishOptions{}
+	for _, i := range opts {
+		i.Apply(c)
+	}
+	state.UnixTimeNano = time.Now().UnixNano()
+
+	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
+	msg.Header.Set(internal.EmbargoNatsHeader, strconv.Itoa(c.Embargo))
+	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
+	msg.Header.Set("Type", "*model.WorkflowState")
+	if c.headers != nil {
+		for k, v := range c.headers {
+			msg.Header.Set(k, v)
+		}
+	}
+	b, err := proto.Marshal(state)
+	if err != nil {
+		return fmt.Errorf("marshal proto during publish workflow state: %w", err)
+	}
+	msg.Data = b
+	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
+		return fmt.Errorf("add header to published workflow state: %w", err)
+	}
+
+	wrappedMessage := common.NewNatsMsgWrapper(msg)
+	for _, i := range ns.sendMiddleware {
+		if err := i(ctx, wrappedMessage); err != nil {
+			return fmt.Errorf("apply middleware %ns: %w", reflect.TypeOf(i), err)
+		}
+	}
+
+	if !trace.SpanContextFromContext(ctx).IsValid() {
+		msg.Header.Set("traceparent", state.TraceParent)
+	}
+
+	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
+	defer cancel()
+	if c.ID == "" {
+		c.ID = ksuid.New().String()
+	}
+
+	if _, err := ns.TxJS.PublishMsg(pubCtx, msg, jetstream.WithMsgID(c.ID)); err != nil {
+		log := logx.FromContext(ctx)
+		log.Error("publish message", "error", err, slog.String("nats.msg.id", c.ID), slog.Any("state", state), slog.String("subject", msg.Subject))
+		return fmt.Errorf("publish workflow state message: %w", err)
+	}
+
+	return nil
+}
+
+// PublishMsg publishes a workflow message.
+func (ns *NatsService) PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error {
+	//TODO should this be in natsService???
+	msg := nats.NewMsg(subject)
+	b, err := proto.Marshal(sharMsg)
+	if err != nil {
+		return fmt.Errorf("marshal message for publishing: %w", err)
+	}
+	msg.Data = b
+	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
+		return fmt.Errorf("add header to published message: %w", err)
+	}
+	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
+	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
+	defer cancel()
+	id := ksuid.New().String()
+	if _, err := ns.TxJS.PublishMsg(ctx, msg, jetstream.WithMsgID(id)); err != nil {
+		log := logx.FromContext(pubCtx)
+		log.Error("publish message", "error", err, slog.String("nats.msg.id", id), slog.Any("msg", sharMsg), slog.String("subject", msg.Subject))
+		return fmt.Errorf("publish message: %w", err)
+	}
+	return nil
 }
 
 // KvsFor retrieves the shar KVs for a given namespace. If they do not exist for a namespace,

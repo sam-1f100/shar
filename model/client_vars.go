@@ -29,7 +29,7 @@ func NewVars() *ClientVars {
 func NewVarsFromMap(vars map[string]any) (*ClientVars, error) {
 	for k, v := range vars {
 		switch v.(type) {
-		case string, bool, int64, float64:
+		case string, bool, int64, float64, []string, []bool, []int64, []float64:
 			continue
 		default:
 			t := reflect.TypeOf(v)

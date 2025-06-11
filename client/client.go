@@ -631,6 +631,7 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 				return &model.WorkflowState{}
 			},
 			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+
 				v := model.NewVars()
 				if err := v.Decode(ctx, wfState.Vars); err != nil {
 					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))

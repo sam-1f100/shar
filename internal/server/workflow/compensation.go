@@ -33,7 +33,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	if err != nil {
 		return fmt.Errorf("get kvs for compensate: %w", err)
 	}
-	wf, err := s.operations.GetWorkflow(ctx, state.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("get workflow: %w", err)
 	}
@@ -140,7 +140,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 		if err != nil {
 			return false, fmt.Errorf("unmarshal workflow state: %w", err)
 		}
-		wf, err := s.operations.GetWorkflow(ctx, state.WorkflowId)
+		wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 		if err != nil {
 			return false, fmt.Errorf("get workflow: %w", err)
 		}
@@ -236,7 +236,7 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 	if err != nil {
 		return fmt.Errorf("get compensation checkpoint: %w", err)
 	}
-	wf, err := s.operations.GetWorkflow(ctx, job.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("get workflow: %w", err)
 	}
