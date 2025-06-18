@@ -1,5 +1,6 @@
 package workflow
 
+/*
 import (
 	"context"
 	"errors"
@@ -44,7 +45,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	errs := make(chan error, 1)
 	//ids := make([]string, 0)
 	go func() {
-		s.historyOperations.GetProcessHistory(ctx, state.ProcessInstanceId, hist, errs)
+		s.historyOperations.GetCompensable(ctx, ns, state.ProcessInstanceId, hist, errs)
 		close(errs)
 	}()
 	stateID := common.TrackingID(state.Id)
@@ -89,15 +90,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 				continue
 			}
 			entryId := common.TrackingID(entry.WorkflowState.Id)
-			if entry.ItemType == model.ProcessHistoryType_jobExecute && els[entry.WorkflowState.ElementId].CompensateWith != nil {
-				// check if the activity completed
-				completedId := fmt.Sprintf("%s.%s.%d", entry.WorkflowState.ProcessInstanceId, entryId.ParentID(), int(model.ProcessHistoryType_activityComplete))
-				if _, err := kvs.WfHistory.Get(ctx, completedId); errors.Is(err, jetstream.ErrKeyNotFound) {
-					continue
-				}
-				forCompensation = append(forCompensation, step{UnixTime: entry.WorkflowState.UnixTimeNano, Item: fmt.Sprintf("%s.%s.%d", entry.WorkflowState.ProcessInstanceId, entryId.ID(), int(entry.ItemType))})
-			}
-
+			forCompensation = append(forCompensation, step{UnixTime: entry.WorkflowState.UnixTimeNano, Item: fmt.Sprintf("%s.%s.%d", entry.WorkflowState.ProcessInstanceId, entryId.ID(), int(entry.ItemType))})
 		case err := <-errs:
 			if err == nil {
 				exit = true
@@ -174,7 +167,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			return false, fmt.Errorf("get key value stores for namespace: %w", err)
 		}
 		jobExecuteHistoryID := string(data)
-		v, err := kvs.WfHistory.Get(ctx, jobExecuteHistoryID)
+		v, err := s.historyOperations.GetItem(ctx, ns, jobExecuteHistoryID)
 		if err != nil {
 			return false, fmt.Errorf("get compensation history entry: %w", err)
 		}
@@ -211,7 +204,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			compensationJob.ExecuteVersion = *el.Version
 		}
 
-		if err := s.historyOperations.RecordHistoryCompensationCheckpoint(ctx, compensationJob); err != nil {
+		if err := s.historyOperations.Record(ctx, ns, compensationJob, model.ProcessHistoryType_compensationCheckpoint); err != nil {
 			return false, fmt.Errorf("record compensation checkpoint: %w", err)
 		}
 		switch compensationJob.ElementType {
@@ -232,7 +225,8 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 
 func (s *Engine) compensationJobComplete(ctx context.Context, job *model.WorkflowState) error {
 	id := common.TrackingID(job.Id).Pop()
-	checkpoint, err := s.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
+	ns := subj.GetNS(ctx)
+	checkpoint, err := s.historyOperations.GetItem(ctx,ns, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
 	if err != nil {
 		return fmt.Errorf("get compensation checkpoint: %w", err)
 	}
@@ -290,3 +284,4 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 	}
 	return nil
 }
+*/

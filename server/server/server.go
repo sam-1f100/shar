@@ -13,6 +13,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
+	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/server/server/option"
 	natz "gitlab.com/shar-workflow/shar/server/services/natz"
 
@@ -77,7 +78,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	if err != nil {
 		return nil, fmt.Errorf("create wfOperations: %w", err)
 	}
-	historyOperations := workflow.NewHistoryOperations(natsService)
+	historyOperations := store.NewNatsHistory(natsService)
 
 	operations, err := workflow.NewOperations(natsService, natsConnConfig, exprEngine, historyOperations, wfOperations, taskOperations, global_telemetry.Get(ctx).TracerProvider)
 	if err != nil {

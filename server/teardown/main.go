@@ -51,7 +51,6 @@ func main() {
 		"KV_default_" + messages.KvClients,
 		"KV_default_" + messages.KvUserTaskState,
 		"KV_MsgTx_default_continueMessage",
-		"KV_default_WORKFLOW_VARSTATE",
 	}
 	deletedStreamCount := 0
 	errDeletedStream := 0
