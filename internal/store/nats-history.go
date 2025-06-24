@@ -20,7 +20,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func NewNatsHistory(ns *natz.NatsService) WorkflowHistoryOperations {
+// NewNatsHistory creates a new history store based upon NATS JetStream KV
+func NewNatsHistory(ns *natz.NatsService) *natsHistoryStore {
 	s := &natsHistoryStore{
 		natsSvc: ns,
 		nsKv:    make(map[string]jetstream.KeyValue),
@@ -134,10 +135,67 @@ func (s *natsHistoryStore) GetItem(ctx context.Context, ns string, processInstan
 	return ret, nil
 }
 func (s *natsHistoryStore) Get(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	panic("implement Get")
+	kv, err := s.kvFor(ctx, ns)
+	if err != nil {
+		errs <- fmt.Errorf("get kv store for ns %s: %w", ns, err)
+		close(errs)
+		return
+	}
+	keys, err := common.KeyPrefixSearch(ctx, s.natsSvc.Js, kv, processInstanceId, common.KeyPrefixResultOpts{})
+	if err != nil {
+		errs <- fmt.Errorf("key prefix search for processInstanceId: %w", err)
+		close(errs)
+		return
+	}
+	for _, key := range keys {
+		item, err := kv.Get(ctx, key)
+		if err != nil {
+			errs <- fmt.Errorf("get item for processInstanceId %s: %w", key, err)
+			close(errs)
+			return
+		}
+		entry := &model.ProcessHistoryEntry{}
+		if err := proto.Unmarshal(item.Value(), entry); err != nil {
+			errs <- fmt.Errorf("unmarshal item for processInstanceId %s: %w", key, err)
+			close(errs)
+			return
+		}
+		wch <- entry
+	}
 }
 func (s *natsHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	panic("implement GetCompensable")
+	errsIn := make(chan error, 1)
+	histIn := make(chan *model.ProcessHistoryEntry, 1)
+	go func() {
+		s.Get(ctx, ns, processInstanceId, histIn, errsIn)
+		close(errs)
+	}()
+	ok := true
+	for ok {
+		select {
+		case err := <-errsIn:
+			ok = false
+			errs <- err
+			break
+		case entry := <-histIn:
+			if entry == nil {
+				ok = false
+				break
+			}
+			// Don't include any history output as a result of compensation
+			// Only include history items that are compensable
+			if entry.Compensating {
+				continue
+			}
+			if !entry.WorkflowState.IsCompensable {
+				continue
+			}
+			switch entry.ItemType {
+			case model.ProcessHistoryType_jobExecute:
+				wch <- entry
+			}
+		}
+	}
 }
 func (s *natsHistoryStore) GetActiveStates(ctx context.Context, ns string, processInstanceId string, result chan<- *model.ProcessHistoryEntry, errs chan<- error) {
 
@@ -201,6 +259,7 @@ func processHistoryTypeString(typeName model.ProcessHistoryType) string {
 	return fmt.Sprintf("%d", typeName)
 }
 
+//nolint:ireturn
 func (s *natsHistoryStore) kvFor(ctx context.Context, ns string) (jetstream.KeyValue, error) {
 	s.nsKvLock.Lock()
 	kv, ok := s.nsKv[ns]

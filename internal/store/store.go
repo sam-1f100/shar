@@ -6,6 +6,7 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 )
 
+// WorkflowHistoryOperations defines the operations on the history store
 type WorkflowHistoryOperations interface {
 	IsComplete(ctx context.Context, ns string, processInstanceId string, id string) (bool, error)
 	Delete(ctx context.Context, ns string, processInstanceId string) error

@@ -115,12 +115,11 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processProcessComplete(ctx); err != nil {
 		return fmt.Errorf("start process complete handler: %w", err)
 	}
-	// TODO: Reimplement Compensation
-	/*
-		if err := s.processProcessCompensate(ctx); err != nil {
-			return fmt.Errorf("start process compensate handler: %w", err)
-		}
-	*/
+
+	if err := s.processProcessCompensate(ctx); err != nil {
+		return fmt.Errorf("start process compensate handler: %w", err)
+	}
+
 	if err := s.processProcessTerminate(ctx); err != nil {
 		return fmt.Errorf("start process terminate handler: %w", err)
 	}
@@ -335,6 +334,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 
 	newState := common.CopyWorkflowState(traversal)
 	newState.Id = activityID
+	newState.IsCompensable = el.CompensateWith != nil
 	// tell the world we are going to execute an activity
 	if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowActivityExecute, newState); err != nil {
 		return engineErr(ctx, "publish workflow status", err, apErrFields(pi.ExecutionId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
@@ -522,12 +522,9 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 			return fmt.Errorf("default complete activity: %w", err)
 		}
 	case element.CompensateEndEvent:
-		// TODO: Re-implement compensation
-		/*
-			if err := c.Compensate(ctx, newState); err != nil {
-				return fmt.Errorf("initializing compensation: %w", err)
-			}
-		*/
+		if err := c.Compensate(ctx, newState); err != nil {
+			return fmt.Errorf("initializing compensation: %w", err)
+		}
 	default:
 		// if we don't support the event, just traverse to the next element
 		newState.State = status
@@ -915,12 +912,9 @@ func (s *Engine) processCompletedJobs(ctx context.Context) error {
 			}
 
 		} else {
-			// TODO: Re-implement Compensation
-			/*
-				if err := s.compensationJobComplete(ctx, &job); err != nil {
-					return false, fmt.Errorf("complete compensation: %w", err)
-				}
-			*/
+			if err := s.compensationJobComplete(ctx, &job); err != nil {
+				return false, fmt.Errorf("complete compensation: %w", err)
+			}
 		}
 		return true, nil
 	}, s.operations.SignalFatalErrorTeardown)

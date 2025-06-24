@@ -1,10 +1,13 @@
 package workflow
 
-/*
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
@@ -15,10 +18,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"slices"
-	"strconv"
-	"time"
 )
 
 const consumerPrefix = "comp_plan_"
@@ -30,10 +29,6 @@ const consumerPrefix = "comp_plan_"
 // It returns an error if any step of the compensation process encounters an issue.
 func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) error {
 	ns := subj.GetNS(ctx)
-	kvs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return fmt.Errorf("get kvs for compensate: %w", err)
-	}
 	wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("get workflow: %w", err)
@@ -69,28 +64,13 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		return fmt.Errorf("create compensation consumer: %w", err)
 	}
 
-	type step struct {
-		UnixTime int64
-		Item     string
-	}
-
-	forCompensation := make([]step, 0)
+	forCompensation := make([]*model.ProcessHistoryEntry, 0)
 
 	exit := false
 	for {
 		select {
 		case entry := <-hist:
-			if entry == nil {
-				exit = true
-				break
-			}
-			// Don't include and history output as a result of compensation
-			// Only include history items that are compensable
-			if entry.Compensating {
-				continue
-			}
-			entryId := common.TrackingID(entry.WorkflowState.Id)
-			forCompensation = append(forCompensation, step{UnixTime: entry.WorkflowState.UnixTimeNano, Item: fmt.Sprintf("%s.%s.%d", entry.WorkflowState.ProcessInstanceId, entryId.ID(), int(entry.ItemType))})
+			forCompensation = append(forCompensation, entry)
 		case err := <-errs:
 			if err == nil {
 				exit = true
@@ -103,8 +83,8 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		}
 	}
 
-	slices.SortFunc(forCompensation, func(a, b step) int {
-		return int(b.UnixTime - a.UnixTime)
+	slices.SortFunc(forCompensation, func(a, b *model.ProcessHistoryEntry) int {
+		return int(b.WorkflowState.UnixTimeNano - a.WorkflowState.UnixTimeNano)
 	})
 	length := len(forCompensation)
 	for i, v := range forCompensation {
@@ -112,7 +92,10 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		msg.Header.Set(header.SharNamespace, ns)
 		msg.Header.Set("Step", strconv.Itoa(i))
 		msg.Header.Set("Steps", strconv.Itoa(length))
-		msg.Data = []byte(v.Item)
+		msg.Data, err = proto.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("marshal process history entry: %w", err)
+		}
 		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
 			return fmt.Errorf("publish compensation plan entry: %w", err)
 		}
@@ -162,18 +145,9 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			return false, fmt.Errorf("ack compensation plan entry: %w", err)
 		}
 		ns := subj.GetNS(ctx)
-		kvs, err := s.natsService.KvsFor(ctx, ns)
-		if err != nil {
-			return false, fmt.Errorf("get key value stores for namespace: %w", err)
-		}
-		jobExecuteHistoryID := string(data)
-		v, err := s.historyOperations.GetItem(ctx, ns, jobExecuteHistoryID)
-		if err != nil {
-			return false, fmt.Errorf("get compensation history entry: %w", err)
-		}
 		jobExe := &model.ProcessHistoryEntry{}
-		if err := proto.Unmarshal(v.Value(), jobExe); err != nil {
-			return true, fmt.Errorf("unmarshal process history entry: %w", err)
+		if err := proto.Unmarshal(data, jobExe); err != nil {
+			return false, fmt.Errorf("get compensation history entry: %w", err)
 		}
 		originalElement := els[jobExe.WorkflowState.ElementId]
 		el := els[*originalElement.CompensateWith]
@@ -226,7 +200,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 func (s *Engine) compensationJobComplete(ctx context.Context, job *model.WorkflowState) error {
 	id := common.TrackingID(job.Id).Pop()
 	ns := subj.GetNS(ctx)
-	checkpoint, err := s.historyOperations.GetItem(ctx,ns, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
+	checkpoint, err := s.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
 	if err != nil {
 		return fmt.Errorf("get compensation checkpoint: %w", err)
 	}
@@ -244,7 +218,7 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 	state := common.CopyWorkflowState(job)
 	state.Vars = checkpoint.WorkflowState.Vars
 	if state.Compensation.Step == state.Compensation.TotalSteps-1 {
-		activity, err := s.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, id.ID(), model.ProcessHistoryType_activityExecute)
+		activity, err := s.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, id.ID(), model.ProcessHistoryType_activityExecute)
 		if err != nil {
 			return fmt.Errorf("get compensation history activity entry: %w", err)
 		}
@@ -258,7 +232,7 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 		if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowActivityComplete, state); err != nil {
 			return fmt.Errorf("publish compensation activity complete: %w", err)
 		}
-		if err := s.historyOperations.RecordHistoryActivityComplete(ctx, state); err != nil {
+		if err := s.historyOperations.Record(ctx, ns, state, model.ProcessHistoryType_activityComplete); err != nil {
 			return fmt.Errorf("record history activity complete for compensation: %w", err)
 		}
 
@@ -284,4 +258,3 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 	}
 	return nil
 }
-*/
