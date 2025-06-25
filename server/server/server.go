@@ -78,8 +78,12 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	if err != nil {
 		return nil, fmt.Errorf("create wfOperations: %w", err)
 	}
-	historyOperations := store.NewNatsHistory(natsService)
 
+	// Get history operations store.
+	historyOperations, err := getRuntimeStores(natsService)
+	if err != nil {
+		return nil, fmt.Errorf("connect history operations store: %w", err)
+	}
 	operations, err := workflow.NewOperations(natsService, natsConnConfig, exprEngine, historyOperations, wfOperations, taskOperations, global_telemetry.Get(ctx).TracerProvider)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
@@ -113,6 +117,10 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	}
 
 	return s, nil
+}
+
+func getRuntimeStores(natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: iface
+	return store.NewNatsHistory(natsService), nil
 }
 
 // The following variables are set by -ldflags at build time.
