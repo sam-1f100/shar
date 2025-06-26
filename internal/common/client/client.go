@@ -167,24 +167,24 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 			}
 		}(keepAliveCtx)
 
-		ut := &model.WorkflowState{}
-		if err := proto.Unmarshal(msg.Data(), ut); err != nil {
+		state := &model.WorkflowState{}
+		if err := proto.Unmarshal(msg.Data(), state); err != nil {
 			log.Error("unmarshalling", "error", err)
 			return false, fmt.Errorf("service task listener: %w", err)
 		}
 
 		subj.SetNS(ctx, msg.Headers().Get(header.SharNamespace))
-		ctx = context.WithValue(ctx, ctxkey.ExecutionID, ut.ExecutionId)
-		ctx = context.WithValue(ctx, ctxkey.ProcessInstanceID, ut.ProcessInstanceId)
-		ctx = ReParentSpan(ctx, ut)
+		ctx = context.WithValue(ctx, ctxkey.ExecutionID, state.ExecutionId)
+		ctx = context.WithValue(ctx, ctxkey.ProcessInstanceID, state.ProcessInstanceId)
+		ctx = ReParentSpan(ctx, state)
 		ctx, err := header.FromMsgHeaderToCtx(ctx, msg.Headers())
 		if err != nil {
 			return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("obtain headers from message: %w", err)}
 		}
 
-		switch ut.ElementType {
+		switch state.ElementType {
 		case element.ServiceTask:
-			trackingID := common.TrackingID(ut.Id).ID()
+			trackingID := common.TrackingID(state.Id).ID()
 			job, err := jobGetter.GetJob(ctx, trackingID)
 			if err != nil {
 				log.Error("get job", "error", err, slog.String("JobId", trackingID))
@@ -192,6 +192,12 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 			}
 
 			svcFn, err := params.SvcFnLocator(job)
+			//TODO if err is NoSvcFnRegistered
+			// return false, nil
+			// this will cause this message to be NAKed and pulled by another client instance
+			// do we want this though??? what if no client instance has a svc fn registered???
+			// presumably this won't hold up processing of messages in the stream???
+			// need to test this
 			if err != nil {
 				return false, fmt.Errorf("service task locator: %w", errors.ErrWorkflowFatal{Err: err})
 			}
@@ -209,7 +215,7 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 					defer func() {
 						if r := recover(); r != nil {
 							v = model.NewVars()
-							e = &errors.ErrWorkflowFatal{Err: fmt.Errorf("call to service task \"%s\" terminated in panic: %w", *ut.Execute, r.(error)), State: ut}
+							e = &errors.ErrWorkflowFatal{Err: fmt.Errorf("call to service task \"%s\" terminated in panic: %w", *state.Execute, r.(error)), State: state}
 						}
 					}()
 				}
@@ -247,7 +253,7 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 						Name: ae.Message,
 						Code: "client-" + strconv.Itoa(ae.Code),
 					}
-					if err := params.PiErrorCanceller(ctx, ut.ProcessInstanceId, e); err != nil {
+					if err := params.PiErrorCanceller(ctx, state.ProcessInstanceId, e); err != nil {
 						log.Error("cancel execution in response to fatal error", "error", err)
 					}
 					return true, nil
@@ -262,11 +268,11 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 			return true, nil
 
 		case element.MessageIntermediateThrowEvent:
-			id := common.TrackingID(ut.Id)
+			id := common.TrackingID(state.Id)
 			trackingID := id.ID()
 			job, err := jobGetter.GetJob(ctx, trackingID)
 			if err != nil {
-				log.Error("get send message task", "error", err, slog.String("JobId", common.TrackingID(ut.Id).ID()))
+				log.Error("get send message task", "error", err, slog.String("JobId", common.TrackingID(state.Id).ID()))
 				return false, fmt.Errorf("complete send message task: %w", err)
 			}
 

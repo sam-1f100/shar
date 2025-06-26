@@ -322,7 +322,7 @@ func (c *Client) RegisterTaskFunction(ctx context.Context, spec *model.TaskSpec,
 	return nil
 }
 
-func (c *Client) registerTaskFunction(ctx context.Context, spec *model.TaskSpec, def *task2.FnDef) error {
+func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, def *task2.FnDef) error {
 	if spec.Metadata == nil {
 		return fmt.Errorf("task metadata is nil")
 	}
@@ -340,6 +340,10 @@ func (c *Client) registerTaskFunction(ctx context.Context, spec *model.TaskSpec,
 		c.SvcTasks[spec.Metadata.Uid] = def
 		c.taskSpec[spec.Metadata.Uid] = spec
 		c.listenTasks[spec.Metadata.Uid] = struct{}{}
+		//TODO can the key be set as the serviceTaskSetName rather than the svc task uid?
+		//since the consumer is identified by service name rather than task uid?
+		//we may want to support both models (svcTask AND svcTaskSet for now)
+		//c.listenServiceTaskSet[serviceTaskSetName]
 	}
 	return nil
 }
@@ -379,11 +383,17 @@ func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.SharNamespace, c.ns)
 	tasks := make(map[string]string)
 	for uid := range c.listenTasks {
+		//TODO keep this as is to continue supporting individual serviceTasks
 		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+uid, c.ns)
 	}
+	//TODO we may want to handle message listening as a separate thing to limit the scope of the change...
 	for uid := range c.msgListenTasks {
 		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
 	}
+
+	//TODO if the value of listenTasks is the serviceName, the tasksMap can be a
+	//taskUid:serviceName mapping
+	//for serviceTaskSet := range c.serviceTaskSets
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
 		switch def.Type {
@@ -474,7 +484,7 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	svcFnLocator := func(job *model.WorkflowState) (*task2.FnDef, error) {
-		fnDef, ok := c.SvcTasks[job.ExecuteVersion]
+		fnDef, ok := c.SvcTasks[job.ExecuteVersion] //this is task uid
 		if !ok {
 			err := fmt.Errorf("service task '%s' not found", job.ExecuteVersion)
 			c.logger.ErrorContext(ctx, "find service function", "error", err, slog.String("fn", *job.Execute))
@@ -533,9 +543,13 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
-	for uid, subject := range tasks {
-		//TODO don't ref the consumer by the uid
-		cName := "ServiceTask_" + c.ns + "_" + uid
+	for taskUid, subject := range tasks {
+		//TODO don't ref the consumer by the uid but rather the svc name
+		//we might need to key the tasks map by service name rather than by uid to avoid starting multiple
+		//service consumer clients...
+		//TODO we might be ok with existing fn lookup mechanism as that is based on the uid taken from the
+		//arriving payload and references the ScvTask map that is keyed by uid anyway...
+		cName := task.ServiceTaskConsumerName(c.ns, taskUid)
 		c.logger.InfoContext(ctx, "listening for tasks", "subject", cName)
 		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
 		if err != nil {
@@ -551,6 +565,18 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}
 	}
+
+	//TODO with the consumer now handling all possible svc tasks for a service, there is potential for
+	// a particular client instance register a portion of service tasks, not all
+	// we'd probably need to cater for this in the common.Process lib seeing as the process lib accepts a consumer and could
+	// potentially receive a message from each and every subject...What happens if this consumer client instance
+	// receives a message for a svc task that has not been registered???
+	// we'd need to NAK the message in the expectation it will eventually be processed by a client instance
+	// with the registered svcTaskFn
+	// for serviceTaskSet := range serviceTaskSets {
+	//   initiate one common.Process() call with the same, very similar client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params)
+	// }
+
 	return nil
 }
 

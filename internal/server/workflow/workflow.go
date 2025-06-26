@@ -177,7 +177,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		return ret, nil
 	}
 
-	err3 := wfo.ProcessTasks(ctx, wf, wfo.taskOperations.ensureServiceTaskConsumer, createWorkflowProcessMappingFn)
+	err3 := wfo.ProcessTasks(ctx, wf, wfo.taskOperations.ensureServiceConsumer, createWorkflowProcessMappingFn)
 	if err3 != nil {
 		return "", err3
 	}
@@ -374,28 +374,31 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 
 // ProcessTasks iterates over service tasks in the processes of a given workflow setting, validating them and setting their uid into their element definitions
 func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
-	for _, i := range wf.Process {
-		for _, j := range i.Elements {
-			if j.Type == element.ServiceTask || j.Type == element.UserTask {
-				id, err := wfo.taskOperations.GetTaskSpecUID(ctx, j.Execute)
+	for _, process := range wf.Process {
+		for _, elem := range process.Elements {
+			if elem.Type == element.ServiceTask || elem.Type == element.UserTask {
+				taskSpecUid, err := wfo.taskOperations.GetLatestTaskSpecUID(ctx, elem.Execute)
 				if err != nil && errors2.Is(err, jetstream.ErrKeyNotFound) {
-					return fmt.Errorf("task %s is not registered: %w", j.Execute, err)
+					return fmt.Errorf("task %s is not registered: %w", elem.Execute, err)
 				}
-				j.Version = &id
 
-				def, err := wfo.taskOperations.GetTaskSpecByUID(ctx, id)
+				//TODO can we potentially add service name into the element too? It might save lookups
+				//at run time...
+				elem.Version = &taskSpecUid
+
+				taskSpec, err := wfo.taskOperations.GetTaskSpecByUID(ctx, taskSpecUid)
 				if err != nil {
-					return fmt.Errorf("look up task spec for '%s': %w", j.Execute, err)
+					return fmt.Errorf("look up task spec for '%s': %w", elem.Execute, err)
 				}
 
 				// Validate the input parameters
-				if def.Parameters != nil && def.Parameters.Input != nil {
-					for _, val := range def.Parameters.Input {
+				if taskSpec.Parameters != nil && taskSpec.Parameters.Input != nil {
+					for _, val := range taskSpec.Parameters.Input {
 						if !val.Mandatory {
 							continue
 						}
-						if _, ok := j.InputTransform[val.Name]; !ok {
-							return fmt.Errorf("mandatory input parameter %s was expected for service task %s", val.Name, j.Id)
+						if _, ok := elem.InputTransform[val.Name]; !ok {
+							return fmt.Errorf("mandatory input parameter %s was expected for service task %s", val.Name, elem.Id)
 						}
 					}
 				}
@@ -403,68 +406,68 @@ func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workf
 				// Validate the output parameters
 				// Collate all the variables from the output transforms
 				outVars := make(map[string]struct{})
-				for varN, exp := range j.OutputTransform {
+				for varN, exp := range elem.OutputTransform {
 					vars, err := expression.GetVariables(ctx, wfo.exprEngine, exp)
 					if err != nil {
-						return fmt.Errorf("an error occurred getting the variables from the output expression for %s in service task %s", varN, j.Id)
+						return fmt.Errorf("an error occurred getting the variables from the output expression for %s in service task %s", varN, elem.Id)
 					}
 					// Take the variables and add them to the list
 					for _, i := range vars {
 						outVars[i.Name] = struct{}{}
 					}
 				}
-				if def.Parameters != nil && def.Parameters.Output != nil {
-					for _, val := range def.Parameters.Output {
+				if taskSpec.Parameters != nil && taskSpec.Parameters.Output != nil {
+					for _, val := range taskSpec.Parameters.Output {
 						if !val.Mandatory {
 							continue
 						}
 						if _, ok := outVars[val.Name]; !ok {
-							return fmt.Errorf("mandatory output parameter %s was expected for service task %s", val.Name, j.Id)
+							return fmt.Errorf("mandatory output parameter %s was expected for service task %s", val.Name, elem.Id)
 						}
 					}
 				}
 
 				// Merge default retry policy.
-				if r := j.RetryBehaviour; r == nil { // No behaviour given in the BPMN
-					if def.Behaviour.DefaultRetry != nil { // Behaviour defined by
-						j.RetryBehaviour = def.Behaviour.DefaultRetry
+				if r := elem.RetryBehaviour; r == nil { // No behaviour given in the BPMN
+					if taskSpec.Behaviour.DefaultRetry != nil { // Behaviour defined by
+						elem.RetryBehaviour = taskSpec.Behaviour.DefaultRetry
 					}
 				} else {
-					retry := j.RetryBehaviour.Number
-					j.RetryBehaviour = def.Behaviour.DefaultRetry
+					retry := elem.RetryBehaviour.Number
+					elem.RetryBehaviour = taskSpec.Behaviour.DefaultRetry
 					if retry != 0 {
-						j.RetryBehaviour.Number = retry
+						elem.RetryBehaviour.Number = retry
 					}
 				}
 
 				// Check to make sure errors can't set variable values that are not handled.
-				if j.RetryBehaviour.DefaultExceeded.Action == model.RetryErrorAction_SetVariableValue {
-					if _, ok := outVars[j.RetryBehaviour.DefaultExceeded.Variable]; !ok {
-						return fmt.Errorf("retry exceeded output parameter %s was expected for service task %s, but is not handled", j.RetryBehaviour.DefaultExceeded.VariableValue, j.Id)
+				if elem.RetryBehaviour.DefaultExceeded.Action == model.RetryErrorAction_SetVariableValue {
+					if _, ok := outVars[elem.RetryBehaviour.DefaultExceeded.Variable]; !ok {
+						return fmt.Errorf("retry exceeded output parameter %s was expected for service task %s, but is not handled", elem.RetryBehaviour.DefaultExceeded.VariableValue, elem.Id)
 					}
 				}
 
 				// Check to make sure workflow errors exist and are handled in the service task.
-				if j.RetryBehaviour.DefaultExceeded.Action == model.RetryErrorAction_ThrowWorkflowError {
-					errCode := j.RetryBehaviour.DefaultExceeded.ErrorCode
+				if elem.RetryBehaviour.DefaultExceeded.Action == model.RetryErrorAction_ThrowWorkflowError {
+					errCode := elem.RetryBehaviour.DefaultExceeded.ErrorCode
 					errIndex := slices.IndexFunc(wf.Errors, func(e *model.Error) bool { return e.Code == errCode })
 					if errIndex == -1 {
-						return fmt.Errorf("%s retry exceeded error code %s is not declared", j.Id, errCode)
+						return fmt.Errorf("%s retry exceeded error code %s is not declared", elem.Id, errCode)
 					}
 					wfErr := wf.Errors[errIndex]
-					handleIndex := slices.IndexFunc(j.Errors, func(e *model.CatchError) bool { return e.ErrorId == wfErr.Id })
+					handleIndex := slices.IndexFunc(elem.Errors, func(e *model.CatchError) bool { return e.ErrorId == wfErr.Id })
 					if handleIndex == -1 {
-						return fmt.Errorf("%s retry exceeded error code %s can be thrown but is not handled", j.Id, errCode)
+						return fmt.Errorf("%s retry exceeded error code %s can be thrown but is not handled", elem.Id, errCode)
 					}
 				}
 
-				if err := svcTaskConsFn(ctx, id); err != nil {
-					return fmt.Errorf("ensure consumer for service task %s:%w", j.Execute, err)
+				if err := svcTaskConsFn(ctx, taskSpec); err != nil {
+					return fmt.Errorf("ensure consumer for service task %s:%w", elem.Execute, err)
 				}
 			}
 		}
 
-		_, err := wfProcessMappingFn(ctx, wf, i)
+		_, err := wfProcessMappingFn(ctx, wf, process)
 		if err != nil {
 			return fmt.Errorf("store the process to workflow mapping: %w", err)
 		}

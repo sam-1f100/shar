@@ -57,3 +57,11 @@ func CreateUID(spec *model.TaskSpec) (string, error) {
 	}
 	return base62.StdEncoding.EncodeToString(h.Sum(nil)), nil
 }
+
+// ServiceTaskConsumerNamePrefix is ServiceTask consumer name prefix
+const ServiceTaskConsumerNamePrefix = "ServiceTask_"
+
+// ServiceTaskConsumerName constructs a service task consumer name given a namespace and a task uid
+func ServiceTaskConsumerName(namespace string, taskUid string) string {
+	return ServiceTaskConsumerNamePrefix + namespace + "_" + taskUid
+}

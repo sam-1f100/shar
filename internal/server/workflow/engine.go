@@ -413,15 +413,20 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		}
 	case element.ServiceTask:
 		if el.Version == nil {
-			v, err := c.operations.GetTaskSpecUID(ctx, el.Execute)
+			taskUid, err := c.operations.GetTaskSpecUID(ctx, el.Execute)
 			if errors2.Is(err, jetstream.ErrKeyNotFound) {
 				return fmt.Errorf("engine failed to get task spec id: %w", &errors.ErrWorkflowFatal{Err: err})
 			}
-			el.Version = &v
+			el.Version = &taskUid
+
+			//TODO this needs to get the task spec so that it can get the task spec + service name
+			// so that we an create the subject with the service name in it
 		}
 		if err != nil {
 			return fmt.Errorf("get service task routing key during activity start processor: %w", err)
 		}
+
+		//TODO if the el has serviceTaskSetName and serviceTaskSetUid, publish to that subject
 		if err := c.operations.startJob(ctx, messages.WorkflowJobServiceTaskExecute+"."+*el.Version, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start service task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}

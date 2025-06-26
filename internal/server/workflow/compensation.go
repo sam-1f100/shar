@@ -216,6 +216,10 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 		}
 		switch compensationJob.ElementType {
 		case element.ServiceTask:
+			//TODO need to get the task spec here so that we can get the service name so that we can
+			// determine if the service task is part of a serviceTaskSet and publish to the appropriate
+			// subject
+
 			jobSubject := subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + compensationJob.ExecuteVersion
 			if err := s.operations.startJob(ctx, jobSubject, compensationJob, el, state.Vars); err != nil {
 				return false, fmt.Errorf("start job: %w", err)

@@ -29,8 +29,8 @@ func NewTaskOperations(natsService *natz.NatsService) *TaskOperations {
 	return &TaskOperations{natsService: natsService}
 }
 
-// GetTaskSpecUID fetches
-func (to *TaskOperations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
+// GetLatestTaskSpecUID fetches
+func (to *TaskOperations) GetLatestTaskSpecUID(ctx context.Context, name string) (string, error) {
 	tskVer, err := to.GetTaskSpecVersions(ctx, name)
 	if err != nil {
 		return "", fmt.Errorf("opening task spec versions: %w", err)
@@ -71,49 +71,23 @@ func (to *TaskOperations) GetTaskSpecByUID(ctx context.Context, uid string) (*mo
 
 // ensureServiceConsumer creates or updates a service task consumer.
 func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model.TaskSpec) error {
-	//TODO this needs to now accept the service name and create or update consumer based on it rather than
-	//the uid
-	// the code will need to be something like
-	// create serviceNameCons
-	// if err == alreadyexists
-	//    update serviceNameCons by adding to filterSubjects // this perhaps needs to handle optimistic locking
-	// else if err != nil
-	//    return fmt.Errorf
+	//TODO need to add support for serviceTaskSets depending on the existence of the fields serviceTaskSetName and serviceTaskSetUid in the
+	// task spec
+	// serviceConsumerName := task.ServiceTaskConsumerName(ns, uid)
+	// svcTaskSetSubj := subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + spec.Metadata.ServiceTaskSpecName + ".*" +
+	// WORKFLOW.ns.State.Job.Execute.<serviceTaskSetName>.<serviceTaskSetUid>.ServiceTask.uid
 
 	const stream = "WORKFLOW"
 	ns := subj.GetNS(ctx)
 
 	uid := spec.Metadata.Uid
-	serviceConsumerName := task.ServiceConsumerName(ns, uid)
 
-	var jxCfg jetstream.ConsumerConfig
-
-	//TODO we probably need to include the svc name rather than uid in the subject and use a wildcard filter for the uid to prevent
-	// an explosion of filters in the subject filter (which is also not great from a perf point o view for NATS).
-	svcTaskSubj := subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + spec.Metadata.ServiceName + ".*"
-	//svcTaskSubj := subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + uid
-	consumer, err := to.natsService.Js.Consumer(ctx, stream, serviceConsumerName)
-	if errors.Is(err, jetstream.ErrConsumerNotFound) {
-		jxCfg = jetstream.ConsumerConfig{
-			Durable:        serviceConsumerName,
-			Description:    "",
-			FilterSubjects: []string{svcTaskSubj},
-			AckPolicy:      jetstream.AckExplicitPolicy,
-			MemoryStorage:  to.natsService.StorageType == jetstream.MemoryStorage,
-		}
-	} else {
-		info, err := consumer.Info(ctx)
-		if err != nil {
-			return fmt.Errorf("getting service consumer info: %w", err)
-		}
-		dedupeSubjs := make(map[string]struct{}, len(info.Config.FilterSubjects)+1)
-		dedupeSubjs[svcTaskSubj] = struct{}{}
-
-		for _, subject := range info.Config.FilterSubjects {
-			dedupeSubjs[subject] = struct{}{}
-		}
-		jxCfg = info.Config
-		jxCfg.FilterSubjects = maps.Keys(dedupeSubjs)
+	jxCfg := jetstream.ConsumerConfig{
+		Durable:       "ServiceTask_" + ns + "_" + uid,
+		Description:   "",
+		FilterSubject: subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + uid,
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
 	}
 
 	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, stream, jxCfg); err != nil {
@@ -124,7 +98,7 @@ func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model
 
 // GetTaskSpecUID fetches
 func (s *Operations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
-	return s.taskOperations.GetTaskSpecUID(ctx, name)
+	return s.taskOperations.GetLatestTaskSpecUID(ctx, name)
 }
 
 // GetTaskSpecByUID fetches a task spec from the database.
