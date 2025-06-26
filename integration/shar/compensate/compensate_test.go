@@ -2,7 +2,6 @@ package simple
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"testing"
@@ -60,13 +59,8 @@ func TestCompensate(t *testing.T) {
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("compensate", 1)
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Compensator", Vars: launchVars})
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Compensator", Vars: launchVars})
 	require.NoError(t, err)
-
-	go func() {
-		fmt.Println("tracking updates", executionId)
-		//wip: tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
 
 	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)

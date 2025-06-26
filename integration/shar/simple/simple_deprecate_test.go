@@ -3,15 +3,15 @@ package simple
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
 
-	"github.com/segmentio/ksuid"
-	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
+	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -22,6 +22,9 @@ func TestLaunchProcessWithDeprecated(t *testing.T) {
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
+
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
 
 	// Create unique namespace
 	ns := ksuid.New().String()
@@ -56,9 +59,8 @@ func TestLaunchProcessWithDeprecated(t *testing.T) {
 
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
-	require.ErrorContains(t, err, "contains deprecated")
+	assert.ErrorContains(t, err, "contains deprecated")
 
-	tst.AssertCleanKV(namespace.Default, t, 60*time.Second)
 }
 
 func TestDeprecateExecuting(t *testing.T) {

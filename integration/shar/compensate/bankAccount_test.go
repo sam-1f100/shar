@@ -2,7 +2,6 @@ package simple
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"testing"
@@ -64,13 +63,8 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Launch the workflow
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
-
-	go func() {
-		fmt.Println("tracking updates", executionId)
-		//wip: tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
 
 	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
@@ -125,13 +119,8 @@ func TestBankAccountCompensation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Launch the workflow
-	executionID, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
-
-	go func() {
-		fmt.Println("tracking updates", executionID)
-		//wip: tst.TrackingUpdatesFor(ns, executionID, d.trackingReceived, 20*time.Second, t)
-	}()
 
 	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)

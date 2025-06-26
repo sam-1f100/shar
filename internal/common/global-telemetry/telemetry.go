@@ -3,9 +3,14 @@ package global_telemetry
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"sync"
+	"time"
+
 	"github.com/caarlos0/env/v6"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
-	"gitlab.com/shar-workflow/shar/common/settings"
 	"gitlab.com/shar-workflow/shar/common/version"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel/attribute"
@@ -24,10 +29,6 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
 	noop3 "go.opentelemetry.io/otel/trace/noop"
-	"log/slog"
-	"os"
-	"sync"
-	"time"
 )
 
 // Telemetry encapsulates providers and exporters for tracing, logging, and metrics, along with related resources and configuration.
@@ -42,7 +43,7 @@ type Telemetry struct {
 	Resource               *resource.Resource
 	defaultSlogHandler     slog.Handler
 	level                  slog.Level
-	cfg                    *settings.Telemetry
+	cfg                    *EnvironmentConfig
 	isNoop                 bool
 	defaultSlogHandlerLock sync.Mutex
 }
@@ -51,10 +52,72 @@ var telSettingsLock sync.Mutex
 
 // EnvironmentConfig defines configuration settings for the application's environment, such as service name and host ID.
 type EnvironmentConfig struct {
-	ServiceName string `env:"OTEL_SERVICE_NAME" envDefault:"shar-telemetry"`
-	Level       string `env:"OTEL_LOG_LEVEL" envDefault:"info"`
-	Environment string `env:"ENVIRONMENT" envDefault:"dev"`
-	HostID      string `env:"HOST_ID" envDefault:"localhost"`
+	Endpoint        string `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	TracesEndpoint  string `env:"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"`
+	MetricsEndpoint string `env:"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"`
+	LogsEndpoint    string `env:"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"`
+	ServiceName     string `env:"OTEL_SERVICE_NAME" envDefault:"shar-telemetry"`
+	Level           string `env:"OTEL_LOG_LEVEL" envDefault:"info"`
+	Environment     string `env:"ENVIRONMENT" envDefault:"dev"`
+	HostID          string `env:"HOST_ID" envDefault:"localhost"`
+	TracesEnabled   bool
+	MetricsEnabled  bool
+	LogsEnabled     bool
+	TracesURI       url.URL
+	MetricsURI      url.URL
+	LogsURI         url.URL
+}
+
+var telEnv *EnvironmentConfig
+var telEnvMx sync.Mutex
+
+// GetTelemetryEnvironment parses environment variables to configure and return a Telemetry instance with set endpoints.
+// Returns the configured Telemetry object or an error if parsing fails.
+func GetTelemetryEnvironment() (*EnvironmentConfig, error) {
+	telEnvMx.Lock()
+	defer telEnvMx.Unlock()
+	if telEnv != nil {
+		return telEnv, nil
+	}
+	cfg := &EnvironmentConfig{}
+	if err := env.Parse(cfg); err != nil {
+		return nil, fmt.Errorf("parse telemetry environment variables: %w", err)
+	}
+	// Global Setting
+	if cfg.Endpoint != "" {
+		u, err := url.Parse(cfg.Endpoint)
+		if err != nil {
+			return nil, fmt.Errorf("parse telemetry endpoint: %w", err)
+		}
+		cfg.TracesURI = *u
+		cfg.LogsURI = *u
+		cfg.MetricsURI = *u
+		cfg.TracesEnabled = true
+		cfg.MetricsEnabled = true
+		cfg.LogsEnabled = true
+	}
+	type telCfg struct {
+		Name     string
+		Endpoint string
+		URI      *url.URL
+		Enabled  *bool
+	}
+	for _, c := range []telCfg{
+		{"metrics", cfg.MetricsEndpoint, &cfg.MetricsURI, &cfg.MetricsEnabled},
+		{"logs", cfg.LogsEndpoint, &cfg.LogsURI, &cfg.LogsEnabled},
+		{"traces", cfg.TracesEndpoint, &cfg.TracesURI, &cfg.TracesEnabled},
+	} {
+		if c.Endpoint != "" {
+			u, err := url.Parse(c.Endpoint)
+			if err != nil {
+				return nil, fmt.Errorf("parse telemetry %s endpoint: %w", c.Name, err)
+			}
+			*c.URI = *u
+			*c.Enabled = true
+		}
+	}
+	telEnv = cfg
+	return cfg, nil
 }
 
 var setupOnce sync.Once
@@ -62,8 +125,8 @@ var telSettings map[string]*Telemetry
 
 // Setup initializes telemetry for a given service, including tracing, logging, and metrics, using environment settings.
 func Setup(ctx context.Context, service string) error {
-	envCfg := EnvironmentConfig{}
-	if err := env.Parse(&envCfg); err != nil {
+	en, err := GetTelemetryEnvironment()
+	if err != nil {
 		return fmt.Errorf("parse environment config: %w", err)
 	}
 
@@ -72,8 +135,8 @@ func Setup(ctx context.Context, service string) error {
 		semconv.SchemaURL,
 		semconv.ServiceName(service),
 		semconv.ServiceVersion(version.Version),
-		attribute.String("environment", envCfg.Environment),
-		attribute.String("host.id", envCfg.HostID),
+		attribute.String("environment", en.Environment),
+		attribute.String("host.id", en.HostID),
 	)
 	if err := setup(ctx, service, res); err != nil {
 		return fmt.Errorf("setup telemetry: %w", err)
@@ -101,7 +164,7 @@ func setup(ctx context.Context, service string, res *resource.Resource) (retErr 
 		telSettingsLock.Unlock()
 	})
 	t := &Telemetry{}
-	cfg, err := settings.GetTelemetryEnvironment()
+	cfg, err := GetTelemetryEnvironment()
 	if err != nil {
 		retErr = fmt.Errorf("get telemetry environment: %w", err)
 		return
@@ -258,7 +321,7 @@ func DefaultLogger(ctx context.Context, addSource bool) *slog.Logger {
 	if getDefaultSlogHandler(ctx, t) == nil {
 
 		handlers := make([]slog.Handler, 0)
-		otelCfg, err := settings.GetTelemetryEnvironment()
+		otelCfg, err := GetTelemetryEnvironment()
 		if err != nil {
 			panic(fmt.Errorf("getting telemetry settings: %w", err))
 		}
@@ -287,7 +350,7 @@ func setDefaultSlogHandler(ctx context.Context, t *Telemetry, slogH slog.Handler
 func NoopTelemetry(ctx context.Context, service string) *Telemetry {
 	ts := &Telemetry{
 		level:          12,
-		cfg:            &settings.Telemetry{},
+		cfg:            &EnvironmentConfig{},
 		LoggerProvider: noop2.NewLoggerProvider(),
 		MeterProvider:  noop.NewMeterProvider(),
 		TracerProvider: noop3.NewTracerProvider(),

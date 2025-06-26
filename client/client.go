@@ -5,10 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/settings"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"go.opentelemetry.io/otel/sdk/resource"
-	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -20,6 +16,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"go.opentelemetry.io/otel/sdk/resource"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
@@ -243,7 +243,7 @@ func New(option ...ConfigurationOption) *Client {
 func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption) error {
 	ctx, span := c.tracer.Start(ctx, "Dial")
 	defer span.End()
-	telCfg, err := settings.GetTelemetryEnvironment()
+	telCfg, err := global_telemetry.GetTelemetryEnvironment()
 	if err != nil {
 		return fmt.Errorf("get telemetry config: %w", err)
 	}
