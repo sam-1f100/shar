@@ -2,10 +2,12 @@ package api
 
 import (
 	"fmt"
+	"log/slog"
+
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
+	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"log/slog"
 )
 
 // Endpoints provides API Endpoints for SHAR
@@ -13,12 +15,12 @@ type Endpoints struct {
 	operations         workflow.Ops
 	auth               Auth
 	Listener           *Listener
-	historyOperations  *workflow.HistoryOperations
+	historyOperations  store.WorkflowHistoryOperations
 	workflowOperations *workflow.WorkflowOperations
 }
 
 // NewEndpoints creates a new instance of the Endpoints of the SHAR API server
-func NewEndpoints(operations workflow.Ops, historyOperations *workflow.HistoryOperations, workflowOperations *workflow.WorkflowOperations, auth Auth, listener *Listener) *Endpoints {
+func NewEndpoints(operations workflow.Ops, historyOperations store.WorkflowHistoryOperations, workflowOperations *workflow.WorkflowOperations, auth Auth, listener *Listener) *Endpoints {
 	ss := &Endpoints{
 		auth:               auth,
 		operations:         operations,

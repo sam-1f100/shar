@@ -3,14 +3,15 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
+
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
-	"strconv"
-	"strings"
 )
 
 // HistoryOperations the struct on which to hang history methods off of
@@ -269,4 +270,36 @@ func (s *HistoryOperations) GetProcessHistoryItemForElement(ctx context.Context,
 	}
 
 	return nil, nil
+}
+
+// deleteProcessHistory deletes the process history for a given process ID in A SHAR namespace, process history gets spooled to a.
+func (s *Engine) deleteProcessHistory(ctx context.Context, processId string) error {
+	ns := subj.GetNS(ctx)
+	nsKVs, err := s.natsService.KvsFor(ctx, ns)
+
+	if err != nil {
+		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
+	}
+	ks, err := common.KeyPrefixSearch(ctx, s.natsService.Js, nsKVs.WfHistory, processId, common.KeyPrefixResultOpts{})
+	if err != nil {
+		return fmt.Errorf("keyPrefixSearch: %w", err)
+	}
+	for _, k := range ks {
+		if item, err := nsKVs.WfHistory.Get(ctx, k); err != nil {
+			return fmt.Errorf("get workflow history item: %w", err)
+		} else {
+			msg := nats.NewMsg(messages.WorkflowSystemHistoryArchive)
+			msg.Header.Add("KEY", k)
+			msg.Data = item.Value()
+			if err := s.natsService.Conn.PublishMsg(msg); err != nil {
+				return fmt.Errorf("publish workflow history archive item: %w", err)
+			}
+		}
+		if err := nsKVs.WfHistory.Delete(ctx, k); errors2.Is(err, jetstream.ErrKeyNotFound) {
+			slog.Warn("key already deleted", "key", k)
+		} else if err != nil {
+			return fmt.Errorf("delete key %s: %w", k, err)
+		}
+	}
+	return nil
 }

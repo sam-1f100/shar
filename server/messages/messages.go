@@ -376,8 +376,6 @@ var (
 	KvProcessInstance = "WORKFLOW_PROCESS"
 	// KvGateway is the name of the key value store holding gateway instances.
 	KvGateway = "WORKFLOW_GATEWAY"
-	// KvHistory is the name of the key value store holding process histories.
-	KvHistory = "WORKFLOW_HISTORY"
 	// KvLock is the name of the key value store holding locks.
 	KvLock = "WORKFLOW_GENLCK"
 	// KvMessageTypes is the name of the key value store containing known message types.
