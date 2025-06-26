@@ -1,10 +1,14 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"reflect"
+	"runtime"
+	"sync"
+
 	version2 "github.com/hashicorp/go-version"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/header"
@@ -19,10 +23,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
-	"log/slog"
-	"reflect"
-	"runtime"
-	"sync"
 
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
@@ -45,7 +45,6 @@ type Listener struct {
 
 // NewListener creates a new Listener
 func NewListener(nc *natz.NatsConnConfiguration, options *option.ServerOptions) *Listener {
-
 	l := &Listener{
 		nc:                   nc,
 		panicRecovery:        options.PanicRecovery,
@@ -187,7 +186,7 @@ func callAPIReturnStream[T proto.Message, U proto.Message](ctx context.Context, 
 		case r := <-iRes:
 			b, err := proto.Marshal(r)
 			if err != nil {
-				//TODO: DEAL WITH WORKFLOW FATAL
+				// TODO: DEAL WITH WORKFLOW FATAL
 				return fmt.Errorf("marshal streaming result: %w", err)
 			}
 			retMsg := nats.NewMsg("return")
@@ -271,11 +270,15 @@ func callAPI[T proto.Message, U proto.Message](ctx context.Context, panicRecover
 func recoverAPIpanic(msg *nats.Msg) {
 	if r := recover(); r != nil {
 		buf := make([]byte, 16384)
-		runtime.Stack(buf, false)
-		stack := buf[:bytes.IndexByte(buf, 0)]
-		fmt.Println(stack)
-		errorResponse(msg, codes.Internal, r)
-		slog.Info("recovered from ", r)
+		n := runtime.Stack(buf, false)
+		stack := string(buf[:n])
+		fmt.Println("Panic recovered:", r)
+		fmt.Println("Stack trace:\n", stack)
+		errorResponse(msg, codes.Internal, fmt.Sprintf("%v", r))
+		slog.Info("recovered from panic",
+			slog.Any("error", r),
+			slog.String("stack", stack),
+		)
 	}
 }
 
