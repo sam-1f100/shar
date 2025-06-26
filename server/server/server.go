@@ -119,7 +119,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	return s, nil
 }
 
-func getRuntimeStores(natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: iface
+func getRuntimeStores(natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: ireturn
 	return store.NewNatsHistory(natsService), nil
 }
 

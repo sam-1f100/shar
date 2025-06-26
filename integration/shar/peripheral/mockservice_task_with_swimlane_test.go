@@ -57,13 +57,8 @@ func TestMockServiceTaskWithSwimlane(t *testing.T) {
 	// Launch the workflow
 	newVars := model.NewVars()
 	newVars.SetString("orderId", "dummyOrder")
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "testSwimlaneProcess-0-0-5-process-1", Vars: newVars})
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "testSwimlaneProcess-0-0-5-process-1", Vars: newVars})
 	require.NoError(t, err)
-
-	go func() {
-		fmt.Println("tracking updates", executionId)
-		//wip: tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
 
 	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
