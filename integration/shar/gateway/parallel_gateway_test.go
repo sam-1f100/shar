@@ -20,7 +20,8 @@ func TestParallelGateway(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -71,7 +72,8 @@ func TestParallelJoiningGateway(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -126,7 +128,8 @@ func TestParallelJoiningGatewayWithDelay(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

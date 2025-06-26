@@ -3,9 +3,10 @@ package subj
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/namespace"
-	"strings"
 )
 
 // NS returns a subject with the placeholder replaced with the namespace

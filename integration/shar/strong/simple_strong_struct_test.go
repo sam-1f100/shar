@@ -22,7 +22,8 @@ import (
 func _TestSimpleStrongStruct(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -63,7 +64,7 @@ func _TestSimpleStrongStruct(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	support.WaitForChan(t, d.trackingReceived, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)

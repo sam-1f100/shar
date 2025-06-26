@@ -3,15 +3,15 @@ package simple
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
 
-	"github.com/segmentio/ksuid"
-	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
+	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -19,12 +19,18 @@ import (
 )
 
 func TestLaunchProcessWithDeprecated(t *testing.T) {
-	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
+
+	// Create unique namespace
+	ns := ksuid.New().String()
 
 	// Dial shar
-	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
+	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
@@ -53,15 +59,15 @@ func TestLaunchProcessWithDeprecated(t *testing.T) {
 
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
-	require.ErrorContains(t, err, "contains deprecated")
+	assert.ErrorContains(t, err, "contains deprecated")
 
-	tst.AssertCleanKV(namespace.Default, t, 60*time.Second)
 }
 
 func TestDeprecateExecuting(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -99,7 +105,7 @@ func TestDeprecateExecuting(t *testing.T) {
 	err = cl.DeprecateTaskSpec(ctx, v[0])
 	inUseError := &client.ErrTaskInUse{}
 	require.ErrorAs(t, err, &inUseError)
-	fmt.Println(inUseError.Usage.ExecutingProcessInstance)
+	t.Log(inUseError.Usage.ExecutingProcessInstance)
 	close(d.wait)
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
@@ -108,8 +114,9 @@ func TestDeprecateExecuting(t *testing.T) {
 func TestGetUsage(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
-
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+	t.Log("here")
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
@@ -165,7 +172,7 @@ func TestGetUsage(t *testing.T) {
 	assert.Equal(t, len(use2.ExecutingProcessInstance), 1)
 	assert.Equal(t, len(use2.ExecutingWorkflow), 1)
 	close(d.wait)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, 40*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
 

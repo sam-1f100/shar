@@ -74,7 +74,8 @@ func TestExclusiveGateway(t *testing.T) {
 
 func executeBoundaryTimerTest(t *testing.T, d *testBoundaryTimerDef, ns string) string {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))

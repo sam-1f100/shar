@@ -66,7 +66,6 @@ func (s *Endpoints) saveUsertask(ctx context.Context, req *model.SaveUserTaskReq
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
-	fmt.Println("SAVE!!!!", req.Id)
 	if err := s.operations.SaveUserTask(ctx, req.Id, req.Vars, req.Overwrite); err != nil {
 		return nil, fmt.Errorf("save user task: %w", err)
 	}
@@ -78,7 +77,6 @@ func (s *Endpoints) openUsertask(ctx context.Context, req *model.OpenUserTaskReq
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
-	fmt.Println("OPEN!!!!", req.Id)
 	state, err := s.operations.OpenUserTask(ctx, req.Id, ctx.Value(ctxkey.SharUser).(string))
 	if err != nil {
 		return nil, fmt.Errorf("open user task: %w", err)
@@ -451,6 +449,7 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 }
 
 func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskRequest) (*model.RegisterTaskResponse, error) {
+	log := logx.FromContext(ctx)
 	ctx, err2 := s.auth.authForNonWorkflow(ctx)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
@@ -459,7 +458,7 @@ func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskReq
 	if err := validation.ValidateTaskSpec(req.Spec); err != nil {
 		return nil, fmt.Errorf("validate service task: %w", err)
 	}
-
+	log.Info("TEST1")
 	uid, err := s.operations.PutTaskSpec(ctx, req.Spec)
 
 	if err != nil {

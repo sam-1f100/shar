@@ -15,7 +15,8 @@ import (
 
 func TestRegisterNil(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
@@ -30,7 +31,8 @@ func TestRegisterNil(t *testing.T) {
 
 func TestParameterValidation(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
@@ -49,7 +51,8 @@ func TestParameterValidation(t *testing.T) {
 
 func TestReinstatementOfOldServiceTaskVersion(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))

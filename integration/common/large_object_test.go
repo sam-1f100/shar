@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/model"
 	zensvr "gitlab.com/shar-workflow/shar/zen-shar/server"
 	"testing"
@@ -14,7 +15,7 @@ import (
 )
 
 func TestLargeSaveLoad(t *testing.T) {
-	ss, ns, err := zensvr.GetServers(10, nil, nil)
+	ss, ns, err := zensvr.GetServers(10, nil, nil, zensvr.WithNoSplash(), zensvr.WithNoSplash())
 	NatsURL := ns.GetEndPoint()
 
 	defer ss.Shutdown()
@@ -49,7 +50,7 @@ func TestLargeSaveLoad(t *testing.T) {
 }
 
 func TestLargeObjSaveLoad(t *testing.T) {
-	ss, ns, err := zensvr.GetServers(10, nil, nil)
+	ss, ns, err := zensvr.GetServers(10, nil, nil, zensvr.WithNoSplash())
 	NatsURL := ns.GetEndPoint()
 	defer ss.Shutdown()
 	defer ns.Shutdown()
@@ -79,10 +80,12 @@ func TestLargeObjSaveLoad(t *testing.T) {
 	}
 
 	rctx, cancel := context.WithTimeout(ctx, time.Second*1)
+	rctx, _ = logx.ContextWith(rctx, "TestLargeObjSaveLoad")
 	defer cancel()
 	err = common.SaveLargeObj(rctx, ds, kv, "testKey", testThing)
 	require.NoError(t, err)
 	rctx, cancel2 := context.WithTimeout(ctx, time.Second*1)
+	rctx, _ = logx.ContextWith(rctx, "TestLargeObjSaveLoad")
 	defer cancel2()
 
 	newThing := &model.Gateway{}
@@ -92,7 +95,7 @@ func TestLargeObjSaveLoad(t *testing.T) {
 }
 
 func TestLargeObjUpdate(t *testing.T) {
-	ss, ns, err := zensvr.GetServers(10, nil, nil)
+	ss, ns, err := zensvr.GetServers(10, nil, nil, zensvr.WithNoSplash())
 	NatsURL := ns.GetEndPoint()
 
 	ctx := context.Background()
@@ -142,7 +145,7 @@ func TestLargeObjUpdate(t *testing.T) {
 }
 
 func TestLargeObjDelete(t *testing.T) {
-	ss, ns, err := zensvr.GetServers(10, nil, nil)
+	ss, ns, err := zensvr.GetServers(10, nil, nil, zensvr.WithNoSplash())
 	NatsURL := ns.GetEndPoint()
 	defer ss.Shutdown()
 	defer ns.Shutdown()

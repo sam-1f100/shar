@@ -10,7 +10,6 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"os"
 	"sync"
 	"testing"
@@ -21,7 +20,8 @@ func TestUserTask(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -29,9 +29,6 @@ func TestUserTask(t *testing.T) {
 	if err := cl.Dial(ctx, tst.NatsURL); err != nil {
 		require.NoError(t, err)
 	}
-
-	sub := tracer.Trace(tst.NatsURL)
-	defer sub.Close()
 
 	d := &testUserTaskHandlerDef{finished: make(chan struct{}), t: t}
 	d.finalVars = model.NewVars()
@@ -122,7 +119,8 @@ func TestUserTaskNoOpen(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -130,9 +128,6 @@ func TestUserTaskNoOpen(t *testing.T) {
 	if err := cl.Dial(ctx, tst.NatsURL); err != nil {
 		require.NoError(t, err)
 	}
-
-	sub := tracer.Trace(tst.NatsURL)
-	defer sub.Close()
 
 	d := &testUserTaskHandlerDef{finished: make(chan struct{}), t: t}
 	d.finalVars = model.NewVars()

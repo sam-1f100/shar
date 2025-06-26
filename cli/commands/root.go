@@ -10,9 +10,6 @@ import (
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
-	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/logx"
-	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -52,25 +49,10 @@ func init() {
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "error", "sets the logging level for the CLI")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, "default", "sets the SHAR namespace for CLI operations")
 	RootCmd.PersistentFlags().BoolVarP(&flag.Value.Json, flag.JsonOutput, flag.JsonOutputShort, false, "sets the CLI output to json")
-	var lev slog.Level
-	var addSource bool
-	switch flag.Value.LogLevel {
-	case "debug":
-		lev = slog.LevelDebug
-		addSource = true
-	case "info":
-		lev = slog.LevelInfo
-	case "warn":
-		lev = slog.LevelWarn
-	default:
-		lev = slog.LevelError
-	}
 	if flag.Value.Json {
 		output.Current = &output.Text{}
 	} else {
 		output.Current = &output.Json{}
 	}
 	output.Current.SetCmd(RootCmd)
-	hndler := common.NewTextHandler(lev, addSource)
-	logx.SetDefault("shar-cli", hndler)
 }

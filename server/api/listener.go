@@ -19,9 +19,9 @@ import (
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/common/version"
 	"gitlab.com/shar-workflow/shar/internal"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"gitlab.com/shar-workflow/shar/server/server/option"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/nats-io/nats.go"
@@ -44,12 +44,13 @@ type Listener struct {
 }
 
 // NewListener creates a new Listener
-func NewListener(nc *natz.NatsConnConfiguration, options *option.ServerOptions) *Listener {
+func NewListener(nc *natz.NatsConnConfiguration, tracerProvider trace.TracerProvider, options *option.ServerOptions) *Listener {
+
 	l := &Listener{
 		nc:                   nc,
 		panicRecovery:        options.PanicRecovery,
 		subs:                 &sync.Map{},
-		tr:                   otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
+		tr:                   tracerProvider.Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
 		receiveApiMiddleware: []middleware.Receive{telemetry.CtxWithTraceParentFromNatsMsgMiddleware(), telemetry.NatsMsgToCtxWithSpanMiddleware()},
 		sendMiddleware:       []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
 		endpointDefs:         make([]endpointDef, 0, 50),
@@ -143,7 +144,7 @@ func ListenReturnStream[T proto.Message, U proto.Message](con common.NatsConn, p
 				return
 			}
 		}
-		ctx, span := telemetry.StartApiSpan(ctx, "shar", msg.Subject)
+		ctx, span := telemetry.StartApiSpan(ctx, global_telemetry.Get(ctx).TracerProvider, "shar", msg.Subject)
 		if err := callAPIReturnStream(ctx, panicRecovery, req, msg, retMsgs, retErrs, fn); err != nil {
 			log.Error("API call for "+subject+" failed", "error", err)
 		}
@@ -198,6 +199,7 @@ func callAPIReturnStream[T proto.Message, U proto.Message](ctx context.Context, 
 
 func listen[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery bool, subList *sync.Map, subject string, receiveApiMiddleware []middleware.Receive, req T, fn func(ctx context.Context, req T) (U, error)) error {
 	sub, err := con.QueueSubscribe(subject, subject, func(msg *nats.Msg) {
+		ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
 		if msg.Subject != messages.APIGetVersionInfo {
 			callerVersion, err := version2.NewVersion(msg.Header.Get(header.NatsCompatHeader))
 			if err != nil {
@@ -210,8 +212,9 @@ func listen[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery
 				}
 			}
 		}
-		ctx, log := logx.NatsMessageLoggingEntrypoint(context.Background(), "server", msg.Header)
+		ctx, log := logx.NatsMessageLoggingEntrypoint(ctx, "server", msg.Header)
 		ctx = subj.SetNS(ctx, msg.Header.Get(header.SharNamespace))
+		log.Info("received message", "subject", msg.Subject)
 		for _, i := range receiveApiMiddleware {
 			var err error
 			ctx, err = i(ctx, common.NewNatsMsgWrapper(msg))
@@ -220,7 +223,7 @@ func listen[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery
 				return
 			}
 		}
-		ctx, span := telemetry.StartApiSpan(ctx, "shar", msg.Subject)
+		ctx, span := telemetry.StartApiSpan(ctx, global_telemetry.Get(ctx).TracerProvider, "shar", msg.Subject)
 		if err := callAPI(ctx, panicRecovery, req, msg, fn); err != nil {
 			log.Error("API call for "+subject+" failed", "error", err)
 		}

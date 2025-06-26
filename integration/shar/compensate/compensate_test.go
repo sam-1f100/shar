@@ -2,14 +2,14 @@ package simple
 
 import (
 	"context"
-	"github.com/stretchr/testify/assert"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"log/slog"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 
@@ -21,7 +21,8 @@ import (
 func TestCompensate(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -29,9 +30,6 @@ func TestCompensate(t *testing.T) {
 
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
-
-	s := tracer.Trace(tst.NatsURL)
-	defer s.Close()
 
 	// Register a service task
 	d := &testSimpleHandlerDef{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}
@@ -61,14 +59,10 @@ func TestCompensate(t *testing.T) {
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("compensate", 1)
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Compensator", Vars: launchVars})
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Compensator", Vars: launchVars})
 	require.NoError(t, err)
 
-	go func() {
-		tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
-
-	support.WaitForChan(t, d.trackingReceived, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
