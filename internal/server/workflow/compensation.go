@@ -287,7 +287,6 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 		if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowProcessCompensate, state); err != nil {
 			return fmt.Errorf("publish workflow state: %w", err)
 		}
-		fmt.Println("wait")
 	}
 	return nil
 }

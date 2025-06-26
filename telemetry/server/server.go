@@ -12,6 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/telemetry"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -26,23 +31,12 @@ import (
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/telemetry/config"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/sdk/instrumentation"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/resource"
-	tracesdk "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.10.0"
-	semconv2 "go.opentelemetry.io/otel/semconv/v1.12.0"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
-)
-
-const (
-	service = "shar"
 )
 
 // The following variables are set by -ldflags at build time.
@@ -83,19 +77,23 @@ var endStartActionMapping = map[string]string{
 
 // Server is the shar server type responsible for hosting the telemetry server.
 type Server struct {
-	js     jetstream.JetStream
-	spanKV jetstream.KeyValue
-	res    *resource.Resource
-	exp    Exporter
-
+	js                   jetstream.JetStream
+	spanKV               jetstream.KeyValue
 	wfStateCounter       metric.Int64Counter
 	wfStateUpDownCounter metric.Int64UpDownCounter
+	Exporter             sdktrace.SpanExporter
 }
 
 // New creates a new telemetry server.
-func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType jetstream.StorageType, exp Exporter, cfg *config.Settings) *Server {
+func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType jetstream.StorageType, cfg *config.Settings) *Server {
+	ctx = context.WithValue(ctx, ctxkey.Service, "shar-telemetry")
+	if err := global_telemetry.Setup(ctx, "shar-telemetry"); err != nil {
+		panic(err)
+	}
+	slog := logx.FromContext(ctx)
+	slog.Info("starting telemetry server", "version", VersionTag, "commit", CommitHash, "build date", BuildDate, "environment", cfg.Environment, "host", cfg.HostID)
 	// Print the details to stdout of the current SHAR telemetry server if splash is enabled:
-	if cfg.SplashEnabled == "true" {
+	if cfg.SplashEnabled {
 		fmt.Printf(`
 ███████╗██╗  ██╗ █████╗ ██████╗                                               
 ██╔════╝██║  ██║██╔══██╗██╔══██╗                                              
@@ -124,25 +122,17 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 			{"Nats URL               ", cfg.NatsURL},
 			{"Nats Jetstream Domain    ", cfg.JetStreamDomain},
 			{"Log Level    ", cfg.LogLevel},
-			{"Telemetry Endpoint     ", cfg.OTLPEndpoint},
 		}, table.RowConfig{AutoMerge: false})
 		t.AppendSeparator()
 		t.Render()
 	}
 
-	// Define our resource
-	res := resource.NewWithAttributes(
-		semconv.SchemaURL,
-		semconv.ServiceNameKey.String(service),
-		attribute.String("environment", cfg.Environment),
-		attribute.String("host.id", cfg.HostID),
-	)
-
 	if err := setup.Nats(ctx, nc, js, storageType, NatsConfig, true, namespace.Default); err != nil {
 		panic(err)
 	}
-
-	wfStateCounter, err := otel.GetMeterProvider().
+	time.Sleep(1 * time.Second)
+	slog.InfoContext(ctx, "set up telemetry metrics")
+	wfStateCounter, err := global_telemetry.Get(ctx).MeterProvider.
 		Meter(
 			"instrumentation/server",
 			metric.WithInstrumentationVersion("0.0.1"),
@@ -155,7 +145,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 		slog.Error("err getting meter provider meter counter", "err", err.Error())
 	}
 
-	wfStateUpDownCounter, err := otel.GetMeterProvider().
+	wfStateUpDownCounter, err := global_telemetry.Get(ctx).MeterProvider.
 		Meter(
 			"instrumentation/server",
 			metric.WithInstrumentationVersion("0.0.1"),
@@ -170,19 +160,19 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 
 	return &Server{
 		js:                   js,
-		res:                  res,
-		exp:                  exp,
 		wfStateCounter:       wfStateCounter,
 		wfStateUpDownCounter: wfStateUpDownCounter,
+		Exporter:             global_telemetry.Get(ctx).SpanExporter,
 	}
 }
 
 // Listen starts the telemetry server.
 func (s *Server) Listen() error {
-	ctx := context.Background()
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
+
 	closer := make(chan struct{})
 
-	kv, err := s.js.KeyValue(ctx, namespace.PrefixWith(namespace.Default, messages.KvTracking))
+	kv, err := s.js.KeyValue(ctx, namespace.PrefixWith(namespace.Default, messages.KvTelemetry))
 	if err != nil {
 		return fmt.Errorf("listen failed to attach to tracking key value database: %w", err)
 	}
@@ -194,14 +184,38 @@ func (s *Server) Listen() error {
 	return nil
 }
 
+// Shutdown gracefully shuts down the server by waiting for ongoing tasks to complete within a given timeout context.
+func (s *Server) Shutdown(ctx context.Context) error {
+	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	con, err := s.js.Consumer(callCtx, "WORKFLOW_TELEMETRY", "Tracing")
+	if err != nil {
+		return fmt.Errorf("failed to get trace consumer: %w", err)
+	}
+	for {
+		callCtx2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel2()
+		inf, err := con.Info(callCtx2)
+		if err != nil {
+			return fmt.Errorf("failed to get trace consumer info: %w", err)
+		}
+		if inf.NumPending > 0 || inf.NumAckPending > 0 {
+			slog.Info("waiting for trace consumer to drain", "num_pending", inf.NumPending, "num_ack_pending", inf.NumAckPending)
+			time.Sleep(1 * time.Second)
+			continue
+		}
+		return nil
+	}
+}
+
 var empty8 = [8]byte{}
 
 func (s *Server) workflowTrace(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	traceParent := msg.Headers().Get("traceparent")
 	state, done, err2 := s.decodeState(ctx, msg.Data())
 	if done {
 		return done, err2
 	}
-
 	switch {
 	case strings.HasSuffix(msg.Subject(), messages.StateExecutionExecute):
 		s.incrementActionCounter(ctx, messages.StateExecutionExecute)
@@ -219,32 +233,32 @@ func (s *Server) workflowTrace(ctx context.Context, log *slog.Logger, msg jetstr
 			slog.String("workflowId", state.WorkflowId),
 		)
 
-		if err := s.saveSpan(ctx, "Execution Start", state, state); err != nil {
+		if err := s.saveSpan(ctx, "Execution Start", state, state, traceParent); err != nil {
 			return true, nil
 		}
 	case strings.HasSuffix(msg.Subject(), messages.StateProcessExecute):
 		s.incrementActionCounter(ctx, messages.StateProcessExecute)
 		s.changeActionUpDownCounter(ctx, 1, messages.StateProcessExecute)
 
-		if err := s.saveSpan(ctx, "Process Start", state, state); err != nil {
+		if err := s.saveSpan(ctx, "Process Start", state, state, traceParent); err != nil {
 			return true, nil
 		}
 	case strings.HasSuffix(msg.Subject(), messages.StateTraversalExecute):
 	case strings.HasSuffix(msg.Subject(), messages.StateActivityExecute):
-		if err := s.spanStart(ctx, state, msg.Subject()); err != nil {
+		if err := s.spanStart(ctx, state, msg.Subject(), traceParent); err != nil {
 			return true, nil
 		}
 	case strings.Contains(msg.Subject(), messages.StateJobExecuteServiceTask),
 		strings.HasSuffix(msg.Subject(), messages.StateJobExecuteUserTask),
 		strings.HasSuffix(msg.Subject(), messages.StateJobExecuteManualTask),
 		strings.Contains(msg.Subject(), messages.StateJobExecuteSendMessage):
-		if err := s.spanStart(ctx, state, msg.Subject()); err != nil {
+		if err := s.spanStart(ctx, state, msg.Subject(), traceParent); err != nil {
 			return true, nil
 		}
 	case strings.HasSuffix(msg.Subject(), messages.StateTraversalComplete):
 	case strings.HasSuffix(msg.Subject(), messages.StateActivityComplete),
 		strings.HasSuffix(msg.Subject(), messages.StateActivityAbort):
-		if err := s.spanEnd(ctx, "Activity: "+state.ElementId, state, msg.Subject()); err != nil {
+		if err := s.spanEnd(ctx, "Activity: "+state.ElementId, state, msg.Subject(), traceParent); err != nil {
 			var escape *AbandonOpError
 			if errors.As(err, &escape) {
 				log.Error("saving Activity.Complete operation abandoned", "error", err,
@@ -263,7 +277,7 @@ func (s *Server) workflowTrace(ctx context.Context, log *slog.Logger, msg jetstr
 		strings.Contains(msg.Subject(), messages.StateJobCompleteManualTask),
 		strings.Contains(msg.Subject(), messages.StateJobCompleteSendMessage):
 
-		if err := s.spanEnd(ctx, "Job: "+state.ElementType, state, msg.Subject()); err != nil {
+		if err := s.spanEnd(ctx, "Job: "+state.ElementType, state, msg.Subject(), traceParent); err != nil {
 			var escape *AbandonOpError
 			if errors.As(err, &escape) {
 				log.Error("span end", "error", err,
@@ -337,7 +351,7 @@ func actionFrom(subject string, startOrEndActions []string) string {
 	return "UNKNOWN_ACTION"
 }
 
-func (s *Server) spanStart(ctx context.Context, state *model.WorkflowState, subject string) error {
+func (s *Server) spanStart(ctx context.Context, state *model.WorkflowState, subject string, traceparent string) error {
 	action := actionFrom(subject, startActions)
 	s.incrementActionCounter(ctx, action)
 	s.changeActionUpDownCounter(ctx, 1, action)
@@ -357,7 +371,7 @@ func startActionFor(endAction string) string {
 	return "UNKNOWN_START_ACTION"
 }
 
-func (s *Server) spanEnd(ctx context.Context, name string, state *model.WorkflowState, subject string) error {
+func (s *Server) spanEnd(ctx context.Context, name string, state *model.WorkflowState, subject string, traceparent string) error {
 	endAction := actionFrom(subject, endActions)
 	s.changeActionUpDownCounter(ctx, -1, startActionFor(endAction))
 
@@ -376,26 +390,45 @@ func (s *Server) spanEnd(ctx context.Context, name string, state *model.Workflow
 	state.Condition = oldState.Condition
 	state.ElementType = oldState.ElementType
 	state.State = oldState.State
-	if err := s.saveSpan(ctx, name, &oldState, state); err != nil {
+	if err := s.saveSpan(ctx, name, &oldState, state, traceparent); err != nil {
 		log.Error("record span:", "error", err, slog.String(keys.TrackingID, common.TrackingID(state.Id).ID()))
 		return fmt.Errorf("save span failed: %w", err)
 	}
 	return nil
 }
 
-func (s *Server) saveSpan(ctx context.Context, name string, oldState *model.WorkflowState, newState *model.WorkflowState) error {
-	log := logx.FromContext(ctx)
-	traceID := common.KSuidTo128bit(oldState.ExecutionId)
-
-	spanID := common.KSuidTo64bit(common.TrackingID(oldState.Id).ID())
-	parentID := common.KSuidTo64bit(common.TrackingID(oldState.Id).ParentID())
-	parentSpan := trace.SpanContext{}
-	if len(common.TrackingID(oldState.Id).ParentID()) > 0 {
-		parentSpan = trace.NewSpanContext(trace.SpanContextConfig{
-			TraceID: traceID,
-			SpanID:  parentID,
-		})
+func (s *Server) saveSpan(ctx context.Context, name string, oldState *model.WorkflowState, newState *model.WorkflowState, traceparent string) error {
+	var msgTid, msgSpid string
+	if traceparent != "" {
+		msgTid, msgSpid = telemetry.GetTraceparentTraceAndSpan(traceparent)
 	}
+	log := logx.FromContext(ctx)
+	var traceID [16]byte
+	if msgTid != "" {
+		var err error
+		traceID, err = trace.TraceIDFromHex(msgTid)
+		if err != nil {
+			return abandon(err)
+		}
+	} else {
+		traceID = common.KSuidTo128bit(oldState.ExecutionId)
+	}
+	spanID := common.KSuidTo64bit(common.TrackingID(oldState.Id).ID())
+	var parentID [8]byte
+	if msgSpid != "" && name == "Execution Start" {
+		var err error
+		parentID, err = trace.SpanIDFromHex(msgSpid)
+		if err != nil {
+			return abandon(err)
+		}
+	} else {
+		parentID = common.KSuidTo64bit(common.TrackingID(oldState.Id).ParentID())
+	}
+	parentSpan := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID,
+		SpanID:  parentID,
+	})
+
 	pid := common.TrackingID(oldState.Id).ParentID()
 	id := common.TrackingID(oldState.Id).ID()
 	st := oldState.State.String()
@@ -423,42 +456,44 @@ func (s *Server) saveSpan(ctx context.Context, name string, oldState *model.Work
 	}
 
 	attrs := buildAttrs(at)
-	err := s.exp.ExportSpans(
-		ctx,
-		[]tracesdk.ReadOnlySpan{
-			&sharSpan{
-				ReadOnlySpan: nil,
-				SpanName:     name,
-				SpanCtx: trace.NewSpanContext(trace.SpanContextConfig{
-					TraceID:    traceID,
-					SpanID:     spanID,
-					TraceFlags: 0,
-					TraceState: trace.TraceState{},
-					Remote:     false,
-				}),
-				SpanParent: parentSpan,
-				Kind:       0,
-				Start:      time.Unix(0, oldState.UnixTimeNano),
-				End:        time.Unix(0, newState.UnixTimeNano),
-				Attrs:      attrs,
-				SpanLinks:  []tracesdk.Link{},
-				SpanEvents: []tracesdk.Event{},
-				SpanStatus: tracesdk.Status{
-					Code: codes.Ok,
+	if s.Exporter != nil {
+		err := s.Exporter.ExportSpans(
+			ctx,
+			[]sdktrace.ReadOnlySpan{
+				&sharSpan{
+					ReadOnlySpan: nil,
+					SpanName:     name,
+					SpanCtx: trace.NewSpanContext(trace.SpanContextConfig{
+						TraceID:    traceID,
+						SpanID:     spanID,
+						TraceFlags: 0,
+						TraceState: trace.TraceState{},
+						Remote:     false,
+					}),
+					SpanParent: parentSpan,
+					Kind:       1,
+					Start:      time.Unix(0, oldState.UnixTimeNano),
+					End:        time.Unix(0, newState.UnixTimeNano),
+					Attrs:      attrs,
+					SpanLinks:  []sdktrace.Link{},
+					SpanEvents: []sdktrace.Event{},
+					SpanStatus: sdktrace.Status{
+						Code: codes.Ok,
+					},
+					InstrumentationLib: instrumentation.Scope{
+						Name:    "shar-telemetry",
+						Version: "1.0",
+					},
+					SpanResource: global_telemetry.Get(ctx).Resource,
+					ChildCount:   0,
 				},
-				InstrumentationLib: instrumentation.Scope{
-					Name:    "TEST",
-					Version: "0.1",
-				},
-				SpanResource: s.res,
-				ChildCount:   0,
 			},
-		},
-	)
-	if err != nil {
-		return fmt.Errorf("export spans failed: %w", err)
+		)
+		if err != nil {
+			return fmt.Errorf("export spans failed: %w", err)
+		}
 	}
-	err = s.spanKV.Delete(ctx, common.TrackingID(oldState.Id).ID())
+	err := s.spanKV.Delete(ctx, common.TrackingID(oldState.Id).ID())
 	if err != nil {
 		id := common.TrackingID(oldState.Id).ID()
 		log.Warn("delete the cached span", "error", err, slog.String(keys.TrackingID, id))
@@ -474,48 +509,4 @@ func buildAttrs(m map[string]*string) []attribute.KeyValue {
 		}
 	}
 	return ret
-}
-
-// SetupMetrics initialises metrics
-func SetupMetrics(ctx context.Context, cfg *config.Settings, serviceName string) (*sdkmetric.MeterProvider, error) {
-	//c, err := getTls()
-	//if err != nil {
-	//	return nil, err
-	//}
-
-	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithEndpoint(cfg.OTLPEndpoint)}
-	if !cfg.OTLPEndpointIsSecure {
-		opts = append(opts, otlpmetrichttp.WithInsecure())
-	}
-
-	exporter, err := otlpmetrichttp.New(
-		ctx,
-		opts...,
-	//otlpmetricgrpc.WithTLSCredentials(
-	//	// mutual tls.
-	//	credentials.NewTLS(c),
-	//),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed creation of metrics exporter: %w", err)
-	}
-
-	// labels/tags/resources that are common to all metrics.
-	res := resource.NewWithAttributes(
-		semconv2.SchemaURL,
-		semconv2.ServiceNameKey.String(serviceName),
-		attribute.String("app", "shar-telemetry"),
-	)
-
-	mp := sdkmetric.NewMeterProvider(
-		sdkmetric.WithResource(res),
-		sdkmetric.WithReader(
-			// collects and exports metric data every N seconds.
-			sdkmetric.NewPeriodicReader(exporter, sdkmetric.WithInterval(10*time.Second)),
-		),
-	)
-
-	otel.SetMeterProvider(mp)
-
-	return mp, nil
 }

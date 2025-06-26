@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"gitlab.com/shar-workflow/shar/model"
+	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 )
 
@@ -11,6 +12,7 @@ type JobClient interface {
 	LogClient
 	OriginalVars() (input model.Vars, output model.Vars)
 	Headers(ctx context.Context) (map[string]string, error)
+	CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span)
 }
 
 // LogClient represents a client which is capable of logging to the SHAR infrastructure.
@@ -20,8 +22,6 @@ type LogClient interface {
 	Log(ctx context.Context, level slog.Level, message string, attrs map[string]string) error
 	// Logger returns a SHAR slog.Logger based on the default logger.  This is syntactic sugar around c.LoggerWith(slog.Default())
 	Logger() *slog.Logger
-	// LoggerWith returns a SHAR slog.Logger based on the provided logger.
-	LoggerWith(logger *slog.Logger) *slog.Logger
 }
 
 // MessageClient represents a client which supports logging and sending Workflow Messages to the underlying SHAR infrastructure.

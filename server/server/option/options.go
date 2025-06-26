@@ -5,7 +5,6 @@ import (
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/authn"
 	"gitlab.com/shar-workflow/shar/common/authz"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"log/slog"
 )
 
@@ -20,7 +19,6 @@ type ServerOptions struct {
 	SharVersion             *version2.Version
 	NatsUrl                 string
 	GrpcPort                int
-	TelemetryConfig         telemetry.Config
 	ShowSplash              bool
 	JetStreamDomain         string
 	NatsConnOptions         []nats.Option
@@ -136,30 +134,17 @@ func (o grpcPortOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.GrpcPort = o.value
 }
 
-// WithTelemetryEndpoint specifies a handler function for API authorization.
-func WithTelemetryEndpoint(endpoint string) telemetryEndpointOption { //nolint
-	return telemetryEndpointOption{endpoint: endpoint}
+// WithNoSplash specifies not to show a splash screen on the SHAR server startup.
+// Enabling this option will hide the splash screen.
+func WithNoSplash() showNoSplashOption {
+	return showNoSplashOption{showSplash: false}
 }
 
-type telemetryEndpointOption struct {
-	endpoint string
-}
-
-func (o telemetryEndpointOption) Configure(serverOptions *ServerOptions) {
-	serverOptions.TelemetryConfig = telemetry.Config{Enabled: o.endpoint != "", Endpoint: o.endpoint}
-}
-
-// WithShowSplash specifies whether to show a splash screen on the SHAR server startup.
-// Enabling this option will make the splash screen be displayed.
-func WithShowSplash() showSplashOption {
-	return showSplashOption{showSplash: true}
-}
-
-type showSplashOption struct {
+type showNoSplashOption struct {
 	showSplash bool
 }
 
-func (o showSplashOption) Configure(serverOptions *ServerOptions) {
+func (o showNoSplashOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.ShowSplash = o.showSplash
 }
 

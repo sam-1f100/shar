@@ -9,7 +9,8 @@ func _TestTelemetryStream(t *testing.T) {
 	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	nc, err := tst.GetNats()
 	require.NoError(t, err)

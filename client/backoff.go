@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"log/slog"
 	"math"
 	"strconv"
@@ -80,7 +81,7 @@ func (c *Client) backoff(ctx context.Context, msg jetstream.Msg) error {
 				return fmt.Errorf("handle workflow error with code %s", retryBehaviour.DefaultExceeded.ErrorCode)
 			}
 		case model.RetryErrorAction_PauseWorkflow:
-			c.signalFatalErr(ctx, state, slog.Default())
+			c.signalFatalErr(ctx, state, global_telemetry.DefaultLogger(ctx, true))
 		case model.RetryErrorAction_SetVariableValue:
 			trackingID := common.TrackingID(state.Id).ID()
 			retVars := model.NewVars()

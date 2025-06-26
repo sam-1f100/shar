@@ -21,7 +21,10 @@ import (
 func TestMessaging(t *testing.T) {
 	t.Parallel()
 	ns := ksuid.New().String()
-	ctx := context.Background()
+	// Create a starting context
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
@@ -97,7 +100,10 @@ func TestMessageNameGlobalUniqueness(t *testing.T) {
 func TestMessageNameGlobalUniquenessAcrossVersions(t *testing.T) {
 	t.Parallel()
 	ns := ksuid.New().String()
-	ctx := context.Background()
+	// Create a starting context
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
@@ -129,7 +135,9 @@ func TestMessageNameGlobalUniquenessAcrossVersions(t *testing.T) {
 func TestMessageStartEvent(t *testing.T) {
 	t.Parallel()
 	ns := ksuid.New().String()
-	ctx := context.Background()
+	// Create a starting context
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)

@@ -5,6 +5,9 @@ import (
 	_ "embed"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
@@ -24,11 +27,8 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"gitlab.com/shar-workflow/shar/server/vars"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"time"
 )
 
 // Ops is the interface for the Operations struct
@@ -95,7 +95,7 @@ type Operations struct {
 }
 
 // NewOperations constructs a new Operations instance
-func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, exprEngine *expression.ExprEngine, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations, taskOperations *TaskOperations) (*Operations, error) {
+func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, exprEngine *expression.ExprEngine, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations, taskOperations *TaskOperations, tracerProvider trace.TracerProvider) (*Operations, error) {
 	indexer, err := usertaskindexer.New(natsConn.Conn, usertaskindexer.IndexOptions{
 		IndexToDisk: false,
 		WarmupDelay: 20 * time.Second,
@@ -111,7 +111,7 @@ func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfigu
 
 	return &Operations{
 		natsService:        natsService,
-		tr:                 otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
+		tr:                 tracerProvider.Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
 		exprEngine:         exprEngine,
 		indexer:            indexer,
 		historyOperations:  historyOperations,
@@ -729,9 +729,6 @@ func (s *Operations) deleteExecution(ctx context.Context, state *model.WorkflowS
 
 	//TODO: Loop through all messages checking for process subscription and remove
 
-	if err := nsKVs.WfTracking.Delete(ctx, state.ExecutionId); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return fmt.Errorf("delete workflow tracking: %w", err)
-	}
 	if err := s.PublishWorkflowState(ctx, messages.ExecutionTerminated, state); err != nil {
 		return fmt.Errorf("send workflow terminate message: %w", err)
 	}
@@ -1175,14 +1172,14 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	wfi, err := s.GetExecution(ctx, executionId)
 	//wf, err := s.GetWorkflow(ctx, workflowID)
 	if err != nil {
-		return nil, fmt.Errorf("create process instance failed to get workflow: %w", err)
+		return nil, fmt.Errorf("get workflow: %w", err)
 	}
 	pi.WorkflowName = workflowName
 	pi.WorkflowId = workflowId
 	pi.Headers = headers
 	err = common.SaveObj(ctx, nsKVs.WfProcessInstance, pi.ProcessInstanceId, pi)
 	if err != nil {
-		return nil, fmt.Errorf("create process instance failed to save process instance: %w", err)
+		return nil, fmt.Errorf("save process instance: %w", err)
 	}
 	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi, nil); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
@@ -1192,7 +1189,7 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 		return v, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("create process instance failed to update workflow instance: %w", err)
+		return nil, fmt.Errorf("update workflow instance: %w", err)
 	}
 	return pi, nil
 }
@@ -1208,10 +1205,10 @@ func (s *Operations) GetProcessInstance(ctx context.Context, processInstanceID s
 	pi := &model.ProcessInstance{}
 	err = common.LoadObj(ctx, nsKVs.WfProcessInstance, processInstanceID, pi)
 	if errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return nil, fmt.Errorf("get process instance failed to load instance: %w", errors.ErrProcessInstanceNotFound)
+		return nil, fmt.Errorf("load instance: %w", errors.ErrProcessInstanceNotFound)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get process instance failed to load instance: %w", err)
+		return nil, fmt.Errorf("load instance: %w", err)
 	}
 	return pi, nil
 }
@@ -1235,20 +1232,20 @@ func (s *Operations) destroyProcessInstance(ctx context.Context, state *model.Wo
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("destroy process instance failed to update execution: %w", err)
+		return fmt.Errorf("update execution: %w", err)
 	}
 	err = common.Delete(ctx, nsKVs.WfProcessInstance, processInstanceId)
 	// TODO: Key not found
 	if err != nil {
-		return fmt.Errorf("destroy process instance failed to delete process instance: %w", err)
+		return fmt.Errorf("delete process instance: %w", err)
 	}
 
 	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated+"."+state.ProcessId, state); err != nil {
-		return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
+		return fmt.Errorf("initiaite completing workflow instance: %w", err)
 	}
 	if len(e.ProcessInstanceId) == 0 {
 		if err := s.PublishWorkflowState(ctx, messages.WorkflowExecutionComplete, state); err != nil {
-			return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
+			return fmt.Errorf("initiaite completing workflow instance: %w", err)
 		}
 	}
 	return nil

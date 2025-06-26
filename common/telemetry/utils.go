@@ -8,8 +8,8 @@ import (
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/model"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 	"log/slog"
 )
 
@@ -36,6 +36,8 @@ func TraceIDFromTraceparent(traceparent string) (trace.TraceID, error) {
 
 var emptySpan = [8]byte{}
 
+var noopTraceProvider = noop.NewTracerProvider()
+
 // StartApiSpan starts a new API span with the provided tracer name and API name.
 // It takes a context, tracer name, and API name as input parameters.
 // The function extracts the trace and span IDs from the provided traceparent string.
@@ -44,33 +46,37 @@ var emptySpan = [8]byte{}
 // Otherwise, it creates a new SpanContext with the extracted trace and span IDs and updates the context with the remote span context.
 // Finally, it starts a new span with the updated context, tracer name, and API name using the OpenTelemetry Tracer Provider.
 // The function returns the updated context and the started span.
-func StartApiSpan(ctx context.Context, tracerName string, apiName string) (context.Context, trace.Span) {
-
+func StartApiSpan(ctx context.Context, tracerProvider trace.TracerProvider, tracerName string, apiName string) (context.Context, trace.Span) {
+	if apiName == "WORKFLOW.Api.Heartbeat" {
+		return noopTraceProvider.Tracer("").Start(ctx, apiName)
+	}
 	var traceIDhex, spanIDhex string
 	traceParent := ctx.Value(ctxkey.Traceparent).(string)
 	traceIDhex, spanIDhex = GetTraceparentTraceAndSpan(traceParent)
 	traceID, err := trace.TraceIDFromHex(traceIDhex)
 	if err != nil {
-		return otel.GetTracerProvider().Tracer(tracerName).Start(ctx, apiName, trace.WithNewRoot())
+		return tracerProvider.Tracer(tracerName).Start(ctx, apiName, trace.WithNewRoot())
 	}
 	spanID, err := trace.SpanIDFromHex(spanIDhex)
 	if err != nil {
-		return otel.GetTracerProvider().Tracer(tracerName).Start(ctx, apiName, trace.WithNewRoot())
+		return tracerProvider.Tracer(tracerName).Start(ctx, apiName, trace.WithNewRoot())
 	}
 	if spanID == emptySpan {
-		ctx, span := otel.GetTracerProvider().Tracer(tracerName).Start(ctx, apiName, trace.WithNewRoot())
+		ctx, span := tracerProvider.Tracer(tracerName).Start(ctx, apiName, trace.WithNewRoot())
 		ctx = context.WithValue(ctx, ctxkey.Traceparent, SetTraceParentSpanID(traceParent, span.SpanContext().SpanID().String()))
 		return ctx, span
 	}
 	sCtx := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID:    traceID,
 		SpanID:     spanID,
-		TraceFlags: 0,
+		TraceFlags: 01,
 		TraceState: trace.TraceState{},
 		Remote:     true,
 	})
 	ctx = trace.ContextWithRemoteSpanContext(ctx, sCtx)
-	return otel.GetTracerProvider().Tracer(tracerName).Start(ctx, apiName)
+	tp := tracerProvider.Tracer(tracerName)
+	ctx, span := tp.Start(ctx, apiName)
+	return ctx, span
 }
 
 // NewTraceParentWithEmptySpan generates a traceparent string based on the provided trace ID.  The spanID is left as a dummy value.

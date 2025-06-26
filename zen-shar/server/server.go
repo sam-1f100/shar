@@ -34,14 +34,13 @@ const (
 )
 
 type zenOpts struct {
-	sharVersion                 string
-	sharServerImageUrl          string
-	natsServerImageUrl          string
-	natsPersistHostPath         string
-	natsServerAddress           string
-	sharServerTelemetryEndpoint string
-	showSplash                  bool
-	noRecovery                  bool
+	sharVersion         string
+	sharServerImageUrl  string
+	natsServerImageUrl  string
+	natsPersistHostPath string
+	natsServerAddress   string
+	showSplash          bool
+	noRecovery          bool
 }
 
 // ZenSharOptionApplyFn represents a SHAR Zen Server configuration function
@@ -82,10 +81,10 @@ func WithNoRecovery() ZenSharOptionApplyFn {
 	}
 }
 
-// WithShowSplash will make zen-shar start nats server with splash screen
-func WithShowSplash() ZenSharOptionApplyFn {
+// WithNoSplash will make zen-shar start nats server without a splash screen
+func WithNoSplash() ZenSharOptionApplyFn {
 	return func(cfg *zenOpts) {
-		cfg.showSplash = true
+		cfg.showSplash = false
 	}
 }
 
@@ -96,13 +95,6 @@ func WithNatsPersistHostPath(natsPersistHostPath string) ZenSharOptionApplyFn {
 	}
 }
 
-// WithSharServerTelemetry will make zen-shar persist nats messages between test runs if we are running against a containerised nats server
-func WithSharServerTelemetry(endpoint string) ZenSharOptionApplyFn {
-	return func(cfg *zenOpts) {
-		cfg.sharServerTelemetryEndpoint = endpoint
-	}
-}
-
 //go:embed nats-server.conf
 var natsConfig []byte
 
@@ -110,7 +102,7 @@ var natsConfig []byte
 // nolint:ireturn
 func GetServers(sharConcurrency int, apiAuth authz.APIFunc, authN authn.Check, option ...ZenSharOptionApplyFn) (Server, Server, error) {
 
-	defaults := &zenOpts{sharVersion: version2.Version}
+	defaults := &zenOpts{sharVersion: version2.Version, showSplash: true}
 	for _, i := range option {
 		i(defaults)
 	}
@@ -137,9 +129,9 @@ func GetServers(sharConcurrency int, apiAuth authz.APIFunc, authN authn.Check, o
 
 	var ssvr Server
 	if defaults.sharServerImageUrl != "" {
-		ssvr = inContainerSharServer(defaults.sharServerImageUrl, dockerHostName, nPort, defaults.sharServerTelemetryEndpoint)
+		ssvr = inContainerSharServer(defaults.sharServerImageUrl, dockerHostName, nPort)
 	} else {
-		ssvr = inProcessSharServer(sharConcurrency, apiAuth, authN, nHost, nPort, defaults.sharServerTelemetryEndpoint, defaults.showSplash, defaults.noRecovery)
+		ssvr = inProcessSharServer(sharConcurrency, apiAuth, authN, nHost, nPort, defaults.showSplash, defaults.noRecovery)
 	}
 
 	slog.Info("Setup completed", "nats port", nPort)
@@ -211,7 +203,7 @@ func inProcessNatsServer(natsConfig string, defaultNatsHost string, defaults *ze
 	return n, nil
 }
 
-func inContainerSharServer(sharServerImageUrl string, natsHost string, natsPort int, telemetryEndpoint string) *containerisedServer {
+func inContainerSharServer(sharServerImageUrl string, natsHost string, natsPort int) *containerisedServer {
 	ssvr := newContainerisedServer(testcontainers.ContainerRequest{
 		Image:        sharServerImageUrl,
 		ExposedPorts: []string{"50000/tcp"},
@@ -227,7 +219,7 @@ func inContainerSharServer(sharServerImageUrl string, natsHost string, natsPort 
 	return ssvr
 }
 
-func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn.Check, natsHost string, natsPort int, telemetryEndpoint string, showSplash bool, noRecovery bool) *sharsvr.Server {
+func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn.Check, natsHost string, natsPort int, showSplash bool, noRecovery bool) *sharsvr.Server {
 	natsUrl := fmt.Sprintf("%s:%d", natsHost, natsPort)
 
 	options := []options2.Option{
@@ -235,7 +227,6 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 		options2.Concurrency(sharConcurrency),
 		options2.NatsUrl(natsUrl),
 		options2.GrpcPort(0),
-		options2.WithTelemetryEndpoint(telemetryEndpoint),
 	}
 	if apiAuth != nil {
 		options = append(options, options2.WithApiAuthorizer(apiAuth))
@@ -246,8 +237,8 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 	if noRecovery {
 		options = append(options, options2.PanicRecovery(false))
 	}
-	if showSplash {
-		options = append(options, options2.WithShowSplash())
+	if !showSplash {
+		options = append(options, options2.WithNoSplash())
 	}
 
 	nc, err := sharsvr.ConnectNats("", natsUrl, []nats.Option{}, true)

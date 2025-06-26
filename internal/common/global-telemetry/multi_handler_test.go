@@ -1,4 +1,4 @@
-package common
+package global_telemetry
 
 import (
 	"context"
@@ -69,6 +69,9 @@ func (mhts *MultiHandlerTestSuite) SetupTest() {
 	h1 := new(MockDelegateHandler1)
 	h2 := new(MockDelegateHandler2)
 
+	h1.On("Enabled", mock.Anything, mock.Anything).Return(true)
+	h2.On("Enabled", mock.Anything, mock.Anything).Return(true)
+
 	mh := NewMultiHandler([]slog.Handler{h1, h2})
 
 	mhts.multiHandler = mh
@@ -81,7 +84,6 @@ func TestMultiHandlerTestSuite(t *testing.T) {
 }
 
 func (mhts *MultiHandlerTestSuite) TestWithAttrsDelegatesToHandlers() {
-
 	attrs := []slog.Attr{slog.String("k", "v")}
 
 	mockDelegate1WithNewAttrs := &MockDelegateHandler1{}
@@ -94,8 +96,8 @@ func (mhts *MultiHandlerTestSuite) TestWithAttrsDelegatesToHandlers() {
 	mhts.handler1.AssertCalled(mhts.T(), "WithAttrs", attrs)
 	mhts.handler2.AssertCalled(mhts.T(), "WithAttrs", attrs)
 
-	assert.Contains(mhts.T(), multiWithAttrs.Handlers, mockDelegate1WithNewAttrs)
-	assert.Contains(mhts.T(), multiWithAttrs.Handlers, mockDelegate2WithNewAttrs)
+	assert.Contains(mhts.T(), multiWithAttrs.handlers, mockDelegate1WithNewAttrs)
+	assert.Contains(mhts.T(), multiWithAttrs.handlers, mockDelegate2WithNewAttrs)
 }
 
 func (mhts *MultiHandlerTestSuite) TestWithGroupDelegatesToHandlers() {
@@ -108,22 +110,6 @@ func (mhts *MultiHandlerTestSuite) TestWithGroupDelegatesToHandlers() {
 
 	multiHandlerWithGroup := mhts.multiHandler.WithGroup(groupName).(*MultiHandler)
 
-	assert.Contains(mhts.T(), multiHandlerWithGroup.Handlers, delegateHandler1WithGroup)
-	assert.Contains(mhts.T(), multiHandlerWithGroup.Handlers, delegateHandler2WithGroup)
-}
-
-func (mhts *MultiHandlerTestSuite) TestHandleDelegatesToHandlersOnlyIfEnabled() {
-	ctx := context.Background()
-	record := slog.Record{Level: slog.LevelInfo}
-
-	mhts.handler1.On("Handle", ctx, record).Return(nil)
-	mhts.handler1.On("Enabled", ctx, record.Level).Return(true)
-
-	mhts.handler2.On("Handle", ctx, record).Return(nil)
-	mhts.handler2.On("Enabled", ctx, record.Level).Return(false)
-
-	_ = mhts.multiHandler.Handle(ctx, record)
-
-	mhts.handler1.AssertCalled(mhts.T(), "Handle", ctx, record)
-	mhts.handler2.AssertNotCalled(mhts.T(), "Handle", ctx, record)
+	assert.Contains(mhts.T(), multiHandlerWithGroup.handlers, delegateHandler1WithGroup)
+	assert.Contains(mhts.T(), multiHandlerWithGroup.handlers, delegateHandler2WithGroup)
 }

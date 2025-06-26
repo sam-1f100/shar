@@ -17,6 +17,10 @@ import (
 	"testing"
 	"time"
 
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"go.opentelemetry.io/otel/sdk/resource"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -66,10 +70,10 @@ func (c *jobClient) Log(ctx context.Context, level slog.Level, message string, a
 }
 
 func (c *jobClient) Logger() *slog.Logger {
-	return c.LoggerWith(c.cl.logger)
+	return c.loggerWith(c.cl.serviceLogger)
 }
 
-func (c *jobClient) LoggerWith(logger *slog.Logger) *slog.Logger {
+func (c *jobClient) loggerWith(logger *slog.Logger) *slog.Logger {
 	return slogWith(logger, c.executionID, c.processInstanceID, c.activityID, c.jobID)
 }
 
@@ -85,6 +89,11 @@ func (c *jobClient) Headers(ctx context.Context) (map[string]string, error) {
 		return nil, fmt.Errorf("get process instance headers: %w", err)
 	}
 	return h, nil
+}
+
+func (c *jobClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
+	tel := global_telemetry.Get(ctx)
+	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
 }
 
 func slogWith(logger *slog.Logger, executionID, processInstanceID, activityID, jobID string) *slog.Logger {
@@ -131,6 +140,11 @@ func (c *messageClient) LoggerWith(logger *slog.Logger) *slog.Logger {
 	return slogWith(logger, c.executionID, c.processInstanceID, c.activityID, c.jobID)
 }
 
+func (c *messageClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
+	tel := global_telemetry.Get(ctx)
+	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
+}
+
 // Client implements a SHAR client capable of listening for service task activations, listening for Workflow Messages, and integrating with the API
 type Client struct {
 	id                              string
@@ -163,10 +177,18 @@ type Client struct {
 	cache                           cache.Backend[string, any]
 	taskSpec                        map[string]*model.TaskSpec
 	logger                          *slog.Logger
+	tracer                          trace.Tracer
+	serviceLogger                   *slog.Logger
+	otelResource                    *resource.Resource
+	otelServiceName                 string
 }
 
 // New creates a new SHAR client instance
 func New(option ...ConfigurationOption) *Client {
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-client")
+	if err := global_telemetry.Setup(ctx, "shar-client"); err != nil {
+		panic(err)
+	}
 	ver, err := version.NewVersion(version2.Version)
 	if err != nil {
 		panic(err)
@@ -200,17 +222,32 @@ func New(option ...ConfigurationOption) *Client {
 		SendMiddleware:                  make([]middleware2.Send, 0),
 		ReceiveMiddleware:               make([]middleware2.Receive, 0),
 		cache:                           ristrettoCache,
-		logger:                          slog.Default(),
+		logger:                          global_telemetry.DefaultLogger(ctx, true),
+		tracer:                          global_telemetry.Get(ctx).TracerProvider.Tracer(""),
+		otelServiceName:                 "service.name",
+		otelResource:                    resource.Default(),
 	}
 	for _, i := range option {
 		i.configure(c)
 	}
+
+	if err := global_telemetry.SetupWithResource(ctx, c.otelServiceName, c.otelResource); err != nil {
+		panic(err)
+	}
+	tCtx := context.WithValue(ctx, ctxkey.Service, c.otelServiceName)
+	c.serviceLogger = global_telemetry.DefaultLogger(tCtx, true)
 	return c
 }
 
 // Dial instructs the client to connect to a NATS server.
 func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption) error {
-	if c.telemetryConfig.Enabled {
+	ctx, span := c.tracer.Start(ctx, "Dial")
+	defer span.End()
+	telCfg, err := global_telemetry.GetTelemetryEnvironment()
+	if err != nil {
+		return fmt.Errorf("get telemetry config: %w", err)
+	}
+	if telCfg.TracesEnabled {
 		c.SendMiddleware = append(c.SendMiddleware,
 			telemetry.CtxSpanToNatsMsgMiddleware(),
 		)
@@ -282,6 +319,8 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 
 // DeprecateTaskSpec deprecates a task spec by name.
 func (c *Client) DeprecateTaskSpec(ctx context.Context, name string) error {
+	ctx, span := c.tracer.Start(ctx, "DeprecateTaskSpec")
+	defer span.End()
 	req := &model.DeprecateServiceTaskRequest{
 		Name: name,
 	}
@@ -298,18 +337,22 @@ func (c *Client) DeprecateTaskSpec(ctx context.Context, name string) error {
 
 // StoreTask stores a task specification, and assigns the generated ID to the task metadata.
 func (c *Client) StoreTask(ctx context.Context, spec *model.TaskSpec) error {
+	ctx, span := c.tracer.Start(ctx, "StoreTask")
+	defer span.End()
 	id, err := c.registerServiceTask(ctx, spec)
 	if err != nil {
 		return fmt.Errorf("store task: %w", err)
 	}
 	spec.Metadata.Uid = id
-	c.logger.InfoContext(ctx, "stored "+spec.Kind, "type", spec.Metadata.Type, "id", spec.Metadata.Uid)
+	c.logger.DebugContext(ctx, "stored "+spec.Kind, "type", spec.Metadata.Type, "id", spec.Metadata.Uid)
 	return nil
 }
 
 // RegisterTaskFunction registers a service task function.
 // If the service task spec has no UID then it will be calculated and written to the Metadata.Uid field.
 func (c *Client) RegisterTaskFunction(ctx context.Context, spec *model.TaskSpec, fn task2.ServiceFn) error {
+	ctx, span := c.tracer.Start(ctx, "RegisterTaskFunction")
+	defer span.End()
 	def := &task2.FnDef{
 		Type: task2.ExecutionTypeVars,
 	}
@@ -346,6 +389,8 @@ func (c *Client) registerTaskFunction(ctx context.Context, spec *model.TaskSpec,
 
 // RegisterMessageSender registers a function that requires support for sending Workflow Messages
 func (c *Client) RegisterMessageSender(ctx context.Context, workflowName string, messageName string, sender task2.SenderFn) error {
+	_, span := c.tracer.Start(ctx, "RegisterMessageSender")
+	defer span.End()
 	if _, ok := c.MsgSender[workflowName+"_"+messageName]; ok {
 		return fmt.Errorf("message sender '%s' already registered: %w", messageName, errors2.ErrMessageSenderAlreadyRegistered)
 	}
@@ -359,6 +404,8 @@ func (c *Client) RegisterMessageSender(ctx context.Context, workflowName string,
 
 // Listen starts processing the client message queues.
 func (c *Client) Listen(ctx context.Context) error {
+	ctx, span := c.tracer.Start(ctx, "Listen")
+	defer span.End()
 	if err := c.listen(ctx); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -377,6 +424,7 @@ func (c *Client) Listen(ctx context.Context) error {
 
 func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.SharNamespace, c.ns)
+	ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
 	tasks := make(map[string]string)
 	for i := range c.listenTasks {
 		tasks[i] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+i, c.ns)
@@ -409,6 +457,7 @@ func (c *Client) listen(ctx context.Context) error {
 				}
 			}
 			svcFn := def.Fn.(task2.ServiceFn)
+			pidCtx = context.WithValue(pidCtx, ctxkey.Service, c.otelServiceName)
 			v, err := svcFn(pidCtx, jc, inVars)
 			if err != nil {
 				return v, fmt.Errorf("execute service task: %w", err)
@@ -535,7 +584,7 @@ func (c *Client) listen(ctx context.Context) error {
 
 	for k, v := range tasks {
 		cName := "ServiceTask_" + c.ns + "_" + k
-		c.logger.InfoContext(ctx, "listening for tasks", "subject", cName)
+		c.logger.DebugContext(ctx, "listening for tasks", "subject", cName)
 		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
@@ -609,6 +658,7 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 		FilterSubject: messageSpec.filterSubject,
 		MaxAckPending: 65535,
 	}
+
 	consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
 	if err != nil {
 		return fmt.Errorf("starting message handler: %w", err)
@@ -632,7 +682,9 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 					defer func() { <-sem }()
 					msg, err := messagesContext.Next()
 					if err != nil {
-						c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
+						if err.Error() != "nats: messages iterator closed" {
+							c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
+						}
 						return
 					}
 					defer func() {
@@ -648,10 +700,11 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 						return
 					}
 
+					ctx = context.WithValue(ctx, ctxkey.Service, c.otelServiceName)
 					for _, i := range c.ReceiveMiddleware {
 						var err error
 						if ctx, err = i(ctx, msg); err != nil {
-							slog.Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
+							global_telemetry.DefaultLogger(ctx, true).Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
 							continue
 						}
 					}
@@ -684,6 +737,8 @@ func (c *Client) listenFatalError(ctx context.Context) error {
 
 // GetTaskSpecVersions returns the version IDs associated with the named task spec.
 func (c *Client) GetTaskSpecVersions(ctx context.Context, name string) ([]string, error) {
+	ctx, span := c.tracer.Start(ctx, "GetTaskSpecVersions")
+	defer span.End()
 	res := &model.GetTaskSpecVersionsResponse{}
 	req := &model.GetTaskSpecVersionsRequest{Name: name}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -723,6 +778,8 @@ func (c *Client) completeSendMessage(ctx context.Context, trackingID string, new
 
 // LoadBPMNWorkflowFromBytes loads, parses, and stores a BPMN workflow in SHAR. Returns the uuid uniquely identifying the workflow.
 func (c *Client) LoadBPMNWorkflowFromBytes(ctx context.Context, loadParams LoadWorkflowParams) (string, error) {
+	ctx, span := c.tracer.Start(ctx, "LoadBPMNWorkflowFromBytes")
+	defer span.End()
 	rdr := bytes.NewReader(loadParams.WorkflowBPMN)
 	wf, err := parser.Parse(ctx, &expression.ExprEngine{}, loadParams.Name, rdr)
 	if err != nil {
@@ -751,6 +808,8 @@ func (c *Client) loadWorkflow(ctx context.Context, wf *model.Workflow) (string, 
 
 // HasWorkflowDefinitionChanged - given a workflow name and a BPMN xml, return true if the resulting definition is different.
 func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, b []byte) (bool, error) {
+	ctx, span := c.tracer.Start(ctx, "HasWorkflowDefinitionChanged")
+	defer span.End()
 	versions, err := c.GetWorkflowVersions(ctx, name)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
@@ -778,6 +837,8 @@ func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, 
 
 // GetWorkflowVersions - returns a list of versions for a given workflow.
 func (c *Client) GetWorkflowVersions(ctx context.Context, name string) ([]*model.WorkflowVersion, error) {
+	ctx, span := c.tracer.Start(ctx, "GetWorkflowVersions")
+	defer span.End()
 	req := &model.GetWorkflowVersionsRequest{
 		Name: name,
 	}
@@ -796,6 +857,8 @@ func (c *Client) GetWorkflowVersions(ctx context.Context, name string) ([]*model
 
 // GetWorkflow - retrieves a workflow model given its ID
 func (c *Client) GetWorkflow(ctx context.Context, id string) (*model.Workflow, error) {
+	ctx, span := c.tracer.Start(ctx, "GetWorkflow")
+	defer span.End()
 	getWorkflowFn := func() (*model.Workflow, error) {
 		req := &model.GetWorkflowRequest{
 			Id: id,
@@ -817,6 +880,8 @@ func (c *Client) GetWorkflow(ctx context.Context, id string) (*model.Workflow, e
 
 // GetTaskSpecUsage returns a report outlining task spec usage in executable and executing workflows.
 func (c *Client) GetTaskSpecUsage(ctx context.Context, id string) (*model.TaskSpecUsageReport, error) {
+	ctx, span := c.tracer.Start(ctx, "GetTaskSpecUsage")
+	defer span.End()
 	req := &model.GetTaskSpecUsageRequest{
 		Id: id,
 	}
@@ -830,6 +895,8 @@ func (c *Client) GetTaskSpecUsage(ctx context.Context, id string) (*model.TaskSp
 
 // CancelProcessInstance cancels a running Process Instance.
 func (c *Client) CancelProcessInstance(ctx context.Context, processInstanceId string) error {
+	ctx, span := c.tracer.Start(ctx, "CancelProcessInstance")
+	defer span.End()
 	return c.cancelProcessInstanceWithError(ctx, processInstanceId, nil)
 }
 
@@ -849,6 +916,8 @@ func (c *Client) cancelProcessInstanceWithError(ctx context.Context, processInst
 
 // ListExecution gets a list of running executions by workflow name.
 func (c *Client) ListExecution(ctx context.Context, name string) ([]*model.ListExecutionItem, error) {
+	ctx, span := c.tracer.Start(ctx, "ListExecution")
+	defer span.End()
 	req := &model.ListExecutionRequest{WorkflowName: name}
 	res := &model.ListExecutionItem{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -866,6 +935,8 @@ func (c *Client) ListExecution(ctx context.Context, name string) ([]*model.ListE
 // LaunchProcess launches a new process within a workflow/BPMN definition. It returns the execution Id of the launched process and the workflow id of the
 // BPMN definition containing the process
 func (c *Client) LaunchProcess(ctx context.Context, launchParams LaunchParams) (executionId string, workflowId string, er error) {
+	ctx, span := c.tracer.Start(ctx, "LaunchProcess")
+	defer span.End()
 	if launchParams.ProcessID == "" {
 		return "", "", fmt.Errorf("process id is required")
 	}
@@ -910,6 +981,8 @@ func headerToBytes(header LaunchHeaders) ([]byte, error) {
 
 // ListExecutableProcesses gets a list of executable processes.
 func (c *Client) ListExecutableProcesses(ctx context.Context) ([]*model.ListExecutableProcessesItem, error) {
+	ctx, span := c.tracer.Start(ctx, "ListExecutableProcesses")
+	defer span.End()
 	req := &model.ListExecutableProcessesRequest{}
 	res := &model.ListExecutableProcessesItem{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -926,6 +999,8 @@ func (c *Client) ListExecutableProcesses(ctx context.Context) ([]*model.ListExec
 
 // ListWorkflows gets a list of launchable workflow in SHAR.
 func (c *Client) ListWorkflows(ctx context.Context) ([]*model.ListWorkflowResponse, error) {
+	ctx, span := c.tracer.Start(ctx, "ListWorkflows")
+	defer span.End()
 	req := &model.ListWorkflowsRequest{}
 	res := &model.ListWorkflowResponse{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -942,6 +1017,8 @@ func (c *Client) ListWorkflows(ctx context.Context) ([]*model.ListWorkflowRespon
 
 // ListExecutionProcesses lists the current process IDs for an Execution.
 func (c *Client) ListExecutionProcesses(ctx context.Context, id string) (*model.ListExecutionProcessesResponse, error) {
+	ctx, span := c.tracer.Start(ctx, "ListExecutionProcesses")
+	defer span.End()
 	req := &model.ListExecutionProcessesRequest{Id: id}
 	res := &model.ListExecutionProcessesResponse{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -953,6 +1030,8 @@ func (c *Client) ListExecutionProcesses(ctx context.Context, id string) (*model.
 
 // GetProcessInstanceStatus lists the current workflow states for a process instance.
 func (c *Client) GetProcessInstanceStatus(ctx context.Context, id string) ([]*model.ProcessHistoryEntry, error) {
+	ctx, span := c.tracer.Start(ctx, "GetProcessInstanceStatus")
+	defer span.End()
 	req := &model.GetProcessInstanceStatusRequest{Id: id}
 	res := &model.ProcessHistoryEntry{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -970,6 +1049,8 @@ func (c *Client) GetProcessInstanceStatus(ctx context.Context, id string) ([]*mo
 
 // SendMessage sends a Workflow Message to a specific workflow instance
 func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars model.Vars) error {
+	ctx, span := c.tracer.Start(ctx, "SendMessage")
+	defer span.End()
 	skey := fmt.Sprintf("%+v", key)
 	b, err := mvars.Encode(ctx)
 	if err != nil {
@@ -1001,6 +1082,8 @@ func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener f
 
 // GetProcessHistory gets the history for a process.
 func (c *Client) GetProcessHistory(ctx context.Context, processInstanceId string) ([]*model.ProcessHistoryEntry, error) {
+	ctx, span := c.tracer.Start(ctx, "GetProcessHistory")
+	defer span.End()
 	req := &model.GetProcessHistoryRequest{Id: processInstanceId}
 	res := &model.ProcessHistoryEntry{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -1017,6 +1100,8 @@ func (c *Client) GetProcessHistory(ctx context.Context, processInstanceId string
 
 // GetFatalErrors calls the api endpoint to retrieve FatalErrors given a key prefix of <workflowName>.<executionId>.<processInstanceId>
 func (c *Client) GetFatalErrors(ctx context.Context, wfName string, workflowId string, executionId string, processInstanceId string) ([]*model.FatalError, error) {
+	ctx, span := c.tracer.Start(ctx, "GetFatalErrors")
+	defer span.End()
 	req := &model.GetFatalErrorRequest{WfName: wfName, WfId: workflowId, ExecutionId: executionId, ProcessInstanceId: processInstanceId}
 	res := &model.FatalError{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -1058,6 +1143,8 @@ func (c *Client) clientLog(ctx context.Context, trackingID string, level slog.Le
 
 // GetJob returns a Job given a tracking ID
 func (c *Client) GetJob(ctx context.Context, id string) (*model.WorkflowState, error) {
+	ctx, span := c.tracer.Start(ctx, "GetJob")
+	defer span.End()
 	req := &model.GetJobRequest{JobId: id}
 	res := &model.GetJobResponse{}
 	ctx = subj.SetNS(ctx, c.ns)
@@ -1069,6 +1156,8 @@ func (c *Client) GetJob(ctx context.Context, id string) (*model.WorkflowState, e
 
 // GetServerVersion returns the current server version
 func (c *Client) GetServerVersion(ctx context.Context) (*version.Version, error) {
+	ctx, span := c.tracer.Start(ctx, "GetServerVersion")
+	defer span.End()
 	req := &model.GetVersionInfoRequest{
 		ClientVersion:     c.version.String(),
 		CompatibleVersion: c.ExpectedCompatibleServerVersion.String(),
@@ -1114,6 +1203,8 @@ func (c *Client) registerServiceTask(ctx context.Context, spec *model.TaskSpec) 
 
 // GetTaskSpecByUID gets a versioned task spec by its UID
 func (c *Client) GetTaskSpecByUID(ctx context.Context, uid string) (*model.TaskSpec, error) {
+	ctx, span := c.tracer.Start(ctx, "GetTaskSpecByUID")
+	defer span.End()
 	req := &model.GetTaskSpecRequest{
 		Uid: uid,
 	}
@@ -1127,6 +1218,8 @@ func (c *Client) GetTaskSpecByUID(ctx context.Context, uid string) (*model.TaskS
 
 // ListTaskSpecs lists active and optionally deprecated task specs.
 func (c *Client) ListTaskSpecs(ctx context.Context, includeDeprecated bool) ([]*model.TaskSpec, error) {
+	ctx, span := c.tracer.Start(ctx, "ListTaskSpecs")
+	defer span.End()
 	req := &model.ListTaskSpecUIDsRequest{
 		IncludeDeprecated: includeDeprecated,
 	}
@@ -1150,6 +1243,8 @@ func (c *Client) ListTaskSpecs(ctx context.Context, includeDeprecated bool) ([]*
 
 // ResolveWorkflow - returns a list of versions for a given workflow.
 func (c *Client) ResolveWorkflow(ctx context.Context, workflow *model.Workflow) (*model.Workflow, error) {
+	ctx, span := c.tracer.Start(ctx, "ResolveWorkflow")
+	defer span.End()
 	req := &model.ResolveWorkflowRequest{
 		Workflow: workflow,
 	}
@@ -1303,6 +1398,8 @@ func (c *Client) retryNotifier(ctx context.Context, msg jetstream.Msg) (context.
 // the ID of the process instance as input. It returns a map of string headers (LaunchHeaders) and an error.
 // The LaunchHeaders type represents a map of string headers that can be attached to a process when it is launched,
 func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceID string) (LaunchHeaders, error) {
+	ctx, span := c.tracer.Start(ctx, "GetProcessInstanceHeaders")
+	defer span.End()
 	req := &model.GetProcessHeadersRequest{
 		ProcessInstanceID: processInstanceID,
 	}
@@ -1316,11 +1413,15 @@ func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceI
 
 // Retry will attempt re-execution of the fatally errored service task with elementId in the processInstanceId
 func (c *Client) Retry(ctx context.Context, processInstanceId string, elementId string, vars []byte) error {
+	ctx, span := c.tracer.Start(ctx, "Retry")
+	defer span.End()
 	return c.RetryFromPriorElement(ctx, processInstanceId, elementId, vars, "")
 }
 
 // RetryFromPriorElement will attempt re-execution of the fatally errored service task with elementId in the processInstanceId from the priorElementId
 func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error {
+	ctx, span := c.tracer.Start(ctx, "RetryFromPriorElement")
+	defer span.End()
 	req := &model.RetryActivityRequest{
 		ProcessInstanceId: processInstanceId,
 		ElementId:         elementId,
@@ -1338,6 +1439,8 @@ func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId st
 
 // EnableWorkflowExecution will enable the workflow with the name to be executed
 func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName string) error {
+	ctx, span := c.tracer.Start(ctx, "EnableWorkflowExecution")
+	defer span.End()
 	req := &model.EnableWorkflowRequest{WorkflowName: workflowName}
 	res := &model.EnableWorkflowResponse{}
 
@@ -1350,6 +1453,8 @@ func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName strin
 
 // DisableWorkflowExecution will stop the workflow with the name from being executed
 func (c *Client) DisableWorkflowExecution(ctx context.Context, workflowName string) error {
+	ctx, span := c.tracer.Start(ctx, "DisableWorkflowExecution")
+	defer span.End()
 	req := &model.DisableWorkflowRequest{WorkflowName: workflowName}
 	res := &model.DisableWorkflowResponse{}
 

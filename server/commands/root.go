@@ -1,21 +1,19 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"github.com/nats-io/nats.go"
 	"github.com/spf13/cobra"
-	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/logx"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	show_nats_config "gitlab.com/shar-workflow/shar/server/commands/show-nats-config"
 	"gitlab.com/shar-workflow/shar/server/config"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/flags"
 	"gitlab.com/shar-workflow/shar/server/server"
 	"gitlab.com/shar-workflow/shar/server/server/option"
-	"log"
-	"log/slog"
 	"os"
-	"strings"
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -26,49 +24,21 @@ var RootCmd = &cobra.Command{
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	Run: func(cmd *cobra.Command, args []string) {
+		ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-cli")
+		if err := global_telemetry.Setup(ctx, "shar-cli"); err != nil {
+			panic(fmt.Errorf("setup telemetry: %w", err))
+		}
+		log := global_telemetry.DefaultLogger(ctx, true)
+
 		cfg, err := config.GetEnvironment()
 		if err != nil {
-			log.Fatal(err)
-		}
-		var lev slog.Level
-		var addSource bool
-		switch cfg.LogLevel {
-		case "debug":
-			lev = slog.LevelDebug
-			addSource = true
-		case "info":
-			lev = slog.LevelInfo
-		case "warn":
-			lev = slog.LevelWarn
-		case "trace":
-			lev = errors.TraceLevel
-		case "verbose":
-			lev = errors.VerboseLevel
-		default:
-			lev = slog.LevelError
-		}
 
+			log.Log(ctx, errors.FatalLevel, err.Error())
+		}
 		nc, err := server.ConnectNats(cfg.JetStreamDomain, cfg.NatsURL, []nats.Option{nats.MaxReconnects(cfg.NatsMaxReconnects)}, false)
 		if err != nil {
 			panic(fmt.Errorf("connect nats: %w", err))
 		}
-
-		handlerFactoryFns := map[string]func() slog.Handler{
-			"text": func() slog.Handler {
-				return common.NewTextHandler(lev, addSource)
-			},
-			"shar-handler": func() slog.Handler {
-				return common.NewSharHandler(common.HandlerOptions{Level: lev}, &common.NatsLogPublisher{Conn: nc.Conn})
-			},
-		}
-
-		cfgHandlers := strings.Split(cfg.LogHandler, ",")
-		handlers := make([]slog.Handler, 0, len(cfgHandlers))
-		for _, h := range cfgHandlers {
-			handlers = append(handlers, handlerFactoryFns[h]())
-		}
-
-		logx.SetDefault("shar", common.NewMultiHandler(handlers))
 
 		options := []option.Option{option.Concurrency(cfg.Concurrency), option.NatsUrl(cfg.NatsURL), option.GrpcPort(cfg.Port)}
 

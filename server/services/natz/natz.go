@@ -68,7 +68,7 @@ type NamespaceKvs struct {
 	WfTaskSpecVer     jetstream.KeyValue
 	Wf                jetstream.KeyValue
 	WfVersion         jetstream.KeyValue
-	WfTracking        jetstream.KeyValue
+	WfTelemetry       jetstream.KeyValue
 	Job               jetstream.KeyValue
 	OwnerName         jetstream.KeyValue
 	OwnerID           jetstream.KeyValue
@@ -253,7 +253,7 @@ func initNamespacedKvs(ctx context.Context, ns string, js jetstream.JetStream, s
 	kvs := make(map[string]*jetstream.KeyValue)
 
 	kvs[namespace.PrefixWith(ns, messages.KvExecution)] = &nKvs.WfExecution
-	kvs[namespace.PrefixWith(ns, messages.KvTracking)] = &nKvs.WfTracking
+	kvs[namespace.PrefixWith(ns, messages.KvTelemetry)] = &nKvs.WfTelemetry
 	kvs[namespace.PrefixWith(ns, messages.KvDefinition)] = &nKvs.Wf
 	kvs[namespace.PrefixWith(ns, messages.KvJob)] = &nKvs.Job
 	kvs[namespace.PrefixWith(ns, messages.KvVersion)] = &nKvs.WfVersion

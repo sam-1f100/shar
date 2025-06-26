@@ -22,21 +22,23 @@ import (
 )
 
 func TestStreamingReply(t *testing.T) {
-
-	it := integration_support.NewIntegration(false, "common", nil)
-	it.Setup()
-	defer it.Teardown()
-	nc, err := it.GetNats()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+	nc, err := tst.GetNats()
 	assert.NoError(t, err)
 	var topic = "Test.Topic"
 
+	var sentLock sync.Mutex
 	sent := 0
+	var receivedLock sync.Mutex
 	received := 0
 
 	// emulate server
 	lSub, err := common.StreamingReplyServer(nc, topic, func(msg *nats.Msg, ret chan *nats.Msg, errs chan error) {
 		for i := byte(0); i < 5; i++ {
+			sentLock.Lock()
 			sent++
+			sentLock.Unlock()
 			msg := nats.NewMsg("reply")
 			msg.Data = []byte{i}
 			ret <- msg
@@ -51,9 +53,10 @@ func TestStreamingReply(t *testing.T) {
 	//i := 0
 	// Emulate Client
 	msg := nats.NewMsg(topic)
-	ctx := context.Background()
 	err = common.StreamingReplyClient(ctx, nc, msg, func(msg *nats.Msg) error {
+		receivedLock.Lock()
 		received++
+		receivedLock.Unlock()
 		return nil
 	})
 	assert.NoError(t, err)
@@ -61,21 +64,23 @@ func TestStreamingReply(t *testing.T) {
 }
 
 func TestStreamingReplyClientError(t *testing.T) {
-
-	it := integration_support.NewIntegration(false, "common", nil)
-	it.Setup()
-	defer it.Teardown()
-	nc, err := it.GetNats()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+	nc, err := tst.GetNats()
 	assert.NoError(t, err)
 	var topic = "Test.Topic"
 
+	var sentLock sync.Mutex
 	sent := 0
+	var receivedLock sync.Mutex
 	received := 0
 
 	// emulate server
 	lSub, err := common.StreamingReplyServer(nc, topic, func(msg *nats.Msg, ret chan *nats.Msg, errs chan error) {
 		for i := byte(0); i < 100; i++ {
+			sentLock.Lock()
 			sent++
+			sentLock.Unlock()
 			msg := nats.NewMsg("reply")
 			msg.Data = []byte{i}
 			ret <- msg
@@ -91,8 +96,9 @@ func TestStreamingReplyClientError(t *testing.T) {
 	//i := 0
 	// Emulate Client
 	msg := nats.NewMsg(topic)
-	ctx := context.Background()
 	err = common.StreamingReplyClient(ctx, nc, msg, func(msg *nats.Msg) error {
+		receivedLock.Lock()
+		defer receivedLock.Unlock()
 		received++
 		if received == 10 {
 			return fmt.Errorf("test receive error: %w", errors.New("cancelled"))
@@ -100,25 +106,32 @@ func TestStreamingReplyClientError(t *testing.T) {
 		return nil
 	})
 	assert.Error(t, err)
+	receivedLock.Lock()
 	assert.Equal(t, received, 10)
+	receivedLock.Unlock()
+	sentLock.Lock()
 	assert.Less(t, sent, 100)
+	sentLock.Unlock()
 }
 
 func TestStreamingReplyClientCancel(t *testing.T) {
-	it := integration_support.NewIntegration(false, "common", nil)
-	it.Setup()
-	defer it.Teardown()
-	nc, err := it.GetNats()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+	nc, err := tst.GetNats()
 	assert.NoError(t, err)
 	var topic = "Test.Topic"
 
+	var sentLock sync.Mutex
 	sent := 0
+	var receivedLock sync.Mutex
 	received := 0
 
 	// emulate server
 	lSub, err := common.StreamingReplyServer(nc, topic, func(msg *nats.Msg, ret chan *nats.Msg, errs chan error) {
 		for i := byte(0); i < 100; i++ {
+			sentLock.Lock()
 			sent++
+			sentLock.Unlock()
 			msg := nats.NewMsg("reply")
 			msg.Data = []byte{i}
 			ret <- msg
@@ -134,8 +147,9 @@ func TestStreamingReplyClientCancel(t *testing.T) {
 	//i := 0
 	// Emulate Client
 	msg := nats.NewMsg(topic)
-	ctx := context.Background()
 	err = common.StreamingReplyClient(ctx, nc, msg, func(msg *nats.Msg) error {
+		receivedLock.Lock()
+		defer receivedLock.Unlock()
 		received++
 		if received == 10 {
 			return common.ErrStreamCancel
@@ -148,29 +162,31 @@ func TestStreamingReplyClientCancel(t *testing.T) {
 }
 
 func TestStreamingReplyServerError(t *testing.T) {
+	tst.CreateContext(context.Background(), t)
+	nc, err := tst.GetNats()
 
-	it := integration_support.NewIntegration(false, "common", nil)
-	it.Setup()
-	defer it.Teardown()
-	nc, err := it.GetNats()
 	assert.NoError(t, err)
 	var topic = "Test.Topic"
 
+	var sentLock sync.Mutex
 	sent := 0
+	var receivedLock sync.Mutex
 	received := 0
-
 	// emulate server
 	lSub, err := common.StreamingReplyServer(nc, topic, func(msg *nats.Msg, ret chan *nats.Msg, errs chan error) {
 		for i := byte(0); i < 100; i++ {
 			msg := nats.NewMsg("reply")
 			msg.Data = []byte{i}
-
+			sentLock.Lock()
 			if sent < 10 {
 				sent++
 				ret <- msg
 			} else {
 				errs <- errors.New("server error")
+				sentLock.Unlock()
+				break
 			}
+			sentLock.Unlock()
 
 		}
 	})
@@ -185,12 +201,18 @@ func TestStreamingReplyServerError(t *testing.T) {
 	msg := nats.NewMsg(topic)
 	ctx := context.Background()
 	err = common.StreamingReplyClient(ctx, nc, msg, func(msg *nats.Msg) error {
+		receivedLock.Lock()
 		received++
+		receivedLock.Unlock()
 		return nil
 	})
 	assert.Error(t, err)
+	receivedLock.Lock()
+	sentLock.Lock()
 	assert.Equal(t, sent, received)
 	assert.Equal(t, received, 10)
+	sentLock.Unlock()
+	receivedLock.Unlock()
 }
 
 func TestStreamingAPI(t *testing.T) {
