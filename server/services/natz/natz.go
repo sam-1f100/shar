@@ -4,6 +4,12 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"log/slog"
+	"reflect"
+	"strconv"
+	"sync"
+	"time"
+
 	"github.com/goccy/go-yaml"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -21,11 +27,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"reflect"
-	"strconv"
-	"sync"
-	"time"
 )
 
 // NatsConfig holds the current nats configuration for SHAR.
@@ -74,14 +75,14 @@ type NamespaceKvs struct {
 	OwnerID           jetstream.KeyValue
 	WfClientTask      jetstream.KeyValue
 	WfGateway         jetstream.KeyValue
-	WfHistory         jetstream.KeyValue
-	WfLock            jetstream.KeyValue
-	WfMsgTypes        jetstream.KeyValue
-	WfProcess         jetstream.KeyValue
-	WfMessages        jetstream.KeyValue
-	WfClients         jetstream.KeyValue
-	WfFatalError      jetstream.KeyValue
-	WfUserTaskState   jetstream.KeyValue
+	//REM: WfHistory         jetstream.KeyValue
+	WfLock          jetstream.KeyValue
+	WfMsgTypes      jetstream.KeyValue
+	WfProcess       jetstream.KeyValue
+	WfMessages      jetstream.KeyValue
+	WfClients       jetstream.KeyValue
+	WfFatalError    jetstream.KeyValue
+	WfUserTaskState jetstream.KeyValue
 }
 
 // NewNatsService constructs a new NatsService
@@ -263,7 +264,7 @@ func initNamespacedKvs(ctx context.Context, ns string, js jetstream.JetStream, s
 	kvs[namespace.PrefixWith(ns, messages.KvClientTaskID)] = &nKvs.WfClientTask
 	kvs[namespace.PrefixWith(ns, messages.KvProcessInstance)] = &nKvs.WfProcessInstance
 	kvs[namespace.PrefixWith(ns, messages.KvGateway)] = &nKvs.WfGateway
-	kvs[namespace.PrefixWith(ns, messages.KvHistory)] = &nKvs.WfHistory
+	//REM: kvs[namespace.PrefixWith(ns, messages.KvHistory)] = &nKvs.WfHistory
 	kvs[namespace.PrefixWith(ns, messages.KvLock)] = &nKvs.WfLock
 	kvs[namespace.PrefixWith(ns, messages.KvMessageTypes)] = &nKvs.WfMsgTypes
 	kvs[namespace.PrefixWith(ns, messages.KvTaskSpec)] = &nKvs.WfTaskSpec
