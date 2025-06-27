@@ -475,6 +475,7 @@
 | elementName | string | ElementName - the human readable name of this element |   |
 | previousActivity | string | PreviousActivity - the ID of the last activity |   |
 | previousElement | string | PreviousElement - the ID of the last element. |   |
+| isCompensable | bool | IsCompensable - Can this state's activity be compensated |   |
 ### WorkflowTimer
 
 | name | type | description | validation |

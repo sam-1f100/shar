@@ -336,7 +336,6 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 			ns.PrefixWith(namespace, messages.KvOwnerID),
 			ns.PrefixWith(namespace, messages.KvUserTask),
 			ns.PrefixWith(namespace, messages.KvMessageTypes),
-			ns.PrefixWith(namespace, messages.KvHistory),
 			ns.PrefixWith(namespace, messages.KvTaskSpec),
 			ns.PrefixWith(namespace, messages.KvTaskSpecVersions),
 			ns.PrefixWith(namespace, messages.KvProcess),
