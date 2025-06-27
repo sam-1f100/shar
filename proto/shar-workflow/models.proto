@@ -333,6 +333,7 @@ message WorkflowState {
   string elementName = 25; // ElementName - the human readable name of this element
   string previousActivity = 26; // PreviousActivity - the ID of the last activity
   string previousElement = 27; // PreviousElement - the ID of the last element.
+  bool isCompensable = 28; // IsCompensable - Can this state's activity be compensated
 }
 
 message Compensation {

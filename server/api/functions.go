@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/hashicorp/go-version"
 	"github.com/vmihailenco/msgpack/v5"
 	"gitlab.com/shar-workflow/shar/common"
@@ -17,7 +19,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"strings"
 )
 
 func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.GetProcessInstanceStatusRequest, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
@@ -27,8 +28,8 @@ func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.Get
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.historyOperations.GetActiveEntries(ctx, req.Id, wch, errs)
-
+	ns := subj.GetNS(ctx)
+	s.historyOperations.GetActiveStates(ctx, ns, req.Id, wch, errs)
 }
 
 func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListExecutionProcessesRequest) (*model.ListExecutionProcessesResponse, error) {
@@ -341,7 +342,8 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 		return
 	}
-	s.historyOperations.GetProcessHistory(ctx, req.Id, wch, errs)
+	ns := subj.GetNS(ctx)
+	s.historyOperations.Get(ctx, ns, req.Id, wch, errs)
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
