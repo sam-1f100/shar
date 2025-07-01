@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"reflect"
 
 	"gitlab.com/shar-workflow/shar/common/logx"
@@ -69,11 +68,9 @@ func GetVariables(ctx context.Context, eng Engine, exp string) ([]Variable, erro
 
 // ParseJsonVariables unmarshalling potential json attributes on vars.
 func ParseJsonVariables(vars map[string]any) {
-	slog.Debug(fmt.Sprintf("ParseJsonVariables - With Expression - exp: %s, keys: %s\n", reflect.ValueOf(vars).MapKeys()))
 	var jsonMap map[string]any
 	var jsonMaps []map[string]any
 	for key, value := range vars {
-		slog.Debug(fmt.Sprintf("ParseJsonVariables - key: %s, value: %s\n", key, reflect.TypeOf(value)))
 		// use error detection to determine if valid, skip over if not valid JSON
 		if value != nil && reflect.TypeOf(value).Kind() == reflect.String {
 			err := json.Unmarshal([]byte(vars[key].(string)), &jsonMap)
