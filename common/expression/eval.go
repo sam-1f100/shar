@@ -46,11 +46,7 @@ func EvalAny(ctx context.Context, eng Engine, exp string, vars map[string]interf
 		}
 	}()
 
-	// Create a temporary mask of original vars holding the conversion of the string typed values to JSON if possible.
-	shadowVars := vars
-	ParseJsonVariables(shadowVars)
-
-	res, err := eng.Eval(ctx, exp, shadowVars)
+	res, err := eng.Eval(ctx, exp, vars)
 	if err != nil {
 		return nil, fmt.Errorf("evaluate expression: %w", err)
 	}
@@ -67,7 +63,9 @@ func GetVariables(ctx context.Context, eng Engine, exp string) ([]Variable, erro
 }
 
 // ParseJsonVariables unmarshalling potential json attributes on vars.
-func ParseJsonVariables(vars map[string]any) {
+func ParseJsonVariables(inVars map[string]any) map[string]any {
+	vars := inVars
+
 	var jsonMap map[string]any
 	var jsonMaps []map[string]any
 	for key, value := range vars {
@@ -81,4 +79,5 @@ func ParseJsonVariables(vars map[string]any) {
 			}
 		}
 	}
+	return vars
 }

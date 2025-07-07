@@ -3,6 +3,7 @@ package vars
 import (
 	"context"
 	"fmt"
+
 	"gitlab.com/shar-workflow/shar/common/expression"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
@@ -18,8 +19,9 @@ func InputVars(ctx context.Context, eng expression.Engine, oldVarsBin []byte, ne
 		if err != nil {
 			return fmt.Errorf("decode old input variables: %w", err)
 		}
+		shadowVars := expression.ParseJsonVariables(processVars.Vals)
 		for k, v := range el.InputTransform {
-			res, err := expression.EvalAny(ctx, eng, v, processVars.Vals)
+			res, err := expression.EvalAny(ctx, eng, v, shadowVars)
 			if err != nil {
 				return fmt.Errorf("expression evalutaion failed: %w", err)
 			}
@@ -48,8 +50,10 @@ func OutputVars(ctx context.Context, eng expression.Engine, newVarsBin []byte, m
 				return fmt.Errorf("decode merge output variables: %w", err)
 			}
 		}
+
+		shadowVars := expression.ParseJsonVariables(localVars.Vals)
 		for k, v := range transform {
-			res, err := expression.EvalAny(ctx, eng, v, localVars.Vals)
+			res, err := expression.EvalAny(ctx, eng, v, shadowVars)
 			if err != nil {
 				return fmt.Errorf("evaluate output transform expression: %w", err)
 			}
