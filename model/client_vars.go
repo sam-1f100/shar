@@ -232,6 +232,30 @@ func (vars *ClientVars) Keys() iter.Seq[string] {
 	return maps.Keys(vars.vals)
 }
 
+type CONTAINERS interface {
+	map[string]interface{} | []map[string]interface{}
+}
+
+func SetJsonString[T CONTAINERS](vars *ClientVars, key string, jsonStr string) error {
+	var mapOrSlice T
+	err := json.Unmarshal([]byte(jsonStr), &mapOrSlice)
+	if err != nil {
+		return fmt.Errorf("SetJsonString: %w", err)
+	}
+	vars.vals[key] = mapOrSlice
+	return nil
+}
+
+func GetJsonString(vars *ClientVars, key string) (string, error) {
+	objOrArray := vars.vals[key]
+	jsonObjOrArr, err := json.Marshal(objOrArray)
+	if err != nil {
+		return "", fmt.Errorf("GetJsonString: %w", err)
+	}
+
+	return string(jsonObjOrArr), nil
+}
+
 // GetStruct unmarshals a SHAR variable into a struct.
 func GetStruct[T any](vars *ClientVars, key string) (*T, error) {
 	t := new(T)

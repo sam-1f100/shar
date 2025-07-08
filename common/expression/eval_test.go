@@ -63,6 +63,7 @@ func TestParseJsonVariables_ValidJsonArray(t *testing.T) {
 	assert.Equal(t, expected, vars["jsonArr"])
 }
 
+// TODO revisit - should probably test for json failure rather than silently pass...
 func TestParseJsonVariables_InvalidJson(t *testing.T) {
 	vars := map[string]any{
 		"invalidJson": `{"name": "John", "age":}`, // Invalid JSON
@@ -76,6 +77,7 @@ func TestParseJsonVariables_InvalidJson(t *testing.T) {
 	assert.Equal(t, "just a regular string", vars["plainText"])
 }
 
+// TODO revisit
 func TestParseJsonVariables_NonStringValues(t *testing.T) {
 	vars := map[string]any{
 		"number":  42,
@@ -93,6 +95,7 @@ func TestParseJsonVariables_NonStringValues(t *testing.T) {
 	assert.Equal(t, map[string]string{"key": "value"}, vars["map"])
 }
 
+// TODO revisit
 func TestParseJsonVariables_NilValues(t *testing.T) {
 	vars := map[string]any{
 		"nilValue":  nil,
@@ -105,6 +108,7 @@ func TestParseJsonVariables_NilValues(t *testing.T) {
 	assert.Equal(t, map[string]any{"test": "value"}, vars["validJson"])
 }
 
+// TODO revisit
 func TestParseJsonVariables_EmptyString(t *testing.T) {
 	vars := map[string]any{
 		"empty": "",
@@ -148,6 +152,7 @@ func TestParseJsonVariables_NestedJsonStructures(t *testing.T) {
 	assert.Equal(t, expected, vars["nested"])
 }
 
+// TODO revisit invalid json
 func TestParseJsonVariables_MixedDataTypes(t *testing.T) {
 	vars := map[string]any{
 		"validJsonObj":  `{"name": "Alice"}`,
@@ -234,6 +239,7 @@ func TestParseJsonVariables_ArrayOfPrimitives(t *testing.T) {
 	assert.Equal(t, `["text", 42, true, null]`, vars["mixedArray"])
 }
 
+// TODO revisit
 func TestParseJsonVariables_EmptyMap(t *testing.T) {
 	vars := map[string]any{}
 
