@@ -34,6 +34,32 @@ func TestVariable(t *testing.T) {
 	assert.Equal(t, true, res)
 }
 
+func TestNestedPathExpression(t *testing.T) {
+	//can be represented as Json and set using model.SetJsonString(clientVars, "keyName", complexNestedJsonObj)
+	complexNestedData := map[string]any{
+		"user": map[string]any{
+			"profile": map[string]any{
+				"name": "John",
+				"settings": map[string]any{
+					"theme": "dark",
+				},
+			},
+		},
+		"items": []any{float64(1), float64(2), float64(3)},
+	}
+	vrs := make(map[string]interface{})
+	vrs["complexNestedData"] = complexNestedData
+
+	ctx := context.Background()
+	res, err := Eval[string](ctx, eng, "=complexNestedData.user.profile.name", vrs)
+	assert.NoError(t, err)
+	assert.Equal(t, "John", res)
+
+	res2, err := Eval[float64](ctx, eng, "=complexNestedData.items[0]", vrs)
+	assert.NoError(t, err)
+	assert.Equal(t, float64(1), res2)
+}
+
 func TestParseJsonVariables_ValidJsonObject(t *testing.T) {
 	vars := map[string]any{
 		"jsonObj": `{"name": "John", "age": 30, "active": true}`,

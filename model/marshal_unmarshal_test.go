@@ -101,7 +101,6 @@ func TestJsonStringMarshalUnmarshal(t *testing.T) {
 			origJsonString: `  {  "name"  :  "John"  ,  "age"  :  30  }  `,
 			setJsonStrFn:   setJsonObj,
 		},
-		//test invalid jsonStr
 	}
 
 	for caseName, caseParams := range cases {
@@ -115,8 +114,6 @@ func TestJsonStringMarshalUnmarshal(t *testing.T) {
 			//encode to map[string]any => msg pack bytes
 			msgPackBytes, err := vars.Encode(ctx)
 			require.NoError(t, err)
-
-			//TODO should we test expr paths here???
 
 			//decode from msg pack bytes => map[string]any
 			decodeVars := NewVars()
