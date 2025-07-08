@@ -131,6 +131,25 @@ func TestJsonStringMarshalUnmarshal(t *testing.T) {
 	}
 }
 
+func TestSettingInvalidJson(t *testing.T) {
+	cases := map[string]struct {
+		invalidJson   string
+		expectedError string
+	}{
+		"key but no value": {`{"name": "John", "age":}`, "SetJsonString: invalid "},
+		"unquoted string":  {`{"broken": json}`, "SetJsonString: invalid character 'j' looking for beginning of value"},
+	}
+
+	for caseName, caseParams := range cases {
+		t.Run(caseName, func(t *testing.T) {
+			vars := NewVars()
+			err := SetJsonString[map[string]interface{}](vars, "invalidJson", caseParams.invalidJson)
+
+			assert.ErrorContains(t, err, caseParams.expectedError)
+		})
+	}
+}
+
 func setJsonObj(t *testing.T, vars *ClientVars, jsonStrKeyName string, origJsonString string) error {
 	err := SetJsonString[map[string]interface{}](vars, jsonStrKeyName, origJsonString)
 	require.NoError(t, err)
