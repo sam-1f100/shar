@@ -232,10 +232,12 @@ func (vars *ClientVars) Keys() iter.Seq[string] {
 	return maps.Keys(vars.vals)
 }
 
+// CONTAINERS is a type restriction used in conjunction with Set/GetJsonString
 type CONTAINERS interface {
 	map[string]interface{} | []map[string]interface{}
 }
 
+// SetJsonString parses the supplied json string into the specified CONTAINERS type
 func SetJsonString[T CONTAINERS](vars *ClientVars, key string, jsonStr string) error {
 	var mapOrSlice T
 	err := json.Unmarshal([]byte(jsonStr), &mapOrSlice)
@@ -246,6 +248,7 @@ func SetJsonString[T CONTAINERS](vars *ClientVars, key string, jsonStr string) e
 	return nil
 }
 
+// GetJsonString retrieves the named variable and marshals it to a json representation
 func GetJsonString(vars *ClientVars, key string) (string, error) {
 	objOrArray := vars.vals[key]
 	jsonObjOrArr, err := json.Marshal(objOrArray)

@@ -238,11 +238,10 @@ func (s *Engine) mockServiceFunction(ctx context.Context, client task.JobClient,
 		return newVars, &errors.ErrWorkflowFatal{Err: fmt.Errorf("mock fatal error")}
 	}
 
-	shadowVars := expression.ParseJsonVariables(vars.Vals)
 	for _, outParam := range ts.Parameters.Output {
 		example := outParam.Example
 		if example != "" {
-			v, err := expression.EvalAny(ctx, s.exprEngine, example, shadowVars)
+			v, err := expression.EvalAny(ctx, s.exprEngine, example, vars.Vals)
 			if err != nil {
 				return newVars, &errors.ErrWorkflowFatal{Err: fmt.Errorf("eval example expression: %w", err)}
 			}

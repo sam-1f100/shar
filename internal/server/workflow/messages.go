@@ -204,8 +204,7 @@ func (s *Engine) awaitMessageProcessor(ctx context.Context, log *slog.Logger, ms
 	if err := vrs.Decode(ctx, job.Vars); err != nil {
 		return false, &errors.ErrWorkflowFatal{Err: fmt.Errorf("decoding vars for message correlation: %w", err), State: job}
 	}
-	shadowVars := expression.ParseJsonVariables(vrs.Vals)
-	resAny, err := expression.EvalAny(ctx, s.exprEngine, "= "+el.Execute, shadowVars)
+	resAny, err := expression.EvalAny(ctx, s.exprEngine, "= "+el.Execute, vrs.Vals)
 	if err != nil || resAny == nil {
 		return false, &errors.ErrWorkflowFatal{Err: fmt.Errorf("message correlation expression evaluation errored or was empty '=%s'=%v : %w", el.Execute, resAny, err), State: job}
 	}

@@ -362,8 +362,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 			if err != nil {
 				return fmt.Errorf("decode boundary timer variable: %w", err)
 			}
-			shadowVars := expression.ParseJsonVariables(v.Vals)
-			res, err := expression.EvalAny(ctx, c.exprEngine, i.Duration, shadowVars)
+			res, err := expression.EvalAny(ctx, c.exprEngine, i.Duration, v.Vals)
 			if err != nil {
 				return fmt.Errorf("evaluate boundary timer expression: %w", err)
 			}
@@ -477,8 +476,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err != nil {
 			return &errors.ErrWorkflowFatal{Err: err}
 		}
-		shadowVars := expression.ParseJsonVariables(varmap.Vals)
-		ret, err := expression.EvalAny(ctx, c.exprEngine, el.Execute, shadowVars)
+		ret, err := expression.EvalAny(ctx, c.exprEngine, el.Execute, varmap.Vals)
 		if err != nil {
 			return &errors.ErrWorkflowFatal{Err: err}
 		}

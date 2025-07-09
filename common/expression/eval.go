@@ -2,10 +2,7 @@ package expression
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"reflect"
-
 	"gitlab.com/shar-workflow/shar/common/logx"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 )
@@ -60,24 +57,4 @@ func GetVariables(ctx context.Context, eng Engine, exp string) ([]Variable, erro
 		return nil, fmt.Errorf("get expression variables: %w", err)
 	}
 	return res, nil
-}
-
-// ParseJsonVariables unmarshalling potential json attributes on vars.
-func ParseJsonVariables(inVars map[string]any) map[string]any {
-	vars := inVars
-
-	var jsonMap map[string]any
-	var jsonMaps []map[string]any
-	for key, value := range vars {
-		// use error detection to determine if valid, skip over if not valid JSON
-		if value != nil && reflect.TypeOf(value).Kind() == reflect.String {
-			err := json.Unmarshal([]byte(vars[key].(string)), &jsonMap)
-			if err == nil {
-				vars[key] = jsonMap
-			} else if err = json.Unmarshal([]byte(vars[key].(string)), &jsonMaps); err == nil {
-				vars[key] = jsonMaps
-			}
-		}
-	}
-	return vars
 }
