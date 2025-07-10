@@ -4,10 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"github.com/docker/docker/api/types/container"
-	"github.com/nats-io/nats.go"
-	"github.com/segmentio/ksuid"
-	options2 "gitlab.com/shar-workflow/shar/server/server/option"
 	"math/big"
 	"net/netip"
 	"net/url"
@@ -17,7 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/docker/docker/api/types/container"
+	"github.com/nats-io/nats.go"
+	"github.com/segmentio/ksuid"
+	options2 "gitlab.com/shar-workflow/shar/server/server/option"
+
 	_ "embed"
+	"log/slog"
+
 	"github.com/docker/go-connections/nat"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/testcontainers/testcontainers-go"
@@ -26,7 +29,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/authz"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
 	sharsvr "gitlab.com/shar-workflow/shar/server/server"
-	"log/slog"
 )
 
 const (
@@ -228,6 +230,15 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 		options2.NatsUrl(natsUrl),
 		options2.GrpcPort(0),
 	}
+
+	if store := os.Getenv("SHAR_HISTORY_STORE"); store != "" && store != "nats" {
+		con := os.Getenv("SHAR_HISTORY_STORE_CONNECTION")
+		if con == "" {
+			con = "postgres://postgres:postgres@localhost:5432/shar_db?sslmode=disable"
+		}
+		options = append(options, options2.WithHistoryStore(options2.StoreType(store), con))
+	}
+
 	if apiAuth != nil {
 		options = append(options, options2.WithApiAuthorizer(apiAuth))
 	}

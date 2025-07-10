@@ -64,13 +64,13 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 		}
 	}
 	rows.Close()
-	if _, err := txn.Exec(ctx, "DELETE FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2", processInstanceId, ns); err != nil {
+	/*if _, err := txn.Exec(ctx, "DELETE FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2", processInstanceId, ns); err != nil {
 		eStr := "publish workflow history archive item"
 		if errRb := txn.Rollback(ctx); err != nil {
 			return fmt.Errorf("%s: %s: rollback transaction: %w", eStr, err.Error(), errRb)
 		}
 		return fmt.Errorf("%s: %w", eStr, err)
-	}
+	}*/
 	if err := txn.Commit(ctx); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
 	}

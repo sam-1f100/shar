@@ -34,6 +34,13 @@ const (
 	Postgres
 )
 
+func StoreType(t string) BackingStore {
+	if t == "postgres" {
+		return Postgres
+	}
+	return NatsKV
+}
+
 // Option represents a SHAR server option
 type Option interface {
 	Configure(serverOptions *ServerOptions)
