@@ -12,7 +12,7 @@ type WorkflowHistoryOperations interface {
 	Delete(ctx context.Context, ns string, processInstanceId string) error
 	Record(ctx context.Context, ns string, state *model.WorkflowState, action model.ProcessHistoryType) error
 	GetProcessInstanceActiveStates(ctx context.Context, ns string, processInstanceID string) error
-	GetItemForElement(ctx context.Context, ns string, processInstanceId string, elementId string) (*model.ProcessHistoryEntry, error)
+	GetItemsForElement(ctx context.Context, ns string, processInstanceId string, elementId string) ([]*model.ProcessHistoryEntry, error)
 	GetItem(ctx context.Context, ns string, processInstanceID string, trackingID string, historyType model.ProcessHistoryType) (*model.ProcessHistoryEntry, error)
 	Get(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error)
 	GetCompensable(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error)

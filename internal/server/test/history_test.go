@@ -52,9 +52,9 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 
 	for trackingId, elementId := range trackingElementId {
 		//call the new method with element Id
-		processHistoryEntry, err := historyOperations.GetItemForElement(ctx, ns, processInstanceId, elementId)
+		processHistoryEntry, err := historyOperations.GetItemsForElement(ctx, ns, processInstanceId, elementId)
 		require.NoError(t, err)
 		//assert we have the expected history entry
-		assert.Equal(t, trackingId, processHistoryEntry.WorkflowState.Id[0])
+		assert.Equal(t, trackingId, processHistoryEntry[0].WorkflowState.Id[0])
 	}
 }

@@ -3,6 +3,8 @@ package commands
 import (
 	"context"
 	"fmt"
+	"os"
+
 	"github.com/nats-io/nats.go"
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
@@ -13,7 +15,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/flags"
 	"gitlab.com/shar-workflow/shar/server/server"
 	"gitlab.com/shar-workflow/shar/server/server/option"
-	"os"
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -44,6 +45,13 @@ var RootCmd = &cobra.Command{
 
 		if cfg.JetStreamDomain != "" {
 			options = append(options, option.WithJetStreamDomain(cfg.JetStreamDomain))
+		}
+
+		switch cfg.HistoryStore {
+		case "nats":
+			options = append(options, option.WithHistoryStore(option.NatsKV, ""))
+		case "postgres":
+			options = append(options, option.WithHistoryStore(option.Postgres, cfg.HistoryStoreConnection))
 		}
 
 		var svr *server.Server

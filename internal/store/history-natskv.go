@@ -88,7 +88,7 @@ func (s *natsHistoryStore) Record(ctx context.Context, ns string, state *model.W
 func (s *natsHistoryStore) GetProcessInstanceActiveStates(ctx context.Context, ns string, processInstanceID string) error {
 	panic("implement GetProcessInstanceActiveStates")
 }
-func (s *natsHistoryStore) GetItemForElement(ctx context.Context, ns string, processInstanceId string, elementId string) (*model.ProcessHistoryEntry, error) {
+func (s *natsHistoryStore) GetItemsForElement(ctx context.Context, ns string, processInstanceId string, elementId string) ([]*model.ProcessHistoryEntry, error) {
 	kvs, err := s.kvFor(ctx, ns)
 	if err != nil {
 		return nil, fmt.Errorf("get kvs for namespace: %w", err)
@@ -111,7 +111,7 @@ func (s *natsHistoryStore) GetItemForElement(ctx context.Context, ns string, pro
 				return nil, fmt.Errorf("getting history item: %w", err)
 			}
 			if historyItem.WorkflowState.ElementId == elementId {
-				return historyItem, nil
+				return []*model.ProcessHistoryEntry{historyItem}, nil
 			}
 		}
 	}
