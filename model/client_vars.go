@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"maps"
 	"reflect"
+	"strconv"
+	"strings"
 
 	"github.com/vmihailenco/msgpack/v5"
 	"gitlab.com/shar-workflow/shar/common/logx"
@@ -95,7 +97,11 @@ func (vars *ClientVars) GetInt64(key string) (int64, error) {
 	if !ok {
 		return 0, fmt.Errorf("workflow var %s not present: %w", key, ErrVarNotFound)
 	}
-	switch ut := xt.(type) {
+	return asInt64(key, xt)
+}
+
+func asInt64(key string, val any) (int64, error) {
+	switch ut := val.(type) {
 	case int8:
 		return int64(ut), nil
 	case int16:
@@ -111,7 +117,7 @@ func (vars *ClientVars) GetInt64(key string) (int64, error) {
 	case uint32:
 		return int64(ut), nil
 	default:
-		return 0, fmt.Errorf("workflow var %s is %s not int64: %w", key, reflect.TypeOf(xt).Name(), ErrVarNotFound)
+		return 0, fmt.Errorf("workflow var %s is %s not int64: %w", key, reflect.TypeOf(val).Name(), ErrVarNotFound)
 	}
 }
 
@@ -234,7 +240,7 @@ func (vars *ClientVars) Keys() iter.Seq[string] {
 
 // CONTAINERS is a type restriction used in conjunction with Set/GetJsonString
 type CONTAINERS interface {
-	map[string]interface{} | []map[string]interface{}
+	map[string]interface{} | []map[string]interface{} | []any
 }
 
 // SetJsonString parses the supplied json string into the specified CONTAINERS type
@@ -257,6 +263,93 @@ func GetJsonString(vars *ClientVars, key string) (string, error) {
 	}
 
 	return string(jsonObjOrArr), nil
+}
+
+// GetNestedFloat64 accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedFloat64(pathKey string) (float64, error) {
+	pathSegments := strings.Split(pathKey, ".")
+	// TODO can we parse the segments for multi-dimensional arrays (replace ][ ].[) and insert a "."
+	// this should then place a "." at each container boundary to traverse into
+	val, err := getValue(vars.vals, pathSegments)
+	//TODO this should possibly accept either map[string]any OR []map[string]any / []any
+	if err != nil {
+		return 0, fmt.Errorf("GetNestedFloat64: %w", err)
+	}
+
+	return val, nil
+}
+
+func gT[T CONTAINERS](p T) {
+	switch any(p).(type) {
+	case []any:
+	case map[string]interface{}:
+	case []map[string]interface{}:
+	}
+}
+
+func getValue(parent map[string]any, pathSegments []string) (float64, error) {
+	fieldName := pathSegments[0]
+
+	var sliceIdxWithRightBracket string
+	var isSliceField bool
+	var sliceIdx int
+	var err error
+	if strings.Contains(fieldName, "[") && strings.Contains(fieldName, "]") {
+		fieldName, sliceIdxWithRightBracket, isSliceField = strings.Cut(fieldName, "[")
+		idx, _, _ := strings.Cut(sliceIdxWithRightBracket, "]")
+		sliceIdx, err = strconv.Atoi(idx)
+		if err != nil {
+			return 0, fmt.Errorf("convert index '%s' for fieldname '%s' to int: %w", idx, fieldName, err)
+		}
+	}
+
+	//in the case of a map parent
+	childFieldVal, ok := parent[fieldName]
+	if !ok {
+		return 0, fmt.Errorf("getValue from a field called '%s'", fieldName)
+	}
+
+	//TODO what happens if we have a slice of slices???
+	//in the case of a slice parent
+	//childFieldVal := parent (as the parent is itself a slice)
+
+	if isSliceField {
+		sliceChildFieldVal, _ := childFieldVal.([]any)
+		childFieldVal, err = func() (childFieldV any, err error) {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					childFieldV = nil
+					err = fmt.Errorf("recovered: %v", recovered)
+				}
+			}()
+			childFieldV = sliceChildFieldVal[sliceIdx]
+			err = nil
+			return
+		}()
+		if err != nil {
+			return 0, fmt.Errorf("getting index '%d' from field '%s': %w", sliceIdx, fieldName, err)
+		}
+	}
+
+	if len(pathSegments) <= 1 { //we've reached the target field
+		//TODO but what if we dealing with nested arrays???
+		val, ok := childFieldVal.(float64)
+		if !ok {
+			return 0, fmt.Errorf("getValue: asserting a float64 value in field '%s'", fieldName)
+		}
+		return val, nil
+	} else {
+		//TODO what happens if we have a slice of slices???
+		//check to see what the type of the container is,
+		//map[string]interface or []any and call the appropriate generic function
+		objOrSlice, ok := childFieldVal.(map[string]any)
+		if !ok {
+			return 0, fmt.Errorf("getValue: trying to traverse deeper into non object field '%s'", fieldName)
+		}
+		return getValue(objOrSlice, pathSegments[1:])
+	}
 }
 
 // GetStruct unmarshals a SHAR variable into a struct.
