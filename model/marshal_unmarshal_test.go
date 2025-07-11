@@ -133,170 +133,28 @@ func TestSettingInvalidJson(t *testing.T) {
 		invalidJson   string
 		expectedError string
 	}{
-		"key but no value": {`{"name": "John", "age":}`, "SetJsonString: invalid "},
-		"unquoted string":  {`{"broken": json}`, "SetJsonString: invalid character 'j' looking for beginning of value"},
+		"key but no value": {`{"name": "John", "age":}`, "SetJsonObj: invalid "},
+		"unquoted string":  {`{"broken": json}`, "SetJsonObj: invalid character 'j' looking for beginning of value"},
 	}
 
 	for caseName, caseParams := range cases {
 		t.Run(caseName, func(t *testing.T) {
 			vars := NewVars()
-			err := SetJsonString[map[string]interface{}](vars, "invalidJson", caseParams.invalidJson)
+			err := vars.SetJsonObj("invalidJson", caseParams.invalidJson)
 
 			assert.ErrorContains(t, err, caseParams.expectedError)
 		})
 	}
 }
 
-func TestGetNestedFields(t *testing.T) {
-	vars := NewVars()
-	err := SetJsonString[map[string]interface{}](vars, "jsonObj",
-		`{
-				"user": {
-					"profile": {
-						"name": "John", 
-						"age": 43,
-						"settings": {
-							"theme": "dark"
-						}
-					}
-				}, 
-				"displayName": "aDisplayName",
-				"items": [1, 2, 3],
-				"complexItems": [
-					{
-						"fieldInElementOfArray": 23
-					},
-					{
-						"fieldInElementOfArray": 25
-					}
-				]
-			}`,
-	)
-	require.NoError(t, err)
-
-	err = SetJsonString[[]any](vars, "jsonArrField", `[0,1,2]`)
-	require.NoError(t, err)
-
-	err = SetJsonString[[]any](vars, "jsonObjArrField",
-		`[
-					{
-						"fieldInObjInArr": 55
-					},
-					{
-						"fieldInObjInArr": 66
-					},
-					{
-						"fieldInObjInArr": 77
-					}
-				]`)
-	require.NoError(t, err)
-
-	err = SetJsonString[[]any](vars, "jsonArrArrField",
-		`[
-					[
-						55,66,77
-					],
-					[
-						88,99,100
-					],
-					[
-						101,102,103
-					]
-				]`)
-	require.NoError(t, err)
-
-	for caseName, caseParams := range map[string]struct {
-		pathKey  string
-		assertFn func(*testing.T, any, error)
-	}{
-		"retrieves valid float64 field": {
-			pathKey: "jsonObj.user.profile.age",
-			assertFn: func(t *testing.T, val any, err error) {
-				require.NoError(t, err)
-				assert.Equal(t, float64(43), val)
-			},
-		},
-		"errors when path has invalidField": {
-			pathKey: "jsonObj.user.profileINVALID.age",
-			assertFn: func(t *testing.T, _ any, err error) {
-				assert.ErrorContains(t, err, "getValue from a field called 'profileINVALID'")
-			},
-		},
-		"errors when path attempts to traverse a non object field": {
-			pathKey: "jsonObj.displayName.notValidField",
-			assertFn: func(t *testing.T, _ any, err error) {
-				assert.ErrorContains(t, err, "trying to traverse deeper into non object field 'displayName'")
-			},
-		},
-		"errors when path attempts to retrieve a non float64 value": {
-			pathKey: "jsonObj.displayName",
-			assertFn: func(t *testing.T, _ any, err error) {
-				assert.ErrorContains(t, err, "asserting a float64 value in field 'displayName'")
-			},
-		},
-		"retrieves float64 value in the specified array index": {
-			pathKey: "jsonObj.items[1]",
-			assertFn: func(t *testing.T, val any, err error) {
-				require.NoError(t, err)
-				assert.Equal(t, float64(2), val)
-			},
-		},
-		"retrieves float64 value traversing into a specific index of an array of complex objects": {
-			pathKey: "jsonObj.complexItems[1].fieldInElementOfArray",
-			assertFn: func(t *testing.T, val any, err error) {
-				require.NoError(t, err)
-				assert.Equal(t, float64(25), val)
-			},
-		},
-		"errors when invalid index in array path specified": {
-			pathKey: "jsonObj.complexItems[N].fieldInElementOfArray",
-			assertFn: func(t *testing.T, val any, err error) {
-				assert.ErrorContains(t, err, "convert index 'N' for fieldname 'complexItems' to int")
-			},
-		},
-		"errors when index in array path specified is out of bounds": {
-			pathKey: "jsonObj.complexItems[23].fieldInElementOfArray",
-			assertFn: func(t *testing.T, val any, err error) {
-				assert.ErrorContains(t, err, "getting index '23' from field 'complexItems':")
-			},
-		},
-		"retrieves Float64 value from jsonArr": {
-			pathKey: "jsonArrField[2]",
-			assertFn: func(t *testing.T, val any, err error) {
-				require.NoError(t, err)
-				assert.Equal(t, float64(2), val)
-			},
-		},
-		"retrieves Float64 value from object nested inside jsonArr": {
-			pathKey: "jsonObjArrField[1].fieldInObjInArr",
-			assertFn: func(t *testing.T, val any, err error) {
-				require.NoError(t, err)
-				assert.Equal(t, float64(66), val)
-			},
-		},
-		//"retrieves Float64 value from jsonArr nested inside jsonArr": {
-		//	pathKey: "jsonArrArrField[1][1]",
-		//	assertFn: func(t *testing.T, val any, err error) {
-		//		require.NoError(t, err)
-		//		assert.Equal(t, float64(99), val)
-		//	},
-		//},
-	} {
-		t.Run(caseName, func(t *testing.T) {
-			nestedValue, err := vars.GetNestedFloat64(caseParams.pathKey)
-			caseParams.assertFn(t, nestedValue, err)
-		})
-	}
-}
-
 func setJsonObj(t *testing.T, vars *ClientVars, jsonStrKeyName string, origJsonString string) error {
-	err := SetJsonString[map[string]interface{}](vars, jsonStrKeyName, origJsonString)
+	err := vars.SetJsonObj(jsonStrKeyName, origJsonString)
 	require.NoError(t, err)
 	return err
 }
 
 func setJsonArray(t *testing.T, vars *ClientVars, jsonStrKeyName string, origJsonString string) error {
-	err := SetJsonString[[]map[string]interface{}](vars, jsonStrKeyName, origJsonString)
+	err := vars.SetJsonArr(jsonStrKeyName, origJsonString)
 	require.NoError(t, err)
 	return err
 }

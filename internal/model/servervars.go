@@ -153,6 +153,44 @@ func (vars *ServerVars) GetFloat64s(key string) ([]float64, error) {
 	return v, nil
 }
 
+// GetNestedString accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ServerVars) GetNestedString(key string) (string, error) {
+	return model.GetNestedVal[string](key, vars.Vals)
+}
+
+// GetNestedInt64 accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ServerVars) GetNestedInt64(key string) (int64, error) {
+	return model.GetNestedVal[int64](key, vars.Vals)
+}
+
+// GetNestedBool accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ServerVars) GetNestedBool(key string) (bool, error) {
+	return model.GetNestedVal[bool](key, vars.Vals)
+}
+
+// GetNestedFloat64 accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ServerVars) GetNestedFloat64(key string) (float64, error) {
+	return model.GetNestedVal[float64](key, vars.Vals)
+}
+
+// SetJsonObj parses the supplied json string into a map[string]any
+func (vars *ServerVars) SetJsonObj(key, jsonObj string) error {
+	return fmt.Errorf("server vars set json ojb str: %w", model.SetJsonObj(key, jsonObj, vars.Vals))
+}
+
+// SetJsonArr parses the supplied json string into a []any
+func (vars *ServerVars) SetJsonArr(key, jsonArr string) error {
+	return fmt.Errorf("server vars set json arr str: %w", model.SetJsonArr(key, jsonArr, vars.Vals))
+}
+
 // SetString sets a string value for the specified key in the Vars map.
 func (vars *ServerVars) SetString(key string, value string) {
 	vars.Vals[key] = value

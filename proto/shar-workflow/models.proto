@@ -819,7 +819,7 @@ message Parameter {
   string name = 1; // Name of the parameter. valid-value: arbitrary string
   string short = 2; // Short description of the parameter. valid-value: arbitrary string
   string description = 3; // Description - a long description of the parameter. valid-value: arbitrary string
-  string type = 4; // Type of the parameter. valid-value: "string", "int", "float", "bool"
+  string type = 4; // Type of the parameter. valid-value: "string", "int", "float", "bool", "complex"
   optional string customTypeExtension = 5; // Subtype describing the use of the type.  valid-value: eg. "IPAddress"
   bool collection = 6; // Collection specifies the parameter is an array. valid-value: bool
   optional string group = 7; // Group declares this parameter as part of a named parameter group. valid-value: parameter group name.
