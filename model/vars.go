@@ -24,6 +24,8 @@ type Vars interface {
 	GetFloat64(key string) (float64, error)
 	GetFloat64s(key string) ([]float64, error)
 	GetNestedFloat64(key string) (float64, error)
+	GetNestedMap(key string) (map[string]any, error)
+	GetNestedSlice(key string) ([]any, error)
 	SetString(key string, value string)
 	SetStrings(key string, value []string)
 	SetInt64(key string, value int64)
