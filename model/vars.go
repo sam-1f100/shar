@@ -50,7 +50,7 @@ type COMPLEX interface {
 
 // PERMISSABLETYPES defines what the allowable types of data are in complex nested data
 type PERMISSABLETYPES interface {
-	float64 | int64 | string | bool
+	float64 | int64 | string | bool | map[string]any | []any
 }
 
 // SetJsonObj converts a json obj into map[string]any and sets it into vals

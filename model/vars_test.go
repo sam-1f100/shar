@@ -118,10 +118,12 @@ func TestGetNestedFields(t *testing.T) {
 
 	for caseName, caseParams := range map[string]struct {
 		pathKey  string
+		testFn   func(string) (any, error)
 		assertFn func(*testing.T, any, error)
 	}{
 		"retrieves valid float64 field": {
 			pathKey: "jsonObj.user.profile.age",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				require.NoError(t, err)
 				assert.Equal(t, float64(43), val)
@@ -129,24 +131,28 @@ func TestGetNestedFields(t *testing.T) {
 		},
 		"errors when path has invalidField": {
 			pathKey: "jsonObj.user.profileINVALID.age",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, _ any, err error) {
 				assert.ErrorContains(t, err, "getValue from a field called 'profileINVALID'")
 			},
 		},
 		"errors when path attempts to traverse a non object field": {
 			pathKey: "jsonObj.displayName.notValidField",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, _ any, err error) {
 				assert.ErrorContains(t, err, "trying to traverse deeper into non container field 'displayName'")
 			},
 		},
 		"errors when path attempts to retrieve a non float64 value": {
 			pathKey: "jsonObj.displayName",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, _ any, err error) {
 				assert.ErrorContains(t, err, " which is of actual type 'string'")
 			},
 		},
 		"retrieves float64 value in the specified array index": {
 			pathKey: "jsonObj.items[1]",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				require.NoError(t, err)
 				assert.Equal(t, float64(2), val)
@@ -154,6 +160,7 @@ func TestGetNestedFields(t *testing.T) {
 		},
 		"retrieves float64 value traversing into a specific index of an array of complex objects": {
 			pathKey: "jsonObj.complexItems[1].fieldInElementOfArray",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				require.NoError(t, err)
 				assert.Equal(t, float64(25), val)
@@ -161,18 +168,21 @@ func TestGetNestedFields(t *testing.T) {
 		},
 		"errors when invalid index in array path specified": {
 			pathKey: "jsonObj.complexItems[N].fieldInElementOfArray",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				assert.ErrorContains(t, err, "convert index 'N' for fieldname 'complexItems' to int")
 			},
 		},
 		"errors when index in array path specified is out of bounds": {
 			pathKey: "jsonObj.complexItems[23].fieldInElementOfArray",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				assert.ErrorContains(t, err, "getting index '23' from field 'complexItems':")
 			},
 		},
 		"retrieves Float64 value from jsonArr": {
 			pathKey: "jsonArrField[2]",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				require.NoError(t, err)
 				assert.Equal(t, float64(2), val)
@@ -180,6 +190,7 @@ func TestGetNestedFields(t *testing.T) {
 		},
 		"retrieves Float64 value from object nested inside jsonArr": {
 			pathKey: "jsonObjArrField[1].fieldInObjInArr",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				require.NoError(t, err)
 				assert.Equal(t, float64(66), val)
@@ -187,14 +198,54 @@ func TestGetNestedFields(t *testing.T) {
 		},
 		"retrieves Float64 value from jsonArr nested inside jsonArr": {
 			pathKey: "jsonArrArrField[1][1]",
+			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
 				require.NoError(t, err)
 				assert.Equal(t, float64(99), val)
 			},
 		},
+		"retrieves nested map[string]any value from jsonObj": {
+			pathKey: "jsonObj.user",
+			testFn:  func(s string) (any, error) { return vars.GetNestedMap(s) },
+			assertFn: func(t *testing.T, val any, err error) {
+				require.NoError(t, err)
+				assert.Equal(t, map[string]any{
+					"profile": map[string]any{
+						"name": "John",
+						"age":  float64(43),
+						"settings": map[string]any{
+							"theme": "dark",
+						},
+					},
+				}, val)
+			},
+		},
+		"retrieves nested slice scalar values from jsonObj": {
+			pathKey: "jsonObj.items",
+			testFn:  func(s string) (any, error) { return vars.GetNestedSlice(s) },
+			assertFn: func(t *testing.T, val any, err error) {
+				require.NoError(t, err)
+				assert.Equal(t, []any{float64(1), float64(2), float64(3)}, val)
+			},
+		},
+		"retrieves nested slice complex values from jsonObj": {
+			pathKey: "jsonObj.complexItems",
+			testFn:  func(s string) (any, error) { return vars.GetNestedSlice(s) },
+			assertFn: func(t *testing.T, val any, err error) {
+				require.NoError(t, err)
+				assert.Equal(t, []any{
+					map[string]any{
+						"fieldInElementOfArray": float64(23),
+					},
+					map[string]any{
+						"fieldInElementOfArray": float64(25),
+					},
+				}, val)
+			},
+		},
 	} {
 		t.Run(caseName, func(t *testing.T) {
-			nestedValue, err := vars.GetNestedFloat64(caseParams.pathKey)
+			nestedValue, err := caseParams.testFn(caseParams.pathKey)
 			caseParams.assertFn(t, nestedValue, err)
 		})
 	}

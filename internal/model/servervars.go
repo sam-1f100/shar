@@ -181,6 +181,20 @@ func (vars *ServerVars) GetNestedFloat64(key string) (float64, error) {
 	return model.GetNestedVal[float64](key, vars.Vals)
 }
 
+// GetNestedMap accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ServerVars) GetNestedMap(pathKey string) (map[string]any, error) {
+	return model.GetNestedVal[map[string]any](pathKey, vars.Vals)
+}
+
+// GetNestedSlice accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ServerVars) GetNestedSlice(pathKey string) ([]any, error) {
+	return model.GetNestedVal[[]any](pathKey, vars.Vals)
+}
+
 // SetJsonObj parses the supplied json string into a map[string]any
 func (vars *ServerVars) SetJsonObj(key, jsonObj string) error {
 	return fmt.Errorf("server vars set json ojb str: %w", model.SetJsonObj(key, jsonObj, vars.Vals))
