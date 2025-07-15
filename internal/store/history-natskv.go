@@ -85,9 +85,7 @@ func (s *natsHistoryStore) Record(ctx context.Context, ns string, state *model.W
 
 	return nil
 }
-func (s *natsHistoryStore) GetProcessInstanceActiveStates(ctx context.Context, ns string, processInstanceID string) error {
-	panic("implement GetProcessInstanceActiveStates")
-}
+
 func (s *natsHistoryStore) GetItemsForElement(ctx context.Context, ns string, processInstanceId string, elementId string) ([]*model.ProcessHistoryEntry, error) {
 	kvs, err := s.kvFor(ctx, ns)
 	if err != nil {
@@ -178,10 +176,6 @@ func (s *natsHistoryStore) GetCompensable(ctx context.Context, ns string, proces
 			errs <- err
 			break
 		case entry := <-histIn:
-			if entry == nil {
-				ok = false
-				break
-			}
 			// Don't include any history output as a result of compensation
 			// Only include history items that are compensable
 			if entry.Compensating {

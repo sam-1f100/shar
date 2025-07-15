@@ -15,7 +15,7 @@ type Settings struct {
 	Concurrency            int    `env:"SHAR_CONCURRENCY" envDefault:"10"`
 	JetStreamDomain        string `env:"SHAR_JETSTREAM_DOMAIN" envDefault:""`
 	HistoryStore           string `env:"SHAR_HISTORY_STORE" envDefault:"nats"`
-	HistoryStoreConnection string `env:"SHAR_HISTORY_STORE_CONNECTION" envDefault:"postgres://postgres:postgres@localhost:5432/shar_db?sslmode=disable"`
+	HistoryStoreConnection string `env:"SHAR_HISTORY_STORE_CONNECTION" envDefault:"postgres://shar_user:shar_user@localhost:5432/shar_db?sslmode=disable"`
 }
 
 // GetEnvironment pulls the active settings into a settings struct.

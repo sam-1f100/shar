@@ -27,13 +27,17 @@ type ServerOptions struct {
 	HistoryStoreConnection  string
 }
 
+// BackingStore represents a storage type.
 type BackingStore int
 
 const (
+	// NatsKV - Use nats key value store.
 	NatsKV BackingStore = iota
+	// Postgres - Use postgres table store.
 	Postgres
 )
 
+// StoreType converts a string to a backing store type.
 func StoreType(t string) BackingStore {
 	if t == "postgres" {
 		return Postgres
@@ -186,6 +190,7 @@ func (o historyStoreOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.HistoryStoreConnection = o.connectionString
 }
 
-func WithHistoryStore(kv BackingStore, connectionString string) Option {
+// WithHistoryStore specifies an alternative history store
+func WithHistoryStore(kv BackingStore, connectionString string) Option { //nolint:ireturn
 	return historyStoreOption{kv, connectionString}
 }

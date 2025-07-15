@@ -27,10 +27,6 @@ type pgHistoryStore struct {
 	nats common.NatsConn
 }
 
-func (s *pgHistoryStore) IsComplete(ctx context.Context, ns string, processInstanceId string, id string) (bool, error) {
-	panic("implement IsComplete")
-}
-
 func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceId string) error {
 	txn, err := s.conn.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -64,13 +60,13 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 		}
 	}
 	rows.Close()
-	/*if _, err := txn.Exec(ctx, "DELETE FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2", processInstanceId, ns); err != nil {
+	if _, err := txn.Exec(ctx, "DELETE FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2", processInstanceId, ns); err != nil {
 		eStr := "publish workflow history archive item"
 		if errRb := txn.Rollback(ctx); err != nil {
 			return fmt.Errorf("%s: %s: rollback transaction: %w", eStr, err.Error(), errRb)
 		}
 		return fmt.Errorf("%s: %w", eStr, err)
-	}*/
+	}
 	if err := txn.Commit(ctx); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
 	}
@@ -98,9 +94,10 @@ INSERT INTO shar_store.history
      elementid,
      compensable,
      compensating,
-     state
+     state,
+     timestamp
      ) 
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,$9)`,
 		ns,
 		state.ProcessInstanceId,
 		trackingId,
@@ -109,15 +106,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		state.IsCompensable,
 		state.Compensation != nil,
 		bin,
+		state.UnixTimeNano,
 	)
 	if err != nil {
 		return fmt.Errorf("insert history: %w", err)
 	}
 	return nil
-}
-
-func (s *pgHistoryStore) GetProcessInstanceActiveStates(ctx context.Context, ns string, processInstanceID string) error {
-	panic("implement GetProcessInstanceActiveStates")
 }
 
 func (s *pgHistoryStore) GetItemsForElement(ctx context.Context, ns string, processInstanceId string, elementId string) ([]*model.ProcessHistoryEntry, error) {
@@ -186,7 +180,11 @@ func (s *pgHistoryStore) Get(ctx context.Context, ns string, processInstanceID s
 	}
 }
 func (s *pgHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	rows, err := s.conn.Query(ctx, `SELECT state FROM shar_store.history WHERE processinstanceid = $1 AND compensable = true AND compensating = false AND entrytype = $2 and ns = $3`, processInstanceId, model.ProcessHistoryType_jobExecute, ns)
+	rows, err := s.conn.Query(ctx, `
+SELECT state FROM shar_store.history 
+WHERE processinstanceid = $1 AND compensable = true AND compensating = false AND entrytype = $2 AND ns = $3
+ORDER BY timestamp DESC
+`, processInstanceId, model.ProcessHistoryType_jobExecute, ns)
 	if err != nil {
 		errs <- fmt.Errorf("get compensable history items: %w", err)
 		close(errs)
@@ -200,6 +198,7 @@ func (s *pgHistoryStore) GetCompensable(ctx context.Context, ns string, processI
 			close(errs)
 			return
 		}
+		fmt.Println("Compensable:", elem.ItemType, elem.WorkflowState.ElementId, elem.WorkflowState.ProcessInstanceId, elem.WorkflowState.Id)
 		wch <- elem
 	}
 }
@@ -217,7 +216,8 @@ LEFT JOIN shar_store.history h2 ON h1.processinstanceid = h2.processinstanceid
 WHERE (h1.entrytype = $3 OR h1.entrytype = $4)
     AND h2.trackingid IS NULL
     AND h1.processinstanceid = $1
-	AND h1.ns = $2;
+	AND h1.ns = $2
+ORDER BY h1.timestamp DESC;
 `, processInstanceId,
 		ns,
 		model.ProcessHistoryType_activityExecute,

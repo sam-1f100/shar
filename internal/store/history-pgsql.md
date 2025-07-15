@@ -1,5 +1,9 @@
 ```sql
+create user shar_user with password 'shar_user';
+
 create database shar_db;
+
+\c shar_db;
 
 create schema shar_store;
 
@@ -14,11 +18,12 @@ create table shar_store.history
   compensable       boolean      not null,
   compensating      boolean      not null,
   state             bytea        not null,
+  timestamp         bigint       not null,
   primary key (id)
 );
 
 alter table shar_store.history
-  owner to postgres;
+  owner to shar_user;
 
 create index idx_shar_history_element
   on shar_store.history (ns, processinstanceid, elementid, entrytype);

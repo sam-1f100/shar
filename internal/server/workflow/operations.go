@@ -1787,7 +1787,7 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 		}
 
-		if history == nil && len(history) == 0 {
+		if len(history) == 0 {
 			return fmt.Errorf("cannot find prior element to retry")
 		}
 
