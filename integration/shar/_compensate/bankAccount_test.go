@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 
@@ -18,12 +19,13 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 )
 
-func TestBankAccountNoCompensation(t *testing.T) {
+func TestBankAccountCompensation(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
-
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
@@ -74,7 +76,7 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	assert.Equal(t, 100.0, d.finalRecipientBalance)
 }
 
-func TestBankAccountCompensation(t *testing.T) {
+func TestBankAccountNoCompensation(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)

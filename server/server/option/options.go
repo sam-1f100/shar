@@ -1,11 +1,12 @@
 package option
 
 import (
+	"log/slog"
+
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/authn"
 	"gitlab.com/shar-workflow/shar/common/authz"
-	"log/slog"
 )
 
 // ServerOptions contains settings that control various aspects of shar operation and behaviour
@@ -22,6 +23,26 @@ type ServerOptions struct {
 	ShowSplash              bool
 	JetStreamDomain         string
 	NatsConnOptions         []nats.Option
+	HistoryStore            BackingStore
+	HistoryStoreConnection  string
+}
+
+// BackingStore represents a storage type.
+type BackingStore int
+
+const (
+	// NatsKV - Use nats key value store.
+	NatsKV BackingStore = iota
+	// Postgres - Use postgres table store.
+	Postgres
+)
+
+// StoreType converts a string to a backing store type.
+func StoreType(t string) BackingStore {
+	if t == "postgres" {
+		return Postgres
+	}
+	return NatsKV
 }
 
 // Option represents a SHAR server option
@@ -157,4 +178,19 @@ type jetStreamDomainOption struct{ value string }
 
 func (o jetStreamDomainOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.JetStreamDomain = o.value
+}
+
+type historyStoreOption struct {
+	store            BackingStore
+	connectionString string
+}
+
+func (o historyStoreOption) Configure(serverOptions *ServerOptions) {
+	serverOptions.HistoryStore = o.store
+	serverOptions.HistoryStoreConnection = o.connectionString
+}
+
+// WithHistoryStore specifies an alternative history store
+func WithHistoryStore(kv BackingStore, connectionString string) Option { //nolint:ireturn
+	return historyStoreOption{kv, connectionString}
 }

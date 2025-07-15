@@ -1782,16 +1782,16 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 		}
 	} else {
 		ns := subj.GetNS(ctx)
-		history, err := s.historyOperations.GetItemForElement(ctx, ns, processInstanceId, priorElementId)
+		history, err := s.historyOperations.GetItemsForElement(ctx, ns, processInstanceId, priorElementId)
 		if err != nil {
 			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 		}
 
-		if history == nil {
+		if len(history) == 0 {
 			return fmt.Errorf("cannot find prior element to retry")
 		}
 
-		retryState = history.WorkflowState
+		retryState = history[0].WorkflowState
 
 		if vars != nil {
 			vrs := model2.NewServerVars()
