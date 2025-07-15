@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/hashicorp/go-version"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
@@ -61,6 +62,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		ShowSplash:              true,
 		ApiAuthorizer:           noopAuthZ,
 		ApiAuthenticator:        noopAuthN,
+		HistoryStore:            option.NatsKV,
 	}
 
 	for _, i := range options {
@@ -80,7 +82,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	}
 
 	// Get history operations store.
-	historyOperations, err := getRuntimeStores(natsService)
+	historyOperations, err := getRuntimeStores(ctx, defaultServerOptions, natsService)
 	if err != nil {
 		return nil, fmt.Errorf("connect history operations store: %w", err)
 	}
@@ -119,8 +121,22 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	return s, nil
 }
 
-func getRuntimeStores(natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: ireturn
-	return store.NewNatsHistory(natsService), nil
+func getRuntimeStores(ctx context.Context, config *option.ServerOptions, natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: ireturn
+	var historyStore store.WorkflowHistoryOperations
+	switch config.HistoryStore {
+	case option.NatsKV:
+		historyStore = store.NewNatsHistory(natsService)
+	case option.Postgres:
+		conn, err := pgxpool.New(ctx, config.HistoryStoreConnection)
+		if err != nil {
+			return nil, fmt.Errorf("connect to history store: %w", err)
+		}
+		historyStore = store.NewPGHistory(natsService.Conn, conn)
+	default:
+		panic("unknown history store")
+	}
+
+	return historyStore, nil
 }
 
 // The following variables are set by -ldflags at build time.

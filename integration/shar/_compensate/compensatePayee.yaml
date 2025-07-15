@@ -1,10 +1,10 @@
 version: "1.0"
 kind: ServiceTask
 metadata:
-  type: compensateRecipient
+  type: compensatePayee
   version: "0.1"
-  short: Bank account compensate recipient
-  description: An example task which compensates a recipient for a transaction.
+  short: Bank account _compensate payee
+  description: An example task which compensates a payee for a transaction.
   labels:
     - test
     - bankTransfer
@@ -19,13 +19,13 @@ behaviour:
       action: 0
 parameters:
   input:
-    - name: recipientAccountBalance
+    - name: payeeAccountBalance
       short: The result
       description: The current balance
       type: float
       example: 0
   output:
-    - name: recipientAccountBalance
+    - name: payeeAccountBalance
       short: The result
       description: The result of the compensation
       type: float
