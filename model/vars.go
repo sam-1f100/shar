@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/common/expression"
 	"iter"
-	"strconv"
-	"strings"
 )
 
 // Vars is a map of variables. The variables must be primitive go types.
@@ -80,105 +79,13 @@ func SetJsonArr(key string, jsonArr string, vals map[string]any) error {
 // GetNestedVal accepts a dot delimited pathKey to traverse a nested data structure and
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
-func GetNestedVal[PT PERMISSABLETYPES](pathKey string, vals map[string]any) (PT, error) { //nolint:ireturn
-	val, err := getValue(vals, buildPathSegments(pathKey))
+func GetNestedVal[PT PERMISSABLETYPES](exprEvaluator expression.Engine, pathKey string, vals map[string]any) (PT, error) { //nolint:ireturn
+	ctx := context.Background()
+	val, err := expression.Eval[PT](ctx, exprEvaluator, pathKey, vals)
+
 	if err != nil {
 		var pt PT
 		return pt, fmt.Errorf("GetNestedVal: %w", err)
 	}
-	typedVal, ok := val.(PT)
-	if !ok {
-		var pt PT
-		desiredType := fmt.Sprintf("%T", pt)
-		actualType := fmt.Sprintf("%T", val)
-		return pt, fmt.Errorf("getValue: asserting a '%s' value in field '%s' which is of actual type '%s'", desiredType, pathKey, actualType)
-	}
-
-	return typedVal, nil
-}
-
-func buildPathSegments(pathKey string) []string {
-	const segmentSeparator = "."
-	pathKeyWithDelimitedMultidimensionalArrays := strings.ReplaceAll(pathKey, "][", "]"+segmentSeparator+"[")
-	return strings.Split(pathKeyWithDelimitedMultidimensionalArrays, segmentSeparator)
-}
-
-func getValue[PT COMPLEX](parent PT, pathSegments []string) (any, error) {
-	fieldName := pathSegments[0]
-
-	fieldName, isSliceField, sliceIdx, err := maybeSliceField(fieldName)
-	if err != nil {
-		return 0, fmt.Errorf("getValue determine if slice field: %w", err)
-	}
-
-	var childFieldVal any
-	var ok bool
-
-	switch pt := any(parent).(type) {
-	case map[string]interface{}:
-		mapParent := any(parent).(map[string]interface{})
-		childFieldVal, ok = mapParent[fieldName]
-		if !ok {
-			return 0, fmt.Errorf("getValue from a field called '%s'", fieldName)
-		}
-	case []any:
-		childFieldVal = parent
-	default:
-		return 0, fmt.Errorf("getValue determine parent type '%s'", pt)
-	}
-
-	if isSliceField {
-		sliceChildFieldVal, _ := childFieldVal.([]any)
-		childFieldVal, err = sliceElementAtIdx(sliceChildFieldVal, sliceIdx, fieldName)
-		if err != nil {
-			return 0, fmt.Errorf("getValue retrieve slice element at idx: %w", err)
-		}
-	}
-
-	if len(pathSegments) <= 1 { //we've reached the target field
-		return childFieldVal, nil
-	} else { // need to descend further into tree
-		switch typedChildFieldVal := childFieldVal.(type) {
-		case map[string]any:
-			return getValue(typedChildFieldVal, pathSegments[1:])
-		case []any:
-			return getValue(typedChildFieldVal, pathSegments[1:])
-		default:
-			return 0, fmt.Errorf("getValue: trying to traverse deeper into non container field '%s'", fieldName)
-		}
-	}
-}
-
-func sliceElementAtIdx(sliceChildFieldVal []any, sliceIdx int, fieldName string) (any, error) {
-	childFieldVal, err := func() (childFieldV any, err error) {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				childFieldV = nil
-				err = fmt.Errorf("recovered: %v", recovered)
-			}
-		}()
-		childFieldV = sliceChildFieldVal[sliceIdx]
-		err = nil
-		return
-	}()
-	if err != nil {
-		return nil, fmt.Errorf("getting index '%d' from field '%s': %w", sliceIdx, fieldName, err)
-	}
-	return childFieldVal, nil
-}
-
-func maybeSliceField(fieldName string) (string, bool, int, error) {
-	var isSliceField bool
-	var sliceIdx int
-	var err error
-	if strings.Contains(fieldName, "[") && strings.Contains(fieldName, "]") {
-		var sliceIdxWithRightBracket string
-		fieldName, sliceIdxWithRightBracket, isSliceField = strings.Cut(fieldName, "[")
-		idx, _, _ := strings.Cut(sliceIdxWithRightBracket, "]")
-		sliceIdx, err = strconv.Atoi(idx)
-		if err != nil {
-			return "", false, 0, fmt.Errorf("convert index '%s' for fieldname '%s' to int: %w", idx, fieldName, err)
-		}
-	}
-	return fieldName, isSliceField, sliceIdx, nil
+	return val, err
 }

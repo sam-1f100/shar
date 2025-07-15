@@ -1,7 +1,9 @@
 package model
 
 import (
+	"context"
 	"github.com/stretchr/testify/require"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -55,9 +57,11 @@ func TestVarsGet(t *testing.T) {
 }
 
 func TestGetNestedFields(t *testing.T) {
+	err := global_telemetry.Setup(context.Background(), "TestGetNestedFields")
+	require.NoError(t, err)
 	vars := NewVars()
 
-	err := vars.SetJsonObj("jsonObj",
+	err = vars.SetJsonObj("jsonObj",
 		`{
 				"user": {
 					"profile": {
@@ -133,21 +137,21 @@ func TestGetNestedFields(t *testing.T) {
 			pathKey: "jsonObj.user.profileINVALID.age",
 			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, _ any, err error) {
-				assert.ErrorContains(t, err, "getValue from a field called 'profileINVALID'")
+				assert.ErrorContains(t, err, "evaluate expression: evaluate expression: cannot fetch age from ")
 			},
 		},
 		"errors when path attempts to traverse a non object field": {
 			pathKey: "jsonObj.displayName.notValidField",
 			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, _ any, err error) {
-				assert.ErrorContains(t, err, "trying to traverse deeper into non container field 'displayName'")
+				assert.ErrorContains(t, err, "evaluate expression: evaluate expression: invalid operation: int")
 			},
 		},
 		"errors when path attempts to retrieve a non float64 value": {
 			pathKey: "jsonObj.displayName",
 			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, _ any, err error) {
-				assert.ErrorContains(t, err, " which is of actual type 'string'")
+				assert.ErrorContains(t, err, "evaluate expression:  expression: jsonObj.displayNameerror=interface conversion: interface {} is string, not float64")
 			},
 		},
 		"retrieves float64 value in the specified array index": {
@@ -170,14 +174,14 @@ func TestGetNestedFields(t *testing.T) {
 			pathKey: "jsonObj.complexItems[N].fieldInElementOfArray",
 			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
-				assert.ErrorContains(t, err, "convert index 'N' for fieldname 'complexItems' to int")
+				assert.ErrorContains(t, err, "evaluate expression: evaluate expression: invalid operation: int(")
 			},
 		},
 		"errors when index in array path specified is out of bounds": {
 			pathKey: "jsonObj.complexItems[23].fieldInElementOfArray",
 			testFn:  func(s string) (any, error) { return vars.GetNestedFloat64(s) },
 			assertFn: func(t *testing.T, val any, err error) {
-				assert.ErrorContains(t, err, "getting index '23' from field 'complexItems':")
+				assert.ErrorContains(t, err, "evaluate expression: index out of range: 23")
 			},
 		},
 		"retrieves Float64 value from jsonArr": {

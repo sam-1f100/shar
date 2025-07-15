@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/vmihailenco/msgpack/v5"
+	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/model"
 	"iter"
@@ -16,12 +17,14 @@ import (
 type ServerVars struct {
 	Vals map[string]any
 	spec *model.TaskSpec
+	expr expression.Engine
 }
 
 // NewServerVars creates and returns a new instance of Vars,
 func NewServerVars() *ServerVars {
 	return &ServerVars{
 		Vals: make(map[string]any),
+		expr: &expression.ExprEngine{},
 	}
 }
 
@@ -157,42 +160,42 @@ func (vars *ServerVars) GetFloat64s(key string) ([]float64, error) {
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
 func (vars *ServerVars) GetNestedString(key string) (string, error) {
-	return model.GetNestedVal[string](key, vars.Vals)
+	return model.GetNestedVal[string](vars.expr, key, vars.Vals)
 }
 
 // GetNestedInt64 accepts a dot delimited pathKey to traverse a nested data structure and
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
 func (vars *ServerVars) GetNestedInt64(key string) (int64, error) {
-	return model.GetNestedVal[int64](key, vars.Vals)
+	return model.GetNestedVal[int64](vars.expr, key, vars.Vals)
 }
 
 // GetNestedBool accepts a dot delimited pathKey to traverse a nested data structure and
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
 func (vars *ServerVars) GetNestedBool(key string) (bool, error) {
-	return model.GetNestedVal[bool](key, vars.Vals)
+	return model.GetNestedVal[bool](vars.expr, key, vars.Vals)
 }
 
 // GetNestedFloat64 accepts a dot delimited pathKey to traverse a nested data structure and
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
 func (vars *ServerVars) GetNestedFloat64(key string) (float64, error) {
-	return model.GetNestedVal[float64](key, vars.Vals)
+	return model.GetNestedVal[float64](vars.expr, key, vars.Vals)
 }
 
 // GetNestedMap accepts a dot delimited pathKey to traverse a nested data structure and
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
 func (vars *ServerVars) GetNestedMap(pathKey string) (map[string]any, error) {
-	return model.GetNestedVal[map[string]any](pathKey, vars.Vals)
+	return model.GetNestedVal[map[string]any](vars.expr, pathKey, vars.Vals)
 }
 
 // GetNestedSlice accepts a dot delimited pathKey to traverse a nested data structure and
 // retrieve the value in the field at the end of the pathKey. The path key can also traverse
 // into a specific element of a slice with the sliceField[index] notation
 func (vars *ServerVars) GetNestedSlice(pathKey string) ([]any, error) {
-	return model.GetNestedVal[[]any](pathKey, vars.Vals)
+	return model.GetNestedVal[[]any](vars.expr, pathKey, vars.Vals)
 }
 
 // SetJsonObj parses the supplied json string into a map[string]any

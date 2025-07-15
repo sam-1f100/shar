@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"gitlab.com/shar-workflow/shar/common/logx"
-	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 )
 
 // Variable contains metadata about a variable.
@@ -25,7 +24,7 @@ func Eval[T any](ctx context.Context, eng Engine, exp string, vars map[string]in
 	defer func() {
 		if err := recover(); err != nil {
 			retval = *new(T)
-			reterr = logx.Err(ctx, "panic: evaluate expression", &errors2.ErrWorkflowFatal{Err: err.(error)}, "expression", exp)
+			reterr = logx.Err(ctx, "panic: evaluate expression: ", err.(error), "expression: ", exp)
 		}
 	}()
 	res, err := eng.Eval(ctx, exp, vars)
@@ -39,7 +38,7 @@ func Eval[T any](ctx context.Context, eng Engine, exp string, vars map[string]in
 func EvalAny(ctx context.Context, eng Engine, exp string, vars map[string]interface{}) (retval interface{}, reterr error) { //nolint:ireturn
 	defer func() {
 		if err := recover(); err != nil {
-			reterr = logx.Err(ctx, "panic: evaluate expression", &errors2.ErrWorkflowFatal{Err: err.(error)}, "expression", exp)
+			reterr = logx.Err(ctx, "panic: evaluate expression", err.(error), "expression", exp)
 		}
 	}()
 
