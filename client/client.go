@@ -488,6 +488,7 @@ func (c *Client) listen(ctx context.Context) error {
 		if !ok {
 			err := fmt.Errorf("service task '%s' not found", job.ExecuteVersion)
 			c.logger.ErrorContext(ctx, "find service function", "error", err, slog.String("fn", *job.Execute))
+			//TODO do we want to make this NoSvcFnRegistered rather than ErrWorkflowFatal???
 			return nil, fmt.Errorf("find service task function: %w", errors2.ErrWorkflowFatal{Err: err})
 		}
 		return fnDef, nil

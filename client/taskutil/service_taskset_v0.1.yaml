@@ -1,6 +1,6 @@
 version: "1.0"
 kind: ServiceTaskSet
-metadata:
+meta:
   name: ServiceTaskSetName
   description: an example service task set
 serviceTasks:
