@@ -1,0 +1,9 @@
+version: "1.0"
+kind: ServiceTaskSet
+metadata:
+  name: ServiceTaskSetName
+  description: an example service task set
+serviceTasks:
+  - "service_task_one_in_setv0.1.yaml"
+  - "service_task_two_in_setv0.1.yaml"
+  - "service_task_three_in_setv0.1.yaml"
