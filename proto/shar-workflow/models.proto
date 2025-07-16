@@ -766,7 +766,6 @@ message TaskMetadata {
   repeated string labels = 6; // Labels - a list of searchable tags for the task. valid-value: arbitrary string
   map<string,string> extensionData = 8; // ExtensionData - a map of values that can be used by third party tools. valid-value: arbitrary string
   string serviceTaskSetName = 9; // ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service.
-  string serviceTaskSetUid = 10; // ServiceTaskSetUid - the identifier of the service task set this serviceTask belongs to
 }
 
 message TaskParameters {

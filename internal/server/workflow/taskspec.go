@@ -69,27 +69,36 @@ func (to *TaskOperations) GetTaskSpecByUID(ctx context.Context, uid string) (*mo
 	return spec, nil
 }
 
-// ensureServiceConsumer creates or updates a service task consumer.
-func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model.TaskSpec) error {
-	//TODO need to add support for serviceTaskSets depending on the existence of the fields serviceTaskSetName and serviceTaskSetUid in the
-	// task spec
-	// serviceConsumerName := task.ServiceTaskConsumerName(ns, uid)
-	// svcTaskSetSubj := subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + spec.Metadata.ServiceTaskSpecName + ".*" +
-	// WORKFLOW.ns.State.Job.Execute.<serviceTaskSetName>.<serviceTaskSetUid>.ServiceTask.uid
-
-	const stream = "WORKFLOW"
+func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, string) {
+	var durableName string
+	var filterSubject string
 	ns := subj.GetNS(ctx)
 
-	uid := spec.Metadata.Uid
+	if spec.Metadata.ServiceTaskSetName == "" {
+		uid := spec.Metadata.Uid
+		durableName = task.ServiceTaskConsumerName(ns, uid)
+		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + uid
+	} else {
+		durableName = task.ServiceTaskSetConsumerName(ns, spec.Metadata.ServiceTaskSetName)
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, spec.Metadata.ServiceTaskSetName, "*")
+	}
+
+	return durableName, filterSubject
+}
+
+// ensureServiceConsumer creates or updates a service task consumer.
+func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model.TaskSpec) error {
+	durableName, filterSubject := consumerDetailsFrom(ctx, spec)
 
 	jxCfg := jetstream.ConsumerConfig{
-		Durable:       "ServiceTask_" + ns + "_" + uid,
+		Durable:       durableName,
 		Description:   "",
-		FilterSubject: subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + uid,
+		FilterSubject: filterSubject,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
 	}
 
+	const stream = "WORKFLOW"
 	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, stream, jxCfg); err != nil {
 		return fmt.Errorf("add service task consumer: %w", err)
 	}

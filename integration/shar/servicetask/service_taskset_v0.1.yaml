@@ -1,6 +1,6 @@
 version: "1.0"
 kind: ServiceTaskSet
-metadata:
+meta:
   name: AServiceTaskSet
   version: "0.1"
   description: an example service task set

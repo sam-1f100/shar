@@ -143,6 +143,7 @@ type Client struct {
 	ns                              string
 	listenTasks                     map[string]struct{}
 	msgListenTasks                  map[string]struct{}
+	listenTaskSets                  map[string]struct{}
 	proCompleteTasks                map[string]*task2.FnDef
 	fatalErrorListeners             map[string]task2.FatalErrorListenerFn
 	txJS                            jetstream.JetStream
@@ -187,6 +188,7 @@ func New(option ...ConfigurationOption) *Client {
 		MsgSender:                       make(map[string]*task2.FnDef),
 		listenTasks:                     make(map[string]struct{}),
 		msgListenTasks:                  make(map[string]struct{}),
+		listenTaskSets:                  make(map[string]struct{}),
 		proCompleteTasks:                make(map[string]*task2.FnDef),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		taskSpec:                        make(map[string]*model.TaskSpec),
@@ -339,11 +341,16 @@ func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, d
 		}
 		c.SvcTasks[spec.Metadata.Uid] = def
 		c.taskSpec[spec.Metadata.Uid] = spec
-		c.listenTasks[spec.Metadata.Uid] = struct{}{}
+
 		//TODO can the key be set as the serviceTaskSetName rather than the svc task uid?
 		//since the consumer is identified by service name rather than task uid?
 		//we may want to support both models (svcTask AND svcTaskSet for now)
 		//c.listenServiceTaskSet[serviceTaskSetName]
+		if spec.Metadata.ServiceTaskSetName != "" {
+			c.listenTaskSets[spec.Metadata.ServiceTaskSetName] = struct{}{}
+		} else {
+			c.listenTasks[spec.Metadata.Uid] = struct{}{}
+		}
 	}
 	return nil
 }
@@ -544,15 +551,11 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
+	const workflowStreamName = "WORKFLOW"
 	for taskUid, subject := range tasks {
-		//TODO don't ref the consumer by the uid but rather the svc name
-		//we might need to key the tasks map by service name rather than by uid to avoid starting multiple
-		//service consumer clients...
-		//TODO we might be ok with existing fn lookup mechanism as that is based on the uid taken from the
-		//arriving payload and references the ScvTask map that is keyed by uid anyway...
 		cName := task.ServiceTaskConsumerName(c.ns, taskUid)
 		c.logger.InfoContext(ctx, "listening for tasks", "subject", cName)
-		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
+		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
 		}
@@ -561,10 +564,31 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, "WORKFLOW", "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}
+	}
+
+	for serviceTaskSetName, _ := range c.listenTaskSets {
+		cName := task.ServiceTaskSetConsumerName(c.ns, serviceTaskSetName)
+		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", cName)
+		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
+		if err != nil {
+			return fmt.Errorf("get consumer '%s': %w", cName, err)
+		}
+		cInf, err := consumer.Info(ctx)
+		if err != nil {
+			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
+		}
+
+		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "*")
+		ackTimeout := cInf.Config.AckWait
+		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		if err != nil {
+			return fmt.Errorf("connect to service task set consumer: %w", err)
+		}
+
 	}
 
 	//TODO with the consumer now handling all possible svc tasks for a service, there is potential for
@@ -574,9 +598,6 @@ func (c *Client) listen(ctx context.Context) error {
 	// receives a message for a svc task that has not been registered???
 	// we'd need to NAK the message in the expectation it will eventually be processed by a client instance
 	// with the registered svcTaskFn
-	// for serviceTaskSet := range serviceTaskSets {
-	//   initiate one common.Process() call with the same, very similar client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params)
-	// }
 
 	return nil
 }

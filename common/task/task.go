@@ -88,3 +88,7 @@ const ServiceTaskConsumerNamePrefix = "ServiceTask_"
 func ServiceTaskConsumerName(namespace string, taskUid string) string {
 	return ServiceTaskConsumerNamePrefix + namespace + "_" + taskUid
 }
+
+func ServiceTaskSetConsumerName(ns string, taskSetName string) string {
+	return "ServiceTaskSet_" + ns + "_" + taskSetName
+}
