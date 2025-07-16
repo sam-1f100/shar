@@ -1,0 +1,91 @@
+package model
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"gitlab.com/shar-workflow/shar/common/expression"
+	"iter"
+)
+
+// Vars is a map of variables. The variables must be primitive go types.
+type Vars interface {
+	GetString(key string) (string, error)
+	GetStrings(key string) ([]string, error)
+	GetNestedString(key string) (string, error)
+	GetInt64(key string) (int64, error)
+	GetInt64s(key string) ([]int64, error)
+	GetNestedInt64(key string) (int64, error)
+	GetBool(key string) (bool, error)
+	GetBools(key string) ([]bool, error)
+	GetNestedBool(key string) (bool, error)
+	GetFloat64(key string) (float64, error)
+	GetFloat64s(key string) ([]float64, error)
+	GetNestedFloat64(key string) (float64, error)
+	GetNestedMap(key string) (map[string]any, error)
+	GetNestedSlice(key string) ([]any, error)
+	SetString(key string, value string)
+	SetStrings(key string, value []string)
+	SetInt64(key string, value int64)
+	SetInt64s(key string, value []int64)
+	SetFloat64(key string, value float64)
+	SetFloat64s(key string, value []float64)
+	SetBool(key string, value bool)
+	SetBools(key string, value []bool)
+	SetJsonObj(key, jsonObj string) error
+	SetJsonArr(key, jsonArr string) error
+	Decode(ctx context.Context, vars []byte) error
+	Encode(ctx context.Context) ([]byte, error)
+	Keys() iter.Seq[string]
+	Len() int
+}
+
+// ErrVarNotFound is returned when a variable is not found in the provided Vars map.
+var ErrVarNotFound = errors.New("variable not found")
+
+// COMPLEX is a type restriction of complex types used in conjunction with Set/GetJsonString
+type COMPLEX interface {
+	map[string]interface{} | []map[string]interface{} | []any
+}
+
+// PERMISSABLETYPES defines what the allowable types of data are in complex nested data
+type PERMISSABLETYPES interface {
+	float64 | int64 | string | bool | map[string]any | []any
+}
+
+// SetJsonObj converts a json obj into map[string]any and sets it into vals
+func SetJsonObj(key string, jsonObj string, vals map[string]any) error {
+	var m map[string]any
+	err := json.Unmarshal([]byte(jsonObj), &m)
+	if err != nil {
+		return fmt.Errorf("SetJsonObj: %w", err)
+	}
+	vals[key] = m
+	return nil
+}
+
+// SetJsonArr converts a json arr into []any and sets it into vals
+func SetJsonArr(key string, jsonArr string, vals map[string]any) error {
+	var a []any
+	err := json.Unmarshal([]byte(jsonArr), &a)
+	if err != nil {
+		return fmt.Errorf("SetJsonArr: %w", err)
+	}
+	vals[key] = a
+	return nil
+}
+
+// GetNestedVal accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func GetNestedVal[PT PERMISSABLETYPES](exprEvaluator expression.Engine, pathKey string, vals map[string]any) (PT, error) { //nolint:ireturn
+	ctx := context.Background()
+	val, err := expression.Eval[PT](ctx, exprEvaluator, pathKey, vals)
+
+	if err != nil {
+		var pt PT
+		return pt, fmt.Errorf("GetNestedVal: %w", err)
+	}
+	return val, err
+}

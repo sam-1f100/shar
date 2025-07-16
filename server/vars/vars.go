@@ -3,6 +3,7 @@ package vars
 import (
 	"context"
 	"fmt"
+
 	"gitlab.com/shar-workflow/shar/common/expression"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
@@ -48,6 +49,7 @@ func OutputVars(ctx context.Context, eng expression.Engine, newVarsBin []byte, m
 				return fmt.Errorf("decode merge output variables: %w", err)
 			}
 		}
+
 		for k, v := range transform {
 			res, err := expression.EvalAny(ctx, eng, v, localVars.Vals)
 			if err != nil {
