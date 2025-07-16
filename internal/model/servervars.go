@@ -200,12 +200,20 @@ func (vars *ServerVars) GetNestedSlice(pathKey string) ([]any, error) {
 
 // SetJsonObj parses the supplied json string into a map[string]any
 func (vars *ServerVars) SetJsonObj(key, jsonObj string) error {
-	return fmt.Errorf("server vars set json ojb str: %w", model.SetJsonObj(key, jsonObj, vars.Vals))
+	err := model.SetJsonObj(key, jsonObj, vars.Vals)
+	if err != nil {
+		return fmt.Errorf("server vars set json ojb str: %w", err)
+	}
+	return nil
 }
 
 // SetJsonArr parses the supplied json string into a []any
 func (vars *ServerVars) SetJsonArr(key, jsonArr string) error {
-	return fmt.Errorf("server vars set json arr str: %w", model.SetJsonArr(key, jsonArr, vars.Vals))
+	err := model.SetJsonArr(key, jsonArr, vars.Vals)
+	if err != nil {
+		return fmt.Errorf("server vars set json arr str: %w", err)
+	}
+	return nil
 }
 
 // SetString sets a string value for the specified key in the Vars map.
