@@ -61,13 +61,13 @@ func TestServiceTaskVersioning(t *testing.T) {
 	ts1, err := client.ParseTaskSpec(string(taskV1))
 	require.NoError(t, err)
 	uid1, err := task2.CreateUID(ts1)
+	require.NoError(t, err)
 	assert.Equal(t, "f7npO3rAOhPxnNibxCaode1bn6ITtqGS3hmsWOZdDVc", uid1, "Version 1 incorrect")
 	// Register a new service task
 	cl2 := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 	err = cl2.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 	// Load the new service task
-	b, err = os.ReadFile("../../../testdata/simple-workflow.bpmn")
 	_, err = support.RegisterTaskYamlFile(ctx, cl2, "wf_versioning_SimpleProcess_v2.yaml", d.integrationSimple2)
 	require.NoError(t, err)
 	taskV2, err := os.ReadFile("wf_versioning_SimpleProcess_v2.yaml")
@@ -75,6 +75,7 @@ func TestServiceTaskVersioning(t *testing.T) {
 	ts2, err := client.ParseTaskSpec(string(taskV2))
 	require.NoError(t, err)
 	uid2, err := task2.CreateUID(ts2)
+	require.NoError(t, err)
 	assert.Equal(t, "eNKyB4P20Nr8RgJZhtX3lAOVL8A3OqbFgJSSZzvj0Vl", uid2, "Version 2 incorrect")
 
 	//Re-register the workflow
