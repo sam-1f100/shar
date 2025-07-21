@@ -124,7 +124,7 @@ func associateServiceTaskSpecsWithSet(serviceTaskSetName string, serviceTasks ma
 	}
 
 	for serviceTaskFilePath, serviceTask := range serviceTasks {
-		serviceTask.Metadata.ServiceTaskSetName = serviceTaskSetName
+		serviceTask.Metadata.ServiceTaskSetName = &serviceTaskSetName
 
 		serviceTaskYamlBytes, err := yaml.Marshal(serviceTask)
 		if err != nil {

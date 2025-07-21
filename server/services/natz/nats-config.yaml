@@ -22,6 +22,7 @@ streams:
         - WORKFLOW.*.State.Job.Execute.ManualTask
         - WORKFLOW.*.State.Job.Execute.SendMessage.>
         - WORKFLOW.*.State.Job.Execute.ServiceTask.>
+        - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.*
         - WORKFLOW.*.State.Job.Execute.Gateway
         - WORKFLOW.*.State.Job.Await.Gateway
         - WORKFLOW.*.State.Job.Execute.Timer

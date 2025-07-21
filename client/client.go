@@ -346,8 +346,8 @@ func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, d
 		//since the consumer is identified by service name rather than task uid?
 		//we may want to support both models (svcTask AND svcTaskSet for now)
 		//c.listenServiceTaskSet[serviceTaskSetName]
-		if spec.Metadata.ServiceTaskSetName != "" {
-			c.listenTaskSets[spec.Metadata.ServiceTaskSetName] = struct{}{}
+		if spec.Metadata.ServiceTaskSetName != nil {
+			c.listenTaskSets[*spec.Metadata.ServiceTaskSetName] = struct{}{}
 		} else {
 			c.listenTasks[spec.Metadata.Uid] = struct{}{}
 		}
@@ -397,10 +397,6 @@ func (c *Client) listen(ctx context.Context) error {
 	for uid := range c.msgListenTasks {
 		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
 	}
-
-	//TODO if the value of listenTasks is the serviceName, the tasksMap can be a
-	//taskUid:serviceName mapping
-	//for serviceTaskSet := range c.serviceTaskSets
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
 		switch def.Type {

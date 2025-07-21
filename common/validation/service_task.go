@@ -23,8 +23,10 @@ func ValidateTaskSpec(td *model.TaskSpec) error {
 	if err := validVersion(td.Metadata.Version); err != nil {
 		return fmt.Errorf("task version is not valid: %w", err)
 	}
-	if err := validTaskSetName(td.Metadata.ServiceTaskSetName); err != nil {
-		return fmt.Errorf("validate task set name: %w", err)
+	if td.Metadata.ServiceTaskSetName != nil {
+		if err := validTaskSetName(*td.Metadata.ServiceTaskSetName); err != nil {
+			return fmt.Errorf("validate task set name: %w", err)
+		}
 	}
 
 	// Behaviour

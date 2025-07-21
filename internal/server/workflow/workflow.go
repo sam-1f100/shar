@@ -382,13 +382,15 @@ func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workf
 					return fmt.Errorf("task %s is not registered: %w", elem.Execute, err)
 				}
 
-				//TODO can we potentially add service name into the element too? It might save lookups
-				//at run time...
 				elem.Version = &taskSpecUid
 
 				taskSpec, err := wfo.taskOperations.GetTaskSpecByUID(ctx, taskSpecUid)
 				if err != nil {
 					return fmt.Errorf("look up task spec for '%s': %w", elem.Execute, err)
+				}
+
+				if taskSpec.Metadata.ServiceTaskSetName != nil {
+					elem.ServiceTaskSetName = taskSpec.Metadata.ServiceTaskSetName
 				}
 
 				// Validate the input parameters

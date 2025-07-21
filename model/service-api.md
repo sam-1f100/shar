@@ -88,6 +88,8 @@
 | version | string | Version - provides version information about a resource such as a task. |   |
 | retryBehaviour | DefaultTaskRetry | RetryBehaviour - the style and type of retry associated with a service task. |  -  |
 | isForCompensation | bool | IsForCompensation - this element is used for compensation activities. |   |
+| withinGateways | map[string]string | withinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
+| serviceTaskSetName | string | serviceTaskSetName is the unique identifier for a particular service task set |   |
 ### Targets
 
 | name | type | description | validation |
@@ -467,8 +469,8 @@
 | workflowName | string | WorkflowName - name of this workflow to avoid lookups. |   |
 | processId | string | ProcessId - id of this process to avoid lookups. |   |
 | processInstanceId | string | ProcessInstanceId - the unique ID for the process instance. |   |
-| satisfiesGatewayExpectation | map[string]SatisfiesGateway | SatisfiesGatewayExpectation - a list of gateways, and pathway covered that satisfy their expectations. |  -  |
-| gatewayExpectations | map[string]GatewayExpectations | GatewayExpectations - a list of dynamic gateway expectations set during traversing from a divergent gateway with a reciprocal. |  -  |
+| traversedGatewayPaths | map[string]TraversedGatewayPath | traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway |  -  |
+| gatewayInstancePaths | map[string]GatewayPaths | gatewayInstancePaths - each entry is keyed by a gateway instance id and the value are all paths for the gateway instance |  -  |
 | traceParent | string | TraceContext holds an OTEL trace context. |   |
 | compensation | Compensation | Compensation holds compensation state parameters. |  -  |
 | elementName | string | ElementName - the human readable name of this element |   |
@@ -480,12 +482,14 @@
 |------|------|-------------|------------|
 | lastFired | int64 | LastFired - the time in UNIX nanoseconds since the timer was last executed. |   |
 | count | int64 | Count - the number of times the timer has fired. |   |
-### SatisfiesGateway
+### TraversedGatewayPath
 
 | name | type | description | validation |
 |------|------|-------------|------------|
-| instanceTracking | string | instanceTracking - a list of paths that satisfy the gateway. |   |
-### GatewayExpectations
+| convergentGatewayElementId | string | convergentGatewayElementId is the gateway elementId this path will eventually arrive at |   |
+| gatewayInstanceId | string | gatewayInstanceId for the gateway this path belongs to |   |
+| pathId | string | pathId is the unique id of this particular path and is the flowId from bpmn |   |
+### GatewayPaths
 
 | name | type | description | validation |
 |------|------|-------------|------------|
@@ -631,6 +635,7 @@
 | description | string | Description - a long description of the task. | arbitrary string |
 | labels | string | Labels - a list of searchable tags for the task. | arbitrary string |
 | extensionData | map[string]string | ExtensionData - a map of values that can be used by third party tools. | arbitrary string |
+| serviceTaskSetName | string | ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service. |   |
 ### TaskBehaviour
 
 | name | type | description | validation |

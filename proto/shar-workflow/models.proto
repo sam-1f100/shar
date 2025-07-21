@@ -229,7 +229,7 @@ message Element {
   optional DefaultTaskRetry retryBehaviour = 21; // RetryBehaviour - the style and type of retry associated with a service task.
   bool isForCompensation = 23; // IsForCompensation - this element is used for compensation activities.
   map<string, string> withinGateways = 24; // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
-  optional string serviceTaskSetUid = 25; // serviceTaskSetUid is the unique identifier for a particular version of a service task set
+  optional string serviceTaskSetName = 25; // serviceTaskSetName is the unique identifier for a particular service task set
 }
 
 enum ThreadingType {
@@ -765,7 +765,7 @@ message TaskMetadata {
   string description = 5; // Description - a long description of the task. valid-value: arbitrary string
   repeated string labels = 6; // Labels - a list of searchable tags for the task. valid-value: arbitrary string
   map<string,string> extensionData = 8; // ExtensionData - a map of values that can be used by third party tools. valid-value: arbitrary string
-  string serviceTaskSetName = 9; // ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service.
+  optional string serviceTaskSetName = 9; // ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service.
 }
 
 message TaskParameters {

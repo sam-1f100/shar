@@ -74,13 +74,13 @@ func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, str
 	var filterSubject string
 	ns := subj.GetNS(ctx)
 
-	if spec.Metadata.ServiceTaskSetName == "" {
+	if spec.Metadata.ServiceTaskSetName == nil {
 		uid := spec.Metadata.Uid
 		durableName = task.ServiceTaskConsumerName(ns, uid)
 		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + uid
 	} else {
-		durableName = task.ServiceTaskSetConsumerName(ns, spec.Metadata.ServiceTaskSetName)
-		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, spec.Metadata.ServiceTaskSetName, "*")
+		durableName = task.ServiceTaskSetConsumerName(ns, *spec.Metadata.ServiceTaskSetName)
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *spec.Metadata.ServiceTaskSetName, "*")
 	}
 
 	return durableName, filterSubject
