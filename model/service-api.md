@@ -672,7 +672,7 @@
 | name | string | Name of the parameter. | arbitrary string |
 | short | string | Short description of the parameter. | arbitrary string |
 | description | string | Description - a long description of the parameter. | arbitrary string |
-| type | string | Type of the parameter. | "string", "int", "float", "bool" |
+| type | string | Type of the parameter. | "string", "int", "float", "bool", "complex" |
 | customTypeExtension | string | Subtype describing the use of the type. | eg. "IPAddress" |
 | collection | bool | Collection specifies the parameter is an array. | bool |
 | group | string | Group declares this parameter as part of a named parameter group. | parameter group name. |
