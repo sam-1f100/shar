@@ -83,6 +83,7 @@ func RegisterTaskFunctionFromYamlFile(ctx context.Context, c *client.Client, yam
 	return uid, nil
 }
 
+// AssociateServiceTasksWithSet associates the service task spec files with each other making them part of the same set
 func AssociateServiceTasksWithSet(_ context.Context, serviceTaskSetFile string) error {
 	serviceTaskSetFileBytes, err := os.ReadFile(serviceTaskSetFile)
 	if err != nil {
@@ -118,11 +119,6 @@ func AssociateServiceTasksWithSet(_ context.Context, serviceTaskSetFile string) 
 }
 
 func associateServiceTaskSpecsWithSet(serviceTaskSetName string, serviceTasks map[string]*model.TaskSpec) error {
-	tasks := make([]*model.TaskSpec, len(serviceTasks))
-	for _, serviceTask := range serviceTasks {
-		tasks = append(tasks, serviceTask)
-	}
-
 	for serviceTaskFilePath, serviceTask := range serviceTasks {
 		serviceTask.Metadata.ServiceTaskSetName = &serviceTaskSetName
 
@@ -130,7 +126,7 @@ func associateServiceTaskSpecsWithSet(serviceTaskSetName string, serviceTasks ma
 		if err != nil {
 			return fmt.Errorf("marshal service task yaml file: %w", err)
 		}
-		err = os.WriteFile(serviceTaskFilePath, serviceTaskYamlBytes, 0644)
+		err = os.WriteFile(serviceTaskFilePath, serviceTaskYamlBytes, 0600)
 		if err != nil {
 			return fmt.Errorf("write out service task file in task set: %w", err)
 		}

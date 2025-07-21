@@ -32,10 +32,11 @@ func TestServiceTaskSet(t *testing.T) {
 	//create client
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
-	cl.Dial(ctx, tst.NatsURL)
+	err := cl.Dial(ctx, tst.NatsURL)
+	require.NoError(t, err)
 
 	//assoc tasks with set
-	err := taskutil.AssociateServiceTasksWithSet(ctx, "service_taskset_v0.1.yaml")
+	err = taskutil.AssociateServiceTasksWithSet(ctx, "service_taskset_v0.1.yaml")
 	require.NoError(t, err)
 
 	serviceTaskFilesAndFns := map[string]task.ServiceFn{

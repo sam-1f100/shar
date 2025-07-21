@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"log/slog"
@@ -286,7 +285,7 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 			return fmt.Errorf("check durable consumer '%s'present: %w", durableConsumerName, err)
 		}
 		if durableConsumerName != "" {
-			if !strings.HasPrefix(durableConsumerName, task.ServiceTaskConsumerNamePrefix) {
+			if !strings.HasPrefix(durableConsumerName, "ServiceTask_") {
 				conInfo, err := consumer.Info(ctx)
 				if err != nil || conInfo.Config.Durable == "" {
 					return fmt.Errorf("durable consumer '%s' is not explicity configured", durableConsumerName)

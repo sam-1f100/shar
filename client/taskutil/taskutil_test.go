@@ -45,7 +45,7 @@ func TestServiceTaskSet(t *testing.T) {
 				err = PopulateModelFrom(serviceTaskFile, serviceTask)
 				require.NoError(t, err)
 
-				assert.Equal(t, testParam.expectedServiceTaskSetName, serviceTask.Metadata.ServiceTaskSetName)
+				assert.Equal(t, testParam.expectedServiceTaskSetName, *serviceTask.Metadata.ServiceTaskSetName)
 			}
 		})
 	}
@@ -67,10 +67,12 @@ func disAssociateServiceTasksWithSet(t *testing.T, serviceTaskFiles []string) {
 		serviceTask := &model.TaskSpec{}
 		err := PopulateModelFrom(serviceTaskFile, serviceTask)
 		require.NoError(t, err)
-		serviceTask.Metadata.ServiceTaskSetName = ""
+
+		emptySetName := ""
+		serviceTask.Metadata.ServiceTaskSetName = &emptySetName
 		serviceTaskBytes, err := yaml.Marshal(serviceTask)
 		require.NoError(t, err)
-		err = os.WriteFile(serviceTaskFile, serviceTaskBytes, 0644)
+		err = os.WriteFile(serviceTaskFile, serviceTaskBytes, 0600)
 		require.NoError(t, err)
 	}
 }

@@ -566,7 +566,7 @@ func (c *Client) listen(ctx context.Context) error {
 		}
 	}
 
-	for serviceTaskSetName, _ := range c.listenTaskSets {
+	for serviceTaskSetName := range c.listenTaskSets {
 		cName := task.ServiceTaskSetConsumerName(c.ns, serviceTaskSetName)
 		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", cName)
 		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
