@@ -234,7 +234,7 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 	if store := os.Getenv("SHAR_HISTORY_STORE"); store != "" && store != "nats" {
 		con := os.Getenv("SHAR_HISTORY_STORE_CONNECTION")
 		if con == "" {
-			con = "postgres://postgres:postgres@localhost:5432/shar_db?sslmode=disable"
+			con = "postgres://shar_user:shar_user@localhost:5432/shar_db?sslmode=disable"
 		}
 		options = append(options, options2.WithHistoryStore(options2.StoreType(store), con))
 	}
