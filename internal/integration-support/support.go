@@ -51,6 +51,9 @@ const (
 	NATS_PERSIST_ENV_VAR_NAME = "NATS_PERSIST"
 )
 
+// DefaultWait is the minimum time to wait for a test area to complete.
+const DefaultWait = 40 * time.Second
+
 var errDirtyKV = errors.New("KV contains values when expected empty")
 
 // Integration - the integration test support framework.

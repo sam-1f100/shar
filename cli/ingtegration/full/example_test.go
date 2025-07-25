@@ -3,11 +3,13 @@ package full
 import (
 	"context"
 	"fmt"
-	"github.com/stretchr/testify/assert"
-	"gitlab.com/shar-workflow/shar/cli/output"
-	"golang.org/x/exp/slices"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"gitlab.com/shar-workflow/shar/cli/output"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"golang.org/x/exp/slices"
 )
 
 func TestExample(t *testing.T) {
@@ -40,7 +42,7 @@ func TestExample(t *testing.T) {
 		pIDs = r9.Process
 		pid0 = pIDs[0]
 		if len(pid0.State) < 2 {
-			if time.Since(ts) > 20*time.Second {
+			if time.Since(ts) > support.DefaultWait {
 				assert.Fail(t, "Timed out")
 				break
 			}

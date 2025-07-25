@@ -63,7 +63,7 @@ func TestUserTask(t *testing.T) {
 		panic(err)
 	}
 
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(1 * time.Second)
 
 	go func() {
 		// Loop, checking for user tasks

@@ -29,7 +29,13 @@ func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.Get
 		return
 	}
 	ns := subj.GetNS(ctx)
-	s.historyOperations.GetActiveStates(ctx, ns, req.Id, wch, errs)
+	res := s.historyOperations.GetActiveStates(ctx, ns, req.Id)
+	for r := range res {
+		if r.Err != nil {
+			errs <- r.Err
+		}
+		wch <- r.Value
+	}
 }
 
 func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListExecutionProcessesRequest) (*model.ListExecutionProcessesResponse, error) {
@@ -343,7 +349,16 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 		return
 	}
 	ns := subj.GetNS(ctx)
-	s.historyOperations.Get(ctx, ns, req.Id, wch, errs)
+	res := s.historyOperations.Get(ctx, ns, req.Id)
+	for r := range res {
+		if r.Err != nil {
+			errs <- r.Err
+			close(errs)
+			return
+		}
+		wch <- r.Value
+	}
+	close(wch)
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {

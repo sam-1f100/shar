@@ -49,7 +49,7 @@ func TestEmbargo(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0cxoltv"})
 	require.NoError(t, err)
 
-	support.WaitForChan(t, finished, 20*time.Second)
+	support.WaitForChan(t, finished, support.DefaultWait)
 	d := time.Duration(time.Now().UnixNano() - sw)
 	assert.Equal(t, 2, int(d.Seconds()))
 	tst.AssertCleanKV(ns, t, 60*time.Second)

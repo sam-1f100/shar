@@ -36,13 +36,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	pr := wf.Process[state.ProcessId]
 	els := make(map[string]*model.Element)
 	common.IndexProcessElements(pr.Elements, els)
-	hist := make(chan *model.ProcessHistoryEntry)
-	errs := make(chan error, 1)
-	//ids := make([]string, 0)
-	go func() {
-		s.historyOperations.GetCompensable(ctx, ns, state.ProcessInstanceId, hist, errs)
-		close(errs)
-	}()
+
 	stateID := common.TrackingID(state.Id)
 	planPrefix := subj.NS("WORKFLOW.%s.Compensate.", ns)
 	planSubject := planPrefix + stateID.ID()
@@ -65,22 +59,13 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	}
 
 	forCompensation := make([]*model.ProcessHistoryEntry, 0)
+	items := s.historyOperations.GetCompensable(ctx, ns, state.ProcessInstanceId)
 
-	exit := false
-	for {
-		select {
-		case entry := <-hist:
-			forCompensation = append(forCompensation, entry)
-		case err := <-errs:
-			if err == nil {
-				exit = true
-				break
-			}
+	for i := range items {
+		if i.Err != nil {
 			return fmt.Errorf("get process history: %w", err)
 		}
-		if exit {
-			break
-		}
+		forCompensation = append(forCompensation, i.Value)
 	}
 
 	slices.SortFunc(forCompensation, func(a, b *model.ProcessHistoryEntry) int {

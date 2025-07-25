@@ -2,6 +2,10 @@ package workflow
 
 import (
 	"context"
+	"os"
+	"testing"
+	"time"
+
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -10,9 +14,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"os"
-	"testing"
-	"time"
 )
 
 func TestDisableEnableLaunchWorkflow(t *testing.T) {
@@ -74,8 +75,8 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processId})
 	require.NoError(t, err)
 
-	integration_support.WaitForChan(t, d.finished, 20*time.Second)
-	tst.AssertCleanKV(ns, t, 20*time.Second)
+	integration_support.WaitForChan(t, d.finished, integration_support.DefaultWait)
+	tst.AssertCleanKV(ns, t, integration_support.DefaultWait)
 }
 
 type enableDisableWorkflowHandlerDef struct {

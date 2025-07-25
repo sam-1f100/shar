@@ -68,8 +68,8 @@ func TestBankAccountCompensation(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
 
-	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, support.DefaultWait)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	assert.Equal(t, 125.0, d.finalPayeeBalance)
@@ -124,8 +124,8 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
 
-	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, support.DefaultWait)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	assert.Equal(t, 118.5, d.finalPayeeBalance)

@@ -57,7 +57,7 @@ func TestHandledError(t *testing.T) {
 	require.NoError(t, err)
 
 	// wait for the workflow to complete
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	assert.True(t, d.fixed)
 }

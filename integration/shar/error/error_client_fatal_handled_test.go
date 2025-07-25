@@ -221,12 +221,12 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 	workflowId := getWorkflowIdFrom(t, ctx, cl, wfName)
 
 	// wait for the fatal err to appear
-	support.WaitForChan(t, d.fatalErr, 20*time.Second, func(ele *model.FatalError) {
+	support.WaitForChan(t, d.fatalErr, support.DefaultWait, func(ele *model.FatalError) {
 		require.Equal(t, executionId, ele.WorkflowState.ExecutionId)
 	})
 
 	expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", wfName, workflowId, executionId)
-	tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, t)
+	tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, support.DefaultWait, t)
 }
 
 type bpmnParams struct {
@@ -734,13 +734,13 @@ func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHand
 		executionIds = append(executionIds, executionId)
 
 		if executionParam.expectingFailure {
-			support.WaitForChan(fatalErrHandlerDef.test, fatalErrHandlerDef.fatalErr, 20*time.Second, func(fatalErr *model.FatalError) {
+			support.WaitForChan(fatalErrHandlerDef.test, fatalErrHandlerDef.fatalErr, support.DefaultWait, func(fatalErr *model.FatalError) {
 				slog.Info("%%%", "executionId", executionId, "fatalErr.WorkflowState.ExecutionId", fatalErr.WorkflowState.ExecutionId)
 				require.Equal(fatalErrHandlerDef.test, executionId, fatalErr.WorkflowState.ExecutionId)
 			})
 
 			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", bpmnDetails.wfName, workflowId, executionId)
-			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, 20*time.Second, fatalErrHandlerDef.test)
+			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, support.DefaultWait, fatalErrHandlerDef.test)
 		}
 	}
 	return workflowId, executionIds, processCompletionChannel

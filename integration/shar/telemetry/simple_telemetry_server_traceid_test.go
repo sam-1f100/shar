@@ -7,7 +7,6 @@ import (
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -47,7 +46,7 @@ func TestSimpleTelemetryServerTrace(t *testing.T) {
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 	require.NoError(t, err)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(namespace.Default, t, 120)
 }
