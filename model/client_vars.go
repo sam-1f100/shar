@@ -302,25 +302,18 @@ func (vars *ClientVars) GetNestedSlice(pathKey string) ([]any, error) {
 	return GetNestedVal[[]any](vars.expr, pathKey, vars.vals)
 }
 
-// SetJsonObj parses the supplied json string into a map[string]any
-func (vars *ClientVars) SetJsonObj(key, jsonObj string) error {
-	return SetJsonObj(key, jsonObj, vars.vals)
-}
-
-// SetJsonArr parses the supplied json string into a []any
-func (vars *ClientVars) SetJsonArr(key, jsonArr string) error {
-	return SetJsonArr(key, jsonArr, vars.vals)
-}
-
-// GetJsonString retrieves the named variable and marshals it to a json representation
-func GetJsonString(vars *ClientVars, key string) (string, error) {
-	objOrArray := vars.vals[key]
-	jsonObjOrArr, err := json.Marshal(objOrArray)
+// GetJson returns a json formatted string for the complex data keyed by key
+func (vars *ClientVars) GetJson(key string) (string, error) {
+	jsonStr, err := GetJson(vars.vals, key)
 	if err != nil {
-		return "", fmt.Errorf("GetJsonString: %w", err)
+		return "", fmt.Errorf("get json from vars with key %s: %w", key, err)
 	}
+	return jsonStr, nil
+}
 
-	return string(jsonObjOrArr), nil
+// SetJson parses the supplied json string into a map[string]any or []any
+func (vars *ClientVars) SetJson(key, jsonObj string) error {
+	return SetJson(key, jsonObj, vars.vals)
 }
 
 // SetStruct marshals a struct into a SHAR variable.

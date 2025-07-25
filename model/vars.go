@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"iter"
+	"strings"
 )
 
 // Vars is a map of variables. The variables must be primitive go types.
@@ -25,6 +26,7 @@ type Vars interface {
 	GetNestedFloat64(key string) (float64, error)
 	GetNestedMap(key string) (map[string]any, error)
 	GetNestedSlice(key string) ([]any, error)
+	GetJson(key string) (string, error)
 	SetString(key string, value string)
 	SetStrings(key string, value []string)
 	SetInt64(key string, value int64)
@@ -33,8 +35,7 @@ type Vars interface {
 	SetFloat64s(key string, value []float64)
 	SetBool(key string, value bool)
 	SetBools(key string, value []bool)
-	SetJsonObj(key, jsonObj string) error
-	SetJsonArr(key, jsonArr string) error
+	SetJson(key, json string) error
 	Decode(ctx context.Context, vars []byte) error
 	Encode(ctx context.Context) ([]byte, error)
 	Keys() iter.Seq[string]
@@ -44,7 +45,7 @@ type Vars interface {
 // ErrVarNotFound is returned when a variable is not found in the provided Vars map.
 var ErrVarNotFound = errors.New("variable not found")
 
-// COMPLEX is a type restriction of complex types used in conjunction with Set/GetJsonString
+// COMPLEX is a type restriction of complex types used in conjunction with Set/GetJson
 type COMPLEX interface {
 	map[string]interface{} | []map[string]interface{} | []any
 }
@@ -54,26 +55,35 @@ type PERMISSABLETYPES interface {
 	float64 | int64 | string | bool | map[string]any | []any
 }
 
-// SetJsonObj converts a json obj into map[string]any and sets it into vals
-func SetJsonObj(key string, jsonObj string, vals map[string]any) error {
-	var m map[string]any
-	err := json.Unmarshal([]byte(jsonObj), &m)
-	if err != nil {
-		return fmt.Errorf("SetJsonObj: %w", err)
+// SetJson converts either a json obj or an arr into map[string]any/[]any and sets it into vals
+func SetJson(key string, jsonStr string, vals map[string]any) error {
+	var complex any
+	trimmedJson := strings.TrimSpace(jsonStr)
+	if trimmedJson[0:1] == "{" {
+		complex = map[string]any{}
+	} else if trimmedJson[0:1] == "[" {
+		complex = []any{}
+	} else {
+		return fmt.Errorf("json string var is niether an object or an array")
 	}
-	vals[key] = m
+
+	err := json.Unmarshal([]byte(jsonStr), &complex)
+	if err != nil {
+		return fmt.Errorf("SetJson: %w", err)
+	}
+	vals[key] = complex
 	return nil
 }
 
-// SetJsonArr converts a json arr into []any and sets it into vals
-func SetJsonArr(key string, jsonArr string, vals map[string]any) error {
-	var a []any
-	err := json.Unmarshal([]byte(jsonArr), &a)
+// GetJson retrieves the named variable and marshals it to a json representation
+func GetJson(vars map[string]any, key string) (string, error) {
+	objOrArray := vars[key]
+	jsonObjOrArr, err := json.Marshal(objOrArray)
 	if err != nil {
-		return fmt.Errorf("SetJsonArr: %w", err)
+		return "", fmt.Errorf("GetJson: %w", err)
 	}
-	vals[key] = a
-	return nil
+
+	return string(jsonObjOrArr), nil
 }
 
 // GetNestedVal accepts a dot delimited pathKey to traverse a nested data structure and

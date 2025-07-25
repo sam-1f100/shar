@@ -10,7 +10,7 @@ import (
 
 func TestGetNestedFieldsInServerVars(t *testing.T) {
 	clientVars := model.NewVars()
-	err := clientVars.SetJsonObj("jsonObj",
+	err := clientVars.SetJson("jsonObj",
 		`{
 				"user": {
 					"profile": {
