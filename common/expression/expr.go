@@ -6,7 +6,6 @@ import (
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/ast"
 	"github.com/expr-lang/expr/parser"
-	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"strings"
 )
 
@@ -22,7 +21,7 @@ type ExprEngine struct {
 // It runs the compiled expression using expr.Run(), passing in the variables map, and returns the result and any evaluation error.
 // If there is an evaluation error, it returns the error wrapped with an additional message.
 // If the evaluation is successful, it returns the result and nil as the error.
-func (e *ExprEngine) Eval(ctx context.Context, exp string, vars map[string]interface{}) (interface{}, error) {
+func (e *ExprEngine) Eval(_ context.Context, exp string, vars map[string]interface{}) (interface{}, error) {
 	if len(exp) == 0 {
 		return nil, nil
 	}
@@ -32,7 +31,7 @@ func (e *ExprEngine) Eval(ctx context.Context, exp string, vars map[string]inter
 	exp = strings.TrimPrefix(exp, "=")
 	ex, err := expr.Compile(exp)
 	if err != nil {
-		return nil, fmt.Errorf(err.Error()+": %w", &errors2.ErrWorkflowFatal{Err: err})
+		return nil, fmt.Errorf("compiling expr expression: %w", err)
 	}
 
 	res, err := expr.Run(ex, vars)

@@ -4,6 +4,10 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"sync/atomic"
+	"time"
+
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
@@ -18,9 +22,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"go.opentelemetry.io/otel/trace"
-	"log/slog"
-	"sync/atomic"
-	"time"
 )
 
 type jobClient struct {
@@ -236,6 +237,7 @@ func (s *Engine) mockServiceFunction(ctx context.Context, client task.JobClient,
 	if fatalError {
 		return newVars, &errors.ErrWorkflowFatal{Err: fmt.Errorf("mock fatal error")}
 	}
+
 	for _, outParam := range ts.Parameters.Output {
 		example := outParam.Example
 		if example != "" {
