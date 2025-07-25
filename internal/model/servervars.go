@@ -198,20 +198,20 @@ func (vars *ServerVars) GetNestedSlice(pathKey string) ([]any, error) {
 	return model.GetNestedVal[[]any](vars.expr, pathKey, vars.Vals)
 }
 
-// SetJsonObj parses the supplied json string into a map[string]any
-func (vars *ServerVars) SetJsonObj(key, jsonObj string) error {
-	err := model.SetJsonObj(key, jsonObj, vars.Vals)
+// GetJson returns a json formatted string for the complex data keyed by key
+func (vars *ServerVars) GetJson(key string) (string, error) {
+	jsonStr, err := model.GetJson(vars.Vals, key)
 	if err != nil {
-		return fmt.Errorf("server vars set json ojb str: %w", err)
+		return "", fmt.Errorf("get json from vars with key %s: %w", key, err)
 	}
-	return nil
+	return jsonStr, nil
 }
 
-// SetJsonArr parses the supplied json string into a []any
-func (vars *ServerVars) SetJsonArr(key, jsonArr string) error {
-	err := model.SetJsonArr(key, jsonArr, vars.Vals)
+// SetJson parses the supplied json string into a map[string]any or []any
+func (vars *ServerVars) SetJson(key, jsonObj string) error {
+	err := model.SetJson(key, jsonObj, vars.Vals)
 	if err != nil {
-		return fmt.Errorf("server vars set json arr str: %w", err)
+		return fmt.Errorf("server vars set json str: %w", err)
 	}
 	return nil
 }
