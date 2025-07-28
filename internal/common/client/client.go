@@ -192,12 +192,6 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 			}
 
 			svcFn, err := params.SvcFnLocator(job)
-			//TODO if err is NoSvcFnRegistered
-			// return false, nil
-			// this will cause this message to be NAKed and pulled by another client instance
-			// do we want this though??? what if no client instance has a svc fn registered???
-			// presumably this won't hold up processing of messages in the stream???
-			// need to test this
 			if err != nil {
 				return false, fmt.Errorf("service task locator: %w", errors.ErrWorkflowFatal{Err: err})
 			}

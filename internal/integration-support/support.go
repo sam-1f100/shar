@@ -527,20 +527,10 @@ func GetPackageName(packageNameStruct any) string {
 // Instead, call taskutil.LoadTaskFromYamlFile from an external application, and use taskutil.RegisterTaskFunctionFromYamlFile
 // inside the service task to register the function
 func RegisterTaskYamlFile(ctx context.Context, cl *client.Client, filename string, fn task2.ServiceFn) (string, error) {
-	//TODO this stores things on server, creates consumer
-	//the consumer creates the uid from the contents of the task spec
-	//this would need to change to
-	//check for existence of serviceTaskSetName - createOrUpdate serviceTaskSetConsume-<serviceTaskSetName>-<ns>
-	//with filterSubject WORKFLOW.<namespace>.State.Job.Execute.<serviceTaskSetName>.<uidForServiceTaskSet>.ServiceTask.*
-
 	if _, err := taskutil.LoadTaskFromYamlFile(ctx, cl, filename); err != nil {
 		return "", fmt.Errorf("load task from yaml file: %w", err)
 	}
 
-	//TODO this is purely client side
-	// internally, a map of uids to fns are kept
-	// we'd probably need some kind of routing based on subject uid to consult the map
-	// when we have a single consumer w multiple subjects???
 	svcTaskUid, err := taskutil.RegisterTaskFunctionFromYamlFile(ctx, cl, filename, fn)
 	if err != nil {
 		return "", fmt.Errorf("register task function from yaml file: %w", err)

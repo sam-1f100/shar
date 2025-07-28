@@ -732,18 +732,6 @@ enum LogSource {
   logSourceTelemetry = 5;
 }
 
-message ServiceTaskSet {
-  string version = 1; // Version of service task set . valid-value: "1.0"
-  string kind = 2; // kind of service task related resource
-  ServiceTaskSetMetadata meta = 3 ; // Metadata document any non functional information regarding the TaskSpec.
-  repeated string serviceTasks = 4; // ServiceTasks list of service task files
-}
-
-message ServiceTaskSetMetadata {
-  string name = 1; // Name - the name for the service task set.
-  string uid = 2; // Uid of the service task set. valid-value: a uid.
-}
-
 message TaskSpecVersions {
   repeated string id = 1;
 }

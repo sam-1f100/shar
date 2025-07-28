@@ -385,10 +385,6 @@ func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, d
 		c.SvcTasks[spec.Metadata.Uid] = def
 		c.taskSpec[spec.Metadata.Uid] = spec
 
-		//TODO can the key be set as the serviceTaskSetName rather than the svc task uid?
-		//since the consumer is identified by service name rather than task uid?
-		//we may want to support both models (svcTask AND svcTaskSet for now)
-		//c.listenServiceTaskSet[serviceTaskSetName]
 		if spec.Metadata.ServiceTaskSetName != nil {
 			c.listenTaskSets[*spec.Metadata.ServiceTaskSetName] = struct{}{}
 		} else {
@@ -438,10 +434,8 @@ func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
 	tasks := make(map[string]string)
 	for uid := range c.listenTasks {
-		//TODO keep this as is to continue supporting individual serviceTasks
 		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+uid, c.ns)
 	}
-	//TODO we may want to handle message listening as a separate thing to limit the scope of the change...
 	for uid := range c.msgListenTasks {
 		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
 	}
@@ -540,7 +534,6 @@ func (c *Client) listen(ctx context.Context) error {
 		if !ok {
 			err := fmt.Errorf("service task '%s' not found", job.ExecuteVersion)
 			c.logger.ErrorContext(ctx, "find service function", "error", err, slog.String("fn", *job.Execute))
-			//TODO do we want to make this NoSvcFnRegistered rather than ErrWorkflowFatal???
 			return nil, fmt.Errorf("find service task function: %w", errors2.ErrWorkflowFatal{Err: err})
 		}
 		return fnDef, nil
@@ -635,14 +628,6 @@ func (c *Client) listen(ctx context.Context) error {
 		}
 
 	}
-
-	//TODO with the consumer now handling all possible svc tasks for a service, there is potential for
-	// a particular client instance register a portion of service tasks, not all
-	// we'd probably need to cater for this in the common.Process lib seeing as the process lib accepts a consumer and could
-	// potentially receive a message from each and every subject...What happens if this consumer client instance
-	// receives a message for a svc task that has not been registered???
-	// we'd need to NAK the message in the expectation it will eventually be processed by a client instance
-	// with the registered svcTaskFn
 
 	return nil
 }
