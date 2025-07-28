@@ -35,10 +35,6 @@ func TestServiceTaskSet(t *testing.T) {
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
-	//assoc tasks with set
-	err = taskutil.AssociateServiceTasksWithSet(ctx, "service_taskset_v0.1.yaml")
-	require.NoError(t, err)
-
 	serviceTaskFilesAndFns := map[string]task.ServiceFn{
 		"service_task_one_in_setv0.1.yaml":   taskOne,
 		"service_task_two_in_setv0.1.yaml":   taskTwo,
