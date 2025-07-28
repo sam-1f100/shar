@@ -20,7 +20,8 @@ import (
 func TestSimpleRetry_ThrowWorkflowError(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	ns := ksuid.New().String()
 	// Dial shar

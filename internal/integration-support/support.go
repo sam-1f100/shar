@@ -4,6 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/client"
+	task2 "gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/client/taskutil"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	ns "gitlab.com/shar-workflow/shar/common/namespace"
+	"go.opentelemetry.io/otel/codes"
+
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,23 +24,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/client"
-	task2 "gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/client/taskutil"
-	"gitlab.com/shar-workflow/shar/common"
-	ns "gitlab.com/shar-workflow/shar/common/namespace"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/telemetry/config"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
-	"github.com/davecgh/go-spew/spew"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common/authn"
 	"gitlab.com/shar-workflow/shar/common/authz"
-	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	server2 "gitlab.com/shar-workflow/shar/telemetry/server"
@@ -56,7 +60,6 @@ type Integration struct {
 	FinalVars                     model.Vars
 	Mx                            sync.Mutex
 	Cooldown                      time.Duration
-	WithTelemetry                 server2.Exporter
 	testTelemetry                 *server2.Server
 	WithTrace                     bool
 	traceSub                      *tracer.OpenTrace
@@ -70,13 +73,17 @@ type Integration struct {
 }
 
 // NewIntegrationT is used to construct an instance of Integration support used from the context of a test
-func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, trace bool, testRunnableFn func() (bool, string), WithTelemetry server2.Exporter) *Integration {
+func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, trace bool, testRunnableFn func() (bool, string), spanExporter server2.Exporter) *Integration {
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-integration")
+	if err := global_telemetry.Setup(ctx, "shar-integration"); err != nil {
+		panic(err)
+	}
 	i := &Integration{}
+
 	i.authZFn = authZFn
 	i.authNFn = authNFn
 	i.WithTrace = trace
 	i.TestRunnable = testRunnableFn
-	i.WithTelemetry = WithTelemetry
 
 	i.testableUnitName = t.Name()
 	i.setupContainerServersFailedFn = func(failureMessage string) {
@@ -91,10 +98,19 @@ func NewIntegrationT(t *testing.T, authZFn authz.APIFunc, authNFn authn.Check, t
 }
 
 // NewIntegration is used to construct an instance of Integration support used from the context of a package
-func NewIntegration(trace bool, packageName string, WithTelemetry server2.Exporter) *Integration {
+func NewIntegration(trace bool, packageName string, spanExporter server2.Exporter) *Integration {
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-integration")
+
+	if err := global_telemetry.Setup(ctx, "shar-integration"); err != nil {
+		panic(err)
+	}
+
+	slog.SetDefault(global_telemetry.DefaultLogger(ctx, true))
+
+	slog.InfoContext(ctx, "Starting integration tests")
 	i := &Integration{}
+
 	i.WithTrace = trace
-	i.WithTelemetry = WithTelemetry
 
 	i.testableUnitName = packageName
 	i.setupContainerServersFailedFn = func(failureMessage string) {
@@ -102,18 +118,24 @@ func NewIntegration(trace bool, packageName string, WithTelemetry server2.Export
 	}
 
 	i.telemtryFailedHandlerFn = func(err error) {
-		panic("unable to initialise telemetry: " + err.Error())
+		if err != nil {
+			panic("unable to initialise telemetry: " + err.Error())
+		}
 	}
 
 	return i
 }
 
+// NewIntegrationWithAuth is used to construct an instance of Integration support used from the context of a package
+func NewIntegrationWithAuth(trace bool, packageName string, authZFn authz.APIFunc, authNFn authn.Check, spanExporter server2.Exporter) *Integration {
+	i := NewIntegration(trace, packageName, spanExporter)
+	i.authZFn = authZFn
+	i.authNFn = authNFn
+	return i
+}
+
 // Setup - sets up the test NATS and SHAR servers.
 func (s *Integration) Setup() {
-	// t.Setenv(NATS_SERVER_IMAGE_URL_ENV_VAR_NAME, "nats:2.9.20")
-	// t.Setenv(SHAR_SERVER_IMAGE_URL_ENV_VAR_NAME, "local/shar-server:0.0.1-SNAPSHOT")
-	// t.Setenv(NATS_PERSIST_ENV_VAR_NAME, "true")
-
 	if s.TestRunnable != nil {
 		runnable, skipReason := s.TestRunnable()
 		if !runnable {
@@ -135,6 +157,7 @@ func (s *Integration) Setup() {
 	s.FinalVars = model2.NewServerVars()
 
 	zensvrOptions := []zensvr.ZenSharOptionApplyFn{
+		zensvr.WithNoSplash(),
 		zensvr.WithSharServerImageUrl(os.Getenv(SHAR_SERVER_IMAGE_URL_ENV_VAR_NAME)),
 		zensvr.WithNatsServerImageUrl(os.Getenv(NATS_SERVER_IMAGE_URL_ENV_VAR_NAME)),
 		zensvr.WithNoRecovery(),
@@ -147,12 +170,6 @@ func (s *Integration) Setup() {
 
 	// zensvrOptions = append(zensvrOptions,zensvr.WithSharServerTelemetry("console"))
 	ss, nmSpc, err := zensvr.GetServers(20, s.authZFn, s.authNFn, zensvrOptions...)
-
-	level := slog.LevelDebug
-
-	addSource := true
-	textHandler := common.NewTextHandler(level, addSource)
-
 	//conn, err := nats.Connect(ns.GetEndPoint())
 	//if err != nil {
 	//	panic(err)
@@ -160,10 +177,6 @@ func (s *Integration) Setup() {
 	//sharHandler := common.NewSharHandler(common.HandlerOptions{Level: level}, &common.NatsLogPublisher{
 	//	Conn: conn,
 	//})
-
-	multiHandler := common.NewMultiHandler([]slog.Handler{textHandler /*sharHandler*/})
-
-	logx.SetDefault("shar-Integration-tests", multiHandler)
 
 	s.NatsURL = fmt.Sprintf("nats://%s", nmSpc.GetEndPoint())
 
@@ -174,25 +187,19 @@ func (s *Integration) Setup() {
 		s.traceSub = tracer.Trace(s.NatsURL)
 	}
 
-	if s.WithTelemetry != nil {
-		ctx := context.Background()
-		n, err := nats.Connect(s.NatsURL)
-		s.telemtryFailedHandlerFn(err)
-		js, err := jetstream.New(n)
-		s.telemtryFailedHandlerFn(err)
-		cfg, err := config.GetEnvironment()
-		s.telemtryFailedHandlerFn(err)
+	ctx := context.Background()
+	n, err := nats.Connect(s.NatsURL)
+	s.telemtryFailedHandlerFn(err)
+	js, err := jetstream.New(n)
+	s.telemtryFailedHandlerFn(err)
+	cfg, err := config.GetEnvironment()
+	s.telemtryFailedHandlerFn(err)
+	cfg.NatsURL = s.NatsURL
+	cfg.SplashEnabled = false
 
-		_, err = server2.SetupMetrics(ctx, cfg, "shar-telemetry-processor-integration-test")
-		if err != nil {
-			slog.Error("###failed to init metrics", "err", err.Error())
-		}
-
-		s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, s.WithTelemetry, cfg)
-
-		err = s.testTelemetry.Listen()
-		s.telemtryFailedHandlerFn(err)
-	}
+	s.testTelemetry = server2.New(ctx, n, js, jetstream.MemoryStorage, cfg)
+	err = s.testTelemetry.Listen()
+	s.telemtryFailedHandlerFn(err)
 
 	s.testSharServer = ss
 	s.testNatsServer = nmSpc
@@ -329,7 +336,6 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 			ns.PrefixWith(namespace, messages.KvOwnerID),
 			ns.PrefixWith(namespace, messages.KvUserTask),
 			ns.PrefixWith(namespace, messages.KvMessageTypes),
-			ns.PrefixWith(namespace, messages.KvHistory),
 			ns.PrefixWith(namespace, messages.KvTaskSpec),
 			ns.PrefixWith(namespace, messages.KvTaskSpecVersions),
 			ns.PrefixWith(namespace, messages.KvProcess),
@@ -337,37 +343,39 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 			// noop
 		default:
 			if len(keys) > 0 {
-				sc := spew.ConfigState{
-					Indent:                  "\t",
-					MaxDepth:                2,
-					DisableMethods:          true,
-					DisablePointerMethods:   true,
-					DisablePointerAddresses: true,
-					DisableCapacities:       true,
-					ContinueOnMethod:        false,
-					SortKeys:                false,
-					SpewKeys:                true,
-				}
+				/*
+					sc := spew.ConfigState{
+						Indent:                  "\t",
+						MaxDepth:                2,
+						DisableMethods:          true,
+						DisablePointerMethods:   true,
+						DisablePointerAddresses: true,
+						DisableCapacities:       true,
+						ContinueOnMethod:        false,
+						SortKeys:                false,
+						SpewKeys:                true,
+					}
 
-				for _, i := range keys {
-					p, err := kvs.Get(ctx, i)
-					if err == nil {
-						str := &model.WorkflowState{}
-						err := proto.Unmarshal(p.Value(), str)
+					for _, i := range keys {
+						p, err := kvs.Get(ctx, i)
 						if err == nil {
-							fmt.Println("k=" + i)
-							fmt.Println(kvs.Bucket())
-							sc.Dump(str)
-						} else {
-							str := &model.MessageInstance{}
+							str := &model.WorkflowState{}
 							err := proto.Unmarshal(p.Value(), str)
 							if err == nil {
+								fmt.Println("k=" + i)
 								fmt.Println(kvs.Bucket())
 								sc.Dump(str)
+							} else {
+								str := &model.MessageInstance{}
+								err := proto.Unmarshal(p.Value(), str)
+								if err == nil {
+									fmt.Println(kvs.Bucket())
+									sc.Dump(str)
+								}
 							}
 						}
 					}
-				}
+				*/
 				return fmt.Errorf("%d unexpected keys found in %s: %w", len(keys), name, errDirtyKV)
 			}
 		}
@@ -409,15 +417,25 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 
 // Teardown - resposible for shutting down the integration test framework.
 func (s *Integration) Teardown() {
+	ctx := context.Background()
+	slog.InfoContext(ctx, "Tearing down test")
 	if s.WithTrace {
 		s.traceSub.Close()
 	}
 	fmt.Println("TEARDOWN")
+	if s.testTelemetry != nil {
+		if err := s.testTelemetry.Shutdown(context.Background()); err != nil {
+			fmt.Printf("failed to shutdown test telemetry processor: %v\n", err)
+		}
+	}
 	s.testSharServer.Shutdown()
 	s.testNatsServer.Shutdown()
 	fmt.Println("NATS shut down")
 	fmt.Printf("\033[1;36m%s\033[0m", "> Teardown completed\n")
 	fmt.Printf("\n")
+	if err := global_telemetry.Shutdown(ctx); err != nil {
+		panic(fmt.Errorf("shutdown global telemetry processor: %w", err))
+	}
 }
 
 // GetJetstream - fetches the test framework jetstream server for making test calls.
@@ -446,67 +464,6 @@ func (s *Integration) GetNats() (*nats.Conn, error) {
 	return con, nil
 }
 
-// TrackingUpdatesFor sends to the received channel when tracking updates for a given namespace and execution id are received
-func (s *Integration) TrackingUpdatesFor(namespace string, executionId string, received chan struct{}, duration time.Duration, t *testing.T) {
-	jetStream, err := s.GetJetstream()
-	require.NoError(t, err)
-	ctx := context.Background()
-	timeOutChannel := time.After(duration)
-
-	for {
-		select {
-		case <-timeOutChannel:
-			assert.Fail(t, "failed to get "+messages.KvTracking+" update channel")
-		default:
-			kv, err := jetStream.KeyValue(ctx, ns.PrefixWith(namespace, messages.KvTracking))
-
-			if errors.Is(err, jetstream.ErrBucketNotFound) {
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-
-			watch, err := kv.Watch(ctx, executionId, jetstream.UpdatesOnly())
-			require.NoError(t, err)
-			<-watch.Updates()
-			received <- struct{}{}
-			return
-		}
-	}
-}
-
-// AssertExpectedKVKey waits for timeout for the existence of the expected key in the given kv and namespace.
-func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key string, timeout time.Duration, t *testing.T) {
-	jetStream, err := s.GetJetstream()
-	require.NoError(t, err)
-	ctx := context.Background()
-	timeOutChannel := time.After(timeout)
-	startTime := time.Now()
-
-	for {
-		kv, err := jetStream.KeyValue(ctx, ns.PrefixWith(namespace, kvName))
-
-		if errors.Is(err, jetstream.ErrBucketNotFound) {
-			time.Sleep(500 * time.Millisecond)
-			now := time.Now()
-			require.WithinDuration(t, startTime, now, timeout)
-			continue
-		}
-
-		watch, err := kv.Watch(ctx, key)
-		require.NoError(t, err)
-
-		select {
-		case <-timeOutChannel:
-			assert.Fail(t, "failed to get "+kvName+" update channel")
-			return
-		case kvEnt := <-watch.Updates():
-			if kvEnt != nil {
-				return
-			}
-		}
-	}
-}
-
 // WaitForChan waits for a chan T with a duration timeout and runs the provided assertion functions.
 func WaitForChan[T any](t *testing.T, c chan T, d time.Duration, assertions ...func(ele T)) {
 	select {
@@ -524,11 +481,11 @@ func WaitForChan[T any](t *testing.T, c chan T, d time.Duration, assertions ...f
 // WaitForExpectedCompletions will wait up to timeout for expectedCompletions on the completion channel
 func WaitForExpectedCompletions(t *testing.T, expectedCompletions int, completion chan struct{}, timeout time.Duration) {
 	var c int
-	for i := 0; i < expectedCompletions; i++ {
+	for {
 		select {
 		case <-completion:
 			c = c + 1
-			if c == expectedCompletions-1 {
+			if c == expectedCompletions {
 				return
 			} else {
 				continue
@@ -612,4 +569,125 @@ func ListenForMsg(expectedMessage ExpectedMessage) {
 		expectedMessage.MsgReceived <- struct{}{}
 	})
 	require.NoError(expectedMessage.T, err)
+}
+
+// TestContext provides a container for a trace.Span used to manage tracing within a testing context.
+type TestContext struct {
+	Span trace.Span
+	t    *testing.T
+}
+
+// End terminates the current trace span associated with the TestContext, applying the provided options.
+func (tc *TestContext) End(options ...trace.SpanEndOption) {
+	if tc.t.Failed() {
+		tc.Span.SetStatus(codes.Error, "test failed")
+	}
+	tc.Span.End(options...)
+}
+
+// CreateContext initializes a context and a trace span with testing attributes for integration tests.
+func (s *Integration) CreateContext(ctx context.Context, t *testing.T) (context.Context, *TestContext) {
+	n := t.Name()
+	ctx = context.WithValue(ctx, ctxkey.Service, "shar-integration")
+	newCtx, span := global_telemetry.Get(ctx).TracerProvider.Tracer("").
+		Start(
+			ctx,
+			"Integration Test",
+			trace.WithAttributes(
+				attribute.KeyValue{
+					Key:   "test-name",
+					Value: attribute.StringValue(n),
+				},
+			),
+			trace.WithSpanKind(trace.SpanKindClient),
+		)
+	return newCtx, &TestContext{Span: span, t: t}
+}
+
+// Wiretap waits for a specific message type to be received
+type Wiretap struct {
+	con *nats.Conn
+	wt  chan *model.WorkflowState
+	sub *nats.Subscription
+	t   *testing.T
+}
+
+// Close shuts down a wiretap
+func (w *Wiretap) Close() {
+	err := w.sub.Unsubscribe()
+	if err != nil {
+		slog.Error(fmt.Sprintf("failed to unsubscribe wiretap: %v", err))
+	}
+	w.con.Close()
+}
+
+// AwaitReceived waits for a message on the wiretap,
+func (w *Wiretap) AwaitReceived(duration time.Duration) *model.WorkflowState {
+	var state *model.WorkflowState
+	select {
+	case <-time.After(duration):
+		assert.Fail(w.t, "timed out waiting for completion")
+		break
+	case state = <-w.wt:
+		assert.NotNil(w.t, state)
+	}
+	return state
+}
+
+// Wiretap creates a new message capture
+func (s *Integration) Wiretap(t *testing.T, ns string, sharSubject string) *Wiretap {
+	c, err := nats.Connect(s.NatsURL)
+	assert.NoError(t, err)
+	tap := make(chan *model.WorkflowState, 1)
+	wt := &Wiretap{con: c, wt: tap, t: t}
+	go func() {
+		for {
+			sub, err := c.Subscribe("WORKFLOW."+ns+sharSubject, func(msg *nats.Msg) {
+				var state model.WorkflowState
+				err := proto.Unmarshal(msg.Data, &state)
+				if err != nil {
+					t.Errorf("failed to unmarshal message: %v", err)
+				}
+				wt.wt <- &state
+			})
+			if err != nil {
+				t.Errorf("failed to subscribe to %s: %v", ns, err)
+			}
+			wt.sub = sub
+		}
+	}()
+	return wt
+}
+
+// AssertExpectedKVKey waits for timeout for the existence of the expected key in the given kv and namespace.
+func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key string, timeout time.Duration, t *testing.T) {
+	jetStream, err := s.GetJetstream()
+	require.NoError(t, err)
+	ctx := context.Background()
+	timeOutChannel := time.After(timeout)
+	startTime := time.Now()
+
+	for {
+		kv, err := jetStream.KeyValue(ctx, ns.PrefixWith(namespace, kvName))
+
+		if errors.Is(err, jetstream.ErrBucketNotFound) {
+			time.Sleep(500 * time.Millisecond)
+			now := time.Now()
+			require.WithinDuration(t, startTime, now, timeout)
+			continue
+		}
+
+		watch, err := kv.Watch(ctx, key)
+		require.NoError(t, err)
+
+		select {
+		case <-timeOutChannel:
+			assert.Fail(t, "failed to get "+kvName+" update channel")
+			return
+		case kvEnt := <-watch.Updates():
+			if kvEnt != nil {
+				return
+			}
+		}
+	}
 }

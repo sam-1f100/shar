@@ -2,13 +2,15 @@ package test
 
 import (
 	"context"
+	"testing"
+
+	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gitlab.com/shar-workflow/shar/internal/server/workflow"
+	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/server"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
-	"testing"
 )
 
 func TestHistoryIsRetrievableByElementId(t *testing.T) {
@@ -18,9 +20,11 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 	natsService, err := natz.NewNatsService(natsConn)
 	require.NoError(t, err)
 
-	historyOperations := workflow.NewHistoryOperations(natsService)
+	historyOperations := store.NewNatsHistory(natsService)
 
 	ctx := context.Background()
+
+	ns := ksuid.New().String()
 
 	//record some activity history here
 	processInstanceId := "processInstanceId1"
@@ -42,15 +46,15 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 	}
 
 	for _, wfState := range wfStatesForElements {
-		err = historyOperations.RecordHistoryActivityExecute(ctx, wfState)
+		err = historyOperations.Record(ctx, ns, wfState, model.ProcessHistoryType_activityExecute)
 		require.NoError(t, err)
 	}
 
 	for trackingId, elementId := range trackingElementId {
 		//call the new method with element Id
-		processHistoryEntry, err := historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, elementId)
+		processHistoryEntry, err := historyOperations.GetItemsForElement(ctx, ns, processInstanceId, elementId)
 		require.NoError(t, err)
 		//assert we have the expected history entry
-		assert.Equal(t, trackingId, processHistoryEntry.WorkflowState.Id[0])
+		assert.Equal(t, trackingId, processHistoryEntry[0].WorkflowState.Id[0])
 	}
 }

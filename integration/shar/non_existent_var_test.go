@@ -14,7 +14,8 @@ func TestNonExistentVar(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))

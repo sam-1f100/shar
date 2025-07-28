@@ -3,19 +3,19 @@ package simple
 import (
 	"context"
 	"fmt"
-	"github.com/goccy/go-yaml"
-	"github.com/nats-io/nats.go"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/rerouter/server"
-	"gitlab.com/shar-workflow/shar/server/messages"
-	sharserver "gitlab.com/shar-workflow/shar/server/server"
-	"google.golang.org/protobuf/proto"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/goccy/go-yaml"
+	"github.com/nats-io/nats.go"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/rerouter/server"
+	sharserver "gitlab.com/shar-workflow/shar/server/server"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/segmentio/ksuid"
 
@@ -28,7 +28,8 @@ import (
 func TestSimple(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -36,9 +37,6 @@ func TestSimple(t *testing.T) {
 
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
-
-	//trace := tracer.Trace(tst.NatsURL)
-	//defer trace.Close()
 
 	// create a re-router server
 	cfg, err := os.ReadFile("transform.yaml")
@@ -100,10 +98,8 @@ func TestSimple(t *testing.T) {
 	require.NoError(t, err)
 
 	// Launch the workflow
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", LaunchHeaders: client.LaunchHeaders{"TenantID": "exampleID"}})
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", LaunchHeaders: client.LaunchHeaders{"TenantID": "exampleID"}})
 	require.NoError(t, err)
-
-	tst.AssertExpectedKVKey(ns, messages.KvTracking, executionId, 20*time.Second, t)
 
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)

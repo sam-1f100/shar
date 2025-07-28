@@ -75,7 +75,8 @@ func TestExclusiveGatewayHeaders(t *testing.T) {
 func executeBoundaryTimerHeaderTest(t *testing.T, complete chan *model.WorkflowInstanceComplete, d *testBoundaryTimerHeaderDef, ns string) {
 	d.t = t
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	ctx = header.Set(ctx, "sample", "ok")
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))

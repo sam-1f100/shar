@@ -12,6 +12,7 @@ import (
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"os"
+	"sync"
 	"testing"
 	"time"
 )
@@ -23,7 +24,8 @@ const instanceNameTwo = "instanceTwo"
 func TestBackoffRetryExhausted(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -64,12 +66,16 @@ func TestBackoffRetryExhausted(t *testing.T) {
 	}
 
 	assert.Eventually(t, func() bool {
+		h.mapLock.Lock()
+		defer h.mapLock.Unlock()
 		expectedInvokationCount := 3
 		i := h.instanceSvcTaskInvocations[instanceNameOne]
 		return i == expectedInvokationCount
 	}, time.Second*10, time.Second, "expected invokation count with retries not reached")
 
 	assert.Eventually(t, func() bool {
+		h.mapLock.Lock()
+		defer h.mapLock.Unlock()
 		expectedInvokationCount := 1
 		return h.instanceSvcTaskInvocations[instanceNameTwo] == expectedInvokationCount
 	}, time.Second*10, time.Second, "expected single invokation")
@@ -80,6 +86,8 @@ func TestBackoffRetryExhausted(t *testing.T) {
 	}, time.Second*10, time.Second, "instance one should never have completed")
 
 	assert.Eventually(t, func() bool {
+		h.mapLock.Lock()
+		defer h.mapLock.Unlock()
 		expectedInvokationCount := 1
 		return h.instanceCompletionInvocations[instanceNameTwo] == expectedInvokationCount
 	}, time.Second*10, time.Second, "expected invokation count with retries not reached")
@@ -91,13 +99,15 @@ type backoffRetryHandlerDef struct {
 	t                             *testing.T
 	instanceSvcTaskInvocations    map[string]int
 	instanceCompletionInvocations map[string]int
+	mapLock                       sync.Mutex
 }
 
 func (h *backoffRetryHandlerDef) svcTask(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	instanceName, err := vars.GetString(instanceNameVarName)
 	require.NoError(h.t, err)
+	h.mapLock.Lock()
 	incrementInvokationCounter(instanceName, h.instanceSvcTaskInvocations)
-
+	h.mapLock.Unlock()
 	if instanceName == instanceNameOne {
 		return nil, fmt.Errorf("i want to trigger backoff: %w", errors.New("to backoff exhaustion"))
 	}
@@ -106,6 +116,8 @@ func (h *backoffRetryHandlerDef) svcTask(_ context.Context, _ task.JobClient, va
 
 func (h *backoffRetryHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
 	instanceName, err := vars.GetString(instanceNameVarName)
+	h.mapLock.Lock()
+	defer h.mapLock.Unlock()
 	if err == nil {
 		incrementInvokationCounter(instanceName, h.instanceCompletionInvocations)
 	}

@@ -4,6 +4,11 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/header"
@@ -14,10 +19,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"strconv"
-	"strings"
-	"time"
 )
 
 func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, closer chan struct{}, concurrency int) error {
@@ -126,7 +127,8 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 							continue
 						}
 						activityID := common.TrackingID(state.Id).ID()
-						_, err = s.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, activityID, model.ProcessHistoryType_activityExecute)
+						ns := subj.GetNS(ctx)
+						_, err = s.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, activityID, model.ProcessHistoryType_activityExecute)
 						if errors2.Is(err, jetstream.ErrKeyNotFound) {
 							if err := m.Ack(); err != nil {
 								log.Error("ack message after state not found", "error", err)

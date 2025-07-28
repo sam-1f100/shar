@@ -15,7 +15,8 @@ import (
 func TestNatsWaitgroup(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	nc, err := nats.Connect(tst.NatsURL)
 	assert.NoError(t, err)

@@ -4,7 +4,11 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
-	"github.com/nats-io/nats.go"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/parser"
@@ -18,6 +22,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
+	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
@@ -26,10 +31,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"strconv"
-	"strings"
-	"time"
 )
 
 // Engine contains the workflow processing functions
@@ -37,22 +38,21 @@ type Engine struct {
 	closing                 chan struct{}
 	natsService             *natz.NatsService
 	operations              *Operations
-	historyOperations       *HistoryOperations
+	historyOperations       store.WorkflowHistoryOperations
 	workflowOperations      *WorkflowOperations
 	concurrency             int
 	allowOrphanServiceTasks bool
-	telCfg                  telemetry.Config
 	receiveMiddleware       []middleware.Receive
 	exprEngine              expression.Engine
 }
 
 // NewEngine returns an instance of the core workflow engine.
-func NewEngine(natsService *natz.NatsService, operations *Operations, historyOperations *HistoryOperations, wfOperations *WorkflowOperations, options *option.ServerOptions) (*Engine, error) {
+func NewEngine(natsService *natz.NatsService, operations *Operations, historyOperations store.WorkflowHistoryOperations, wfOperations *WorkflowOperations, options *option.ServerOptions) (*Engine, error) {
 	if options.Concurrency < 1 || options.Concurrency > 200 {
 		return nil, fmt.Errorf("invalid concurrency: %w", errors2.New("invalid concurrency set"))
 	}
 
-	ctx := context.Background()
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
 
 	e := &Engine{
 		natsService:             natsService,
@@ -61,7 +61,6 @@ func NewEngine(natsService *natz.NatsService, operations *Operations, historyOpe
 		workflowOperations:      wfOperations,
 		concurrency:             options.Concurrency,
 		allowOrphanServiceTasks: options.AllowOrphanServiceTasks,
-		telCfg:                  options.TelemetryConfig,
 		closing:                 make(chan struct{}),
 		exprEngine:              &expression.ExprEngine{},
 	}
@@ -95,9 +94,6 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processGeneralAbort(ctx); err != nil {
 		return fmt.Errorf("general abort handler: %w", err)
 	}
-	if err := s.processTracking(ctx); err != nil {
-		return fmt.Errorf("start tracking handler: %w", err)
-	}
 	if err := s.processWorkflowEvents(ctx); err != nil {
 		return fmt.Errorf("start workflow events handler: %w", err)
 	}
@@ -119,9 +115,11 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processProcessComplete(ctx); err != nil {
 		return fmt.Errorf("start process complete handler: %w", err)
 	}
+
 	if err := s.processProcessCompensate(ctx); err != nil {
 		return fmt.Errorf("start process compensate handler: %w", err)
 	}
+
 	if err := s.processProcessTerminate(ctx); err != nil {
 		return fmt.Errorf("start process terminate handler: %w", err)
 	}
@@ -297,6 +295,7 @@ func isReciprocatedDivergentGateway(elem *model.Element) bool {
 
 // activityStartProcessor handles the behaviour of each BPMN element
 func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID string, traversal *model.WorkflowState, traverseOnly bool) error {
+	ns := subj.GetNS(ctx)
 	ctx, log := logx.ContextWith(ctx, "engine.activityStartProcessor")
 	// set the default status to be 'executing'
 	status := model.CancellationState_executing
@@ -335,12 +334,13 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 
 	newState := common.CopyWorkflowState(traversal)
 	newState.Id = activityID
+	newState.IsCompensable = el.CompensateWith != nil
 	// tell the world we are going to execute an activity
 	if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowActivityExecute, newState); err != nil {
 		return engineErr(ctx, "publish workflow status", err, apErrFields(pi.ExecutionId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 	}
 	// log this with history
-	if err := c.historyOperations.RecordHistoryActivityExecute(ctx, newState); err != nil {
+	if err := c.historyOperations.Record(ctx, ns, newState, model.ProcessHistoryType_activityExecute); err != nil {
 		return engineErr(ctx, "publish process history", err, apErrFields(pi.ExecutionId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 	}
 
@@ -565,13 +565,14 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 }
 
 func (c *Engine) completeActivity(ctx context.Context, state *model.WorkflowState) error {
+	ns := subj.GetNS(ctx)
 	// tell the world that we processed the activity
 	common.DropStateParams(state)
 	if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowActivityComplete, state); err != nil {
 		return engineErr(ctx, "publish workflow cancellationState", err)
 		//TODO: report this without process: apErrFields(wfi.WorkflowInstanceId, wfi.WorkflowId, el.Id, el.Name, el.Type, process.Name)
 	}
-	if err := c.historyOperations.RecordHistoryActivityComplete(ctx, state); err != nil {
+	if err := c.historyOperations.Record(ctx, ns, state, model.ProcessHistoryType_activityComplete); err != nil {
 		return engineErr(ctx, "record history activity complete", &errors.ErrWorkflowFatal{Err: err})
 	}
 	return nil
@@ -595,10 +596,11 @@ func apErrFields(executionID, workflowID, elementID, elementName, elementType, w
 
 // completeJobProcessor processes completed jobs
 func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowState) error {
+	ns := subj.GetNS(ctx)
 	ctx, log := logx.ContextWith(ctx, "engine.completeJobProcessor")
 	// Validate if it safe to end this job
 	// get the saved job state
-	if _, err := c.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
+	if _, err := c.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
 		// We can't find the job's old state
 		return nil
 	} else if err != nil {
@@ -634,7 +636,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 	els := common.ElementTable(wf)
 	el := els[job.ElementId]
 	newID := common.TrackingID(job.Id).Pop()
-	activityStart, err := c.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, newID.ID(), model.ProcessHistoryType_activityExecute)
+	activityStart, err := c.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, newID.ID(), model.ProcessHistoryType_activityExecute)
 	if errors2.Is(err, jetstream.ErrKeyNotFound) {
 		return nil
 	}
@@ -655,7 +657,7 @@ func (c *Engine) completeJobProcessor(ctx context.Context, job *model.WorkflowSt
 		return fmt.Errorf("complete job processor failed to complete activity: %w", err)
 	}
 
-	if err := c.historyOperations.RecordHistoryJobComplete(ctx, job); err != nil {
+	if err := c.historyOperations.Record(ctx, ns, job, model.ProcessHistoryType_jobComplete); err != nil {
 		return fmt.Errorf("complete job processor failed to record history job complete: %w", err)
 	}
 
@@ -674,10 +676,11 @@ func engineErr(ctx context.Context, msg string, err error, z ...any) error {
 }
 
 func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.WorkflowState) error {
+	ns := subj.GetNS(ctx)
 	ctx, log := logx.ContextWith(ctx, "engine.activityCompleteProcessor")
 	var old *model.ProcessHistoryEntry
 	var err error
-	if old, err = c.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).ID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
+	if old, err = c.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, common.TrackingID(state.Id).ID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
 		log.Warn("old var state not found", slog.Any("error", err))
 	} else if err != nil {
 		return fmt.Errorf("activity complete processor failed to get old state: %w", err)
@@ -724,9 +727,6 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 				if joberr == nil {
 					j.Vars = state.Vars
 					j.Error = state.Error
-					if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowJobLaunchComplete, j); err != nil {
-						return fmt.Errorf("activity complete processor failed to publish job launch complete: %w", err)
-					}
 				}
 				if err := c.operations.DeleteJob(ctx, jobID); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
 					return fmt.Errorf("activity complete processor failed to delete job %s: %w", jobID, err)
@@ -768,6 +768,7 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 }
 
 func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.WorkflowState, execution *model.Execution, due int64) (bool, int, error) {
+	ns := subj.GetNS(ctx)
 	ctx, log := logx.ContextWith(ctx, "engine.timedExecuteProcessor")
 	slog.Info("timedExecuteProcessor")
 	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
@@ -839,8 +840,8 @@ func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.Workflo
 				log.Error("spawning process", "error", err)
 				return false, 0, nil
 			}
-			if err := c.historyOperations.RecordHistoryProcessStart(ctx, processWfState); err != nil {
-				log.Error("start events record process start", "error", err)
+			if err := c.historyOperations.Record(ctx, ns, processWfState, model.ProcessHistoryType_processExecute); err != nil {
+				log.Error("start events record process execute", "error", err)
 				return false, 0, fmt.Errorf("publish initial traversal: %w", err)
 			}
 			if err := vars.OutputVars(ctx, c.exprEngine, newTimer.Vars, &newTimer.Vars, el.OutputTransform); err != nil {
@@ -896,56 +897,6 @@ func (s *Engine) processTraversals(ctx context.Context) error {
 		return fmt.Errorf("traversal processor: %w", err)
 	}
 	return nil
-}
-
-func (s *Engine) processTracking(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "tracking", s.closing, "WORKFLOW.>", "Tracking", 1, s.receiveMiddleware, s.track, s.operations.SignalFatalErrorTeardown)
-	if err != nil {
-		return fmt.Errorf("tracking processor: %w", err)
-	}
-	return nil
-}
-
-func (s *Engine) track(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return false, fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-
-	sj := msg.Subject()
-
-	switch {
-	case
-		strings.HasSuffix(sj, messages.StateExecutionExecute),
-		strings.HasSuffix(sj, messages.StateProcessExecute),
-		strings.HasSuffix(sj, messages.StateTraversalExecute),
-		strings.HasSuffix(sj, messages.StateActivityExecute),
-		strings.Contains(sj, messages.StateJobExecute):
-		st := &model.WorkflowState{}
-		if err := proto.Unmarshal(msg.Data(), st); err != nil {
-			return false, fmt.Errorf("unmarshal failed during tracking 'execute' event: %w", err)
-		}
-		if err := common.SaveObj(ctx, nsKVs.WfTracking, st.ExecutionId, st); err != nil {
-			return false, fmt.Errorf("save tracking information: %w", err)
-		}
-	case
-		strings.HasSuffix(sj, messages.StateExecutionComplete),
-		strings.HasSuffix(sj, messages.StateProcessComplete),
-		strings.HasSuffix(sj, messages.StateTraversalComplete),
-		strings.HasSuffix(sj, messages.StateActivityComplete),
-		strings.Contains(sj, messages.StateJobComplete):
-		st := &model.WorkflowState{}
-		if err := proto.Unmarshal(msg.Data(), st); err != nil {
-			return false, fmt.Errorf("unmarshall failed during tracking 'complete' event: %w", err)
-		}
-		if err := nsKVs.WfTracking.Delete(ctx, st.ExecutionId); err != nil {
-			return false, fmt.Errorf("delete workflow instance upon completion: %w", err)
-		}
-	default:
-
-	}
-	return true, nil
 }
 
 func (s *Engine) processCompletedJobs(ctx context.Context) error {
@@ -1055,6 +1006,7 @@ func (s *Engine) processLaunch(ctx context.Context) error {
 
 func (s *Engine) processJobAbort(ctx context.Context) error {
 	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "abort", s.closing, subj.NS(messages.WorkFlowJobAbortAll, "*"), "JobAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+		ns := subj.GetNS(ctx)
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("job abort consumer failed to unmarshal state: %w", err)
@@ -1073,7 +1025,7 @@ func (s *Engine) processJobAbort(ctx context.Context) error {
 			if err := s.deleteJob(ctx, &state); err != nil {
 				return false, fmt.Errorf("delete job during service task abort: %w", err)
 			}
-			if err := s.historyOperations.RecordHistoryJobComplete(ctx, &state); err != nil {
+			if err := s.historyOperations.Record(ctx, ns, &state, model.ProcessHistoryType_jobComplete); err != nil {
 				return true, fmt.Errorf("complete job processor failed to record history job complete: %w", err)
 			}
 		default:
@@ -1120,7 +1072,8 @@ func (s *Engine) processProcessTerminate(ctx context.Context) error {
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
 		}
-		if err := s.deleteProcessHistory(ctx, state.ProcessInstanceId); err != nil {
+		ns := subj.GetNS(ctx)
+		if err := s.historyOperations.Delete(ctx, ns, state.ProcessInstanceId); err != nil {
 			if !errors2.Is(err, jetstream.ErrKeyNotFound) {
 				return false, fmt.Errorf("delete process history: %w", err)
 			}
@@ -1227,38 +1180,6 @@ func (s *Engine) processActivityRetry(ctx context.Context) error {
 func (s *Engine) deleteJob(ctx context.Context, state *model.WorkflowState) error {
 	if err := s.operations.DeleteJob(ctx, common.TrackingID(state.Id).ID()); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
 		return fmt.Errorf("delete job: %w", err)
-	}
-	return nil
-}
-
-// deleteProcessHistory deletes the process history for a given process ID in A SHAR namespace, process history gets spooled to a.
-func (s *Engine) deleteProcessHistory(ctx context.Context, processId string) error {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-
-	if err != nil {
-		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
-	ks, err := common.KeyPrefixSearch(ctx, s.natsService.Js, nsKVs.WfHistory, processId, common.KeyPrefixResultOpts{})
-	if err != nil {
-		return fmt.Errorf("keyPrefixSearch: %w", err)
-	}
-	for _, k := range ks {
-		if item, err := nsKVs.WfHistory.Get(ctx, k); err != nil {
-			return fmt.Errorf("get workflow history item: %w", err)
-		} else {
-			msg := nats.NewMsg(messages.WorkflowSystemHistoryArchive)
-			msg.Header.Add("KEY", k)
-			msg.Data = item.Value()
-			if err := s.natsService.Conn.PublishMsg(msg); err != nil {
-				return fmt.Errorf("publish workflow history archive item: %w", err)
-			}
-		}
-		if err := nsKVs.WfHistory.Delete(ctx, k); errors2.Is(err, jetstream.ErrKeyNotFound) {
-			slog.Warn("key already deleted", "key", k)
-		} else if err != nil {
-			return fmt.Errorf("delete key %s: %w", k, err)
-		}
 	}
 	return nil
 }

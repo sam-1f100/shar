@@ -11,7 +11,7 @@ import (
 )
 
 func TestHigherClientVersion(t *testing.T) {
-	ss, ns, err := zensvr.GetServers(4, nil, nil, zensvr.WithSharVersion("1.0.503"))
+	ss, ns, err := zensvr.GetServers(4, nil, nil, zensvr.WithSharVersion("1.0.503"), zensvr.WithNoSplash())
 	natsURL := ns.GetEndPoint()
 	require.NoError(t, err)
 	defer ns.Shutdown()

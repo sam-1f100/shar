@@ -17,6 +17,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/common/version"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
+	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
@@ -24,7 +25,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"gitlab.com/shar-workflow/shar/server/vars"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 	"log/slog"
@@ -88,14 +88,14 @@ type Operations struct {
 	tr                 trace.Tracer
 	exprEngine         expression.Engine
 	indexer            *usertaskindexer.UserTaskIndexer
-	historyOperations  *HistoryOperations
+	historyOperations  store.WorkflowHistoryOperations
 	workflowOperations *WorkflowOperations
 	gatewayOperations  *gatewayOperations
 	taskOperations     *TaskOperations
 }
 
 // NewOperations constructs a new Operations instance
-func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, exprEngine *expression.ExprEngine, historyOperations *HistoryOperations, workflowOperations *WorkflowOperations, taskOperations *TaskOperations) (*Operations, error) {
+func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfiguration, exprEngine *expression.ExprEngine, historyOperations store.WorkflowHistoryOperations, workflowOperations *WorkflowOperations, taskOperations *TaskOperations, tracerProvider trace.TracerProvider) (*Operations, error) {
 	indexer, err := usertaskindexer.New(natsConn.Conn, usertaskindexer.IndexOptions{
 		IndexToDisk: false,
 		WarmupDelay: 20 * time.Second,
@@ -111,7 +111,7 @@ func NewOperations(natsService *natz.NatsService, natsConn *natz.NatsConnConfigu
 
 	return &Operations{
 		natsService:        natsService,
-		tr:                 otel.GetTracerProvider().Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
+		tr:                 tracerProvider.Tracer("shar", trace.WithInstrumentationVersion(version.Version)),
 		exprEngine:         exprEngine,
 		indexer:            indexer,
 		historyOperations:  historyOperations,
@@ -289,6 +289,7 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 
 func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, prId string, pr *model.Process, workflowName string, wfID string, executionId string, vrs []byte, parentpiID string, parentElID string, headers []byte, log *slog.Logger) error {
 	ctx, sp := c.tr.Start(ctx, "launchProcess")
+	ns := subj.GetNS(ctx)
 	defer func() {
 		sp.End()
 	}()
@@ -367,7 +368,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 			if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessExecute, subj.GetNS(ctx)), processWfState); err != nil {
 				return fmt.Errorf("publish workflow timed process execute: %w", err)
 			}
-			if err := c.historyOperations.RecordHistoryProcessStart(ctx, exec); err != nil {
+			if err := c.historyOperations.Record(ctx, ns, exec, model.ProcessHistoryType_processExecute); err != nil {
 				log.Error("start events record process start", "error", err)
 				return fmt.Errorf("publish initial traversal: %w", err)
 			}
@@ -455,8 +456,9 @@ func (c *Operations) CompleteManualTask(ctx context.Context, job *model.Workflow
 
 // CompleteServiceTask completes a workflow service task
 func (c *Operations) CompleteServiceTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error {
+	ns := subj.GetNS(ctx)
 	if job.State != model.CancellationState_compensating {
-		if _, err := c.historyOperations.GetProcessHistoryItem(ctx, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
+		if _, err := c.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, common.TrackingID(job.Id).ParentID(), model.ProcessHistoryType_activityExecute); errors2.Is(err, jetstream.ErrKeyNotFound) {
 			if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobServiceTaskAbort, subj.GetNS(ctx)), job); err != nil {
 				return fmt.Errorf("complete service task: publish workflow state: %w", err)
 			}
@@ -729,9 +731,6 @@ func (s *Operations) deleteExecution(ctx context.Context, state *model.WorkflowS
 
 	//TODO: Loop through all messages checking for process subscription and remove
 
-	if err := nsKVs.WfTracking.Delete(ctx, state.ExecutionId); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return fmt.Errorf("delete workflow tracking: %w", err)
-	}
 	if err := s.PublishWorkflowState(ctx, messages.ExecutionTerminated, state); err != nil {
 		return fmt.Errorf("send workflow terminate message: %w", err)
 	}
@@ -1175,14 +1174,14 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	wfi, err := s.GetExecution(ctx, executionId)
 	//wf, err := s.GetWorkflow(ctx, workflowID)
 	if err != nil {
-		return nil, fmt.Errorf("create process instance failed to get workflow: %w", err)
+		return nil, fmt.Errorf("get workflow: %w", err)
 	}
 	pi.WorkflowName = workflowName
 	pi.WorkflowId = workflowId
 	pi.Headers = headers
 	err = common.SaveObj(ctx, nsKVs.WfProcessInstance, pi.ProcessInstanceId, pi)
 	if err != nil {
-		return nil, fmt.Errorf("create process instance failed to save process instance: %w", err)
+		return nil, fmt.Errorf("save process instance: %w", err)
 	}
 	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi, nil); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
@@ -1192,7 +1191,7 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 		return v, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("create process instance failed to update workflow instance: %w", err)
+		return nil, fmt.Errorf("update workflow instance: %w", err)
 	}
 	return pi, nil
 }
@@ -1208,10 +1207,10 @@ func (s *Operations) GetProcessInstance(ctx context.Context, processInstanceID s
 	pi := &model.ProcessInstance{}
 	err = common.LoadObj(ctx, nsKVs.WfProcessInstance, processInstanceID, pi)
 	if errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return nil, fmt.Errorf("get process instance failed to load instance: %w", errors.ErrProcessInstanceNotFound)
+		return nil, fmt.Errorf("load instance: %w", errors.ErrProcessInstanceNotFound)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get process instance failed to load instance: %w", err)
+		return nil, fmt.Errorf("load instance: %w", err)
 	}
 	return pi, nil
 }
@@ -1235,20 +1234,20 @@ func (s *Operations) destroyProcessInstance(ctx context.Context, state *model.Wo
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("destroy process instance failed to update execution: %w", err)
+		return fmt.Errorf("update execution: %w", err)
 	}
 	err = common.Delete(ctx, nsKVs.WfProcessInstance, processInstanceId)
 	// TODO: Key not found
 	if err != nil {
-		return fmt.Errorf("destroy process instance failed to delete process instance: %w", err)
+		return fmt.Errorf("delete process instance: %w", err)
 	}
 
 	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated+"."+state.ProcessId, state); err != nil {
-		return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
+		return fmt.Errorf("initiaite completing workflow instance: %w", err)
 	}
 	if len(e.ProcessInstanceId) == 0 {
 		if err := s.PublishWorkflowState(ctx, messages.WorkflowExecutionComplete, state); err != nil {
-			return fmt.Errorf("destroy process instance failed initiaite completing workflow instance: %w", err)
+			return fmt.Errorf("initiaite completing workflow instance: %w", err)
 		}
 	}
 	return nil
@@ -1529,12 +1528,13 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 			}
 		}
 	*/
+	ns := subj.GetNS(ctx)
 	// Single instance launch
 	if el.Iteration == nil {
 		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
 			return fmt.Errorf("start job failed to publish: %w", err)
 		}
-		if err := s.historyOperations.RecordHistoryJobExecute(ctx, job); err != nil {
+		if err := s.historyOperations.Record(ctx, ns, job, model.ProcessHistoryType_jobExecute); err != nil {
 			return fmt.Errorf("job start failed to record history: %w", err)
 		}
 		// finally tell the engine that the job is ready for a client
@@ -1562,7 +1562,8 @@ func (s *Operations) evaluateOwners(ctx context.Context, owners string, vars *mo
 // GetCompensationInputVariables is a method of the Operations struct that retrieves the original input variables
 // for a specific process instance and tracking ID. It returns the variables in byte array format.
 func (s *Operations) GetCompensationInputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error) {
-	entry, err := s.historyOperations.GetProcessHistoryItem(ctx, processInstanceId, trackingId, model.ProcessHistoryType_jobExecute)
+	ns := subj.GetNS(ctx)
+	entry, err := s.historyOperations.GetItem(ctx, ns, processInstanceId, trackingId, model.ProcessHistoryType_jobExecute)
 	if err != nil {
 		return nil, fmt.Errorf("get compensation history entry: %w", err)
 	}
@@ -1573,7 +1574,8 @@ func (s *Operations) GetCompensationInputVariables(ctx context.Context, processI
 // of a compensation history entry for a specific process instance and tracking ID.
 // It returns the output variables as a byte array.
 func (s *Operations) GetCompensationOutputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error) {
-	entry, err := s.historyOperations.GetProcessHistoryItem(ctx, processInstanceId, trackingId, model.ProcessHistoryType_jobComplete)
+	ns := subj.GetNS(ctx)
+	entry, err := s.historyOperations.GetItem(ctx, ns, processInstanceId, trackingId, model.ProcessHistoryType_jobComplete)
 	if err != nil {
 		return nil, fmt.Errorf("get compensation history entry: %w", err)
 	}
@@ -1645,7 +1647,8 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 	// get the target workflow activity
 	target := els[caughtError.Target]
 
-	activityStart, err := c.historyOperations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, common.TrackingID(state.Id).Pop().ID(), model.ProcessHistoryType_activityExecute)
+	ns := subj.GetNS(ctx)
+	activityStart, err := c.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, common.TrackingID(state.Id).Pop().ID(), model.ProcessHistoryType_activityExecute)
 	if err != nil {
 		return fmt.Errorf("get activity start state for handle workflow error: %w", err)
 	}
@@ -1777,16 +1780,17 @@ func (s *Operations) RetryActivity(ctx context.Context, processInstanceId string
 			retryState.Vars = vars
 		}
 	} else {
-		history, err := s.historyOperations.GetProcessHistoryItemForElement(ctx, processInstanceId, priorElementId)
+		ns := subj.GetNS(ctx)
+		history, err := s.historyOperations.GetItemsForElement(ctx, ns, processInstanceId, priorElementId)
 		if err != nil {
 			return fmt.Errorf("get history item for processInstanceId: %s, element id: %s: %w", processInstanceId, failedElementId, err)
 		}
 
-		if history == nil {
+		if len(history) == 0 {
 			return fmt.Errorf("cannot find prior element to retry")
 		}
 
-		retryState = history.WorkflowState
+		retryState = history[0].WorkflowState
 
 		if vars != nil {
 			vrs := model2.NewServerVars()

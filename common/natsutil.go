@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/internal"
-	"gitlab.com/shar-workflow/shar/model"
 	"log/slog"
 	"maps"
 	"math/big"
@@ -15,6 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/internal"
+	"gitlab.com/shar-workflow/shar/model"
 
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
@@ -76,8 +78,8 @@ func updateKV(ctx context.Context, wf jetstream.KeyValue, k string, msg proto.Me
 // Save saves a value to a key value store
 func Save(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) error {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "Set KV", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.String("val", string(v)))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "Set KV: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	if _, err := wf.Put(ctx, k, v); err != nil {
 		return fmt.Errorf("save kv: %w", err)
@@ -88,8 +90,8 @@ func Save(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) error 
 // Create saves a value to a key value store erroring if the key is present
 func Create(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) error {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "Create KV", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.String("val", string(v)))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "Create KV "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", string(v)))
 	}
 	if _, err := wf.Create(ctx, k, v); err != nil {
 		return fmt.Errorf("create kv: %w", err)
@@ -100,8 +102,8 @@ func Create(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) erro
 // Load loads a value from a key value store
 func Load(ctx context.Context, wf jetstream.KeyValue, k string) ([]byte, error) {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "get KV", slog.Any("bucket", wf.Bucket()), slog.String("key", k))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "get KV: "+wf.Bucket(), slog.Any("bucket", wf.Bucket()), slog.String("key", k))
 	}
 	b, err := wf.Get(ctx, k)
 	if err == nil {
@@ -113,8 +115,8 @@ func Load(ctx context.Context, wf jetstream.KeyValue, k string) ([]byte, error) 
 // History gets the history for a key value store
 func History(ctx context.Context, wf jetstream.KeyValue, k string) ([]jetstream.KeyValueEntry, error) {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "history KV", slog.Any("bucket", wf.Bucket()), slog.String("key", k))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "history KV", slog.Any("bucket", wf.Bucket()), slog.String("key", k))
 	}
 	historyForKey, err := wf.History(ctx, k)
 	if err == nil {
@@ -127,7 +129,7 @@ func History(ctx context.Context, wf jetstream.KeyValue, k string) ([]jetstream.
 func SaveObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "save KV object", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "save KV object: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	b, err := proto.Marshal(v)
 	if err == nil {
@@ -140,7 +142,7 @@ func SaveObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Messa
 func CreateObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "create KV object", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "create KV object: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	b, err := proto.Marshal(v)
 	if err == nil {
@@ -153,7 +155,7 @@ func CreateObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Mes
 func LoadObj(ctx context.Context, kvStore jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "load KV object", slog.String("bucket", kvStore.Bucket()), slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "load KV object: "+kvStore.Bucket(), slog.String("bucket", kvStore.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	kv, err := Load(ctx, kvStore, k)
 	if err != nil {
@@ -169,7 +171,7 @@ func LoadObj(ctx context.Context, kvStore jetstream.KeyValue, k string, v proto.
 func UpdateObj[T proto.Message](ctx context.Context, wf jetstream.KeyValue, k string, msg T, updateFn func(v T) (T, error)) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "update KV object", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("fn", reflect.TypeOf(updateFn)))
+		log.Log(ctx, errors2.TraceLevel, "update KV object: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("fn", reflect.TypeOf(updateFn)))
 	}
 	if oldk, err := wf.Get(ctx, k); errors.Is(err, jetstream.ErrKeyNotFound) || (err == nil && oldk.Value() == nil) {
 		if err := SaveObj(ctx, wf, k, msg); err != nil {
@@ -273,7 +275,6 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 		i.Set(processOpt)
 	}
 	log := logx.FromContext(ctx)
-
 	receivers := make([]jetstream.MessagesContext, 0, concurrency)
 
 	for i := 0; i < concurrency; i++ {
@@ -317,9 +318,13 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					log.Error("message fetch error", "error", err)
 					continue
 				}
+
 				ctx, err := header.FromMsgHeaderToCtx(ctx, m.Headers())
-				if x := m.Headers().Get(header.SharNamespace); x == "" {
-					log.Error("message without namespace", slog.Any("subject", m.Subject))
+				sharNamespaceHeader := m.Headers().Get(header.SharNamespace)
+				embargo := m.Headers().Get(internal.EmbargoNatsHeader)
+
+				if x := sharNamespaceHeader; x == "" {
+					log.Error("message without namespace", slog.Any("subject", m.Subject()))
 					if err := m.Ack(); err != nil {
 						log.Error("processing failed to ack", "error", err)
 					}
@@ -333,7 +338,7 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					continue
 				}
 				//          log.Debug("Process:"+traceName, slog.String("subject", msg[0].Subject))
-				if embargo := m.Headers().Get(internal.EmbargoNatsHeader); embargo != "" && embargo != "0" {
+				if embargo != "" && embargo != "0" {
 					e, err := strconv.Atoi(embargo)
 					if err != nil {
 						log.Error("bad embargo value", "error", err)
@@ -347,10 +352,15 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 						continue
 					}
 				}
+				var service = "anonymous"
+				if svc := ctx.Value(ctxkey.Service); svc != nil {
+					service = svc.(string)
+				}
+				executeCtx, executeLog := logx.NatsMessageLoggingEntrypoint(context.WithValue(context.Background(), ctxkey.Service, service), "server", m.Headers())
 
-				executeCtx, executeLog := logx.NatsMessageLoggingEntrypoint(context.Background(), "server", m.Headers())
 				executeCtx = header.Copy(ctx, executeCtx)
-				executeCtx = subj.SetNS(executeCtx, m.Headers().Get(header.SharNamespace))
+
+				executeCtx = subj.SetNS(executeCtx, sharNamespaceHeader)
 
 				for _, i := range middleware {
 					var err error
@@ -519,7 +529,7 @@ func SaveLarge(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.Ke
 func SaveLargeObj(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.KeyValue, k string, v proto.Message, opt ...nats.ObjectOpt) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "save object", slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "save object to store", slog.String("key", k), slog.Any("val", v))
 	}
 	b, err := proto.Marshal(v)
 	if err == nil {
@@ -532,7 +542,7 @@ func SaveLargeObj(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream
 func LoadLargeObj(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.KeyValue, k string, v proto.Message, opt ...jetstream.GetObjectOpt) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "load object", slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "load object from store", slog.String("key", k), slog.Any("val", v))
 	}
 	doc, err := LoadLarge(ctx, ds, mutex, k, opt...)
 	if err != nil {

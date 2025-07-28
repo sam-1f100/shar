@@ -24,7 +24,8 @@ func TestConcurrentMessaging(t *testing.T) {
 
 	handlers := &testConcurrentMessagingHandlerDef{finished: make(chan struct{}), test: t}
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/stretchr/testify/assert"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/messages"
 	"log/slog"
 	"os"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/messages"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
@@ -39,7 +40,8 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -94,7 +96,8 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -643,7 +646,8 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// Create a starting context
-			ctx := context.Background()
+			ctx, span := tst.CreateContext(context.Background(), t)
+			defer span.End()
 
 			// Dial shar
 			ns := ksuid.New().String()

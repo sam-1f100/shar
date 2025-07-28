@@ -19,5 +19,5 @@ streams:
           max_ack_pending: 1
 buckets:
   - nats-config:
-      bucket: WORKFLOW_TRACKING
+      bucket: WORKFLOW_TELEM
       description: ""

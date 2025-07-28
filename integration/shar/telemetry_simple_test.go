@@ -10,7 +10,7 @@ func TestSimpleTelemetry(t *testing.T) {
 			slog.Debug(fmt.Sprintf("###%v", sp[0].Name()))
 		}).Times(6).Return(nil)
 
-	tst := &support.Integration{WithTelemetry: tel}
+	tst := &support.Integration{WithTelemetrySpanExporter: tel}
 	tst.Setup(t, nil, nil)
 	tst.WithTrace = true
 	defer tst.Teardown()
@@ -18,7 +18,8 @@ func TestSimpleTelemetry(t *testing.T) {
 	d := &testTelSimpleHandlerDef{t: t, finished: make(chan struct{})}
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(100))

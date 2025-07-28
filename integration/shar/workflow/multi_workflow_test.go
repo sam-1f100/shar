@@ -24,7 +24,8 @@ func TestMultiWorkflow(t *testing.T) {
 	handlers := &testMultiworkflowMessagingHandlerDef{t: t, finished: make(chan struct{})}
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

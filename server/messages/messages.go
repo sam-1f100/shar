@@ -360,8 +360,8 @@ var (
 	KvVersion = "WORKFLOW_VERSION"
 	// KvDefinition is the name of the key value store that holds the state machine definition for workflows
 	KvDefinition = "WORKFLOW_DEF"
-	// KvTracking is the name of the key value store that holds the state of a workflow task.
-	KvTracking = "WORKFLOW_TRACKING"
+	// KvTelemetry is the name of the key value store that holds open workflow telemetry spans until they are completed.
+	KvTelemetry = "WORKFLOW_TELEM"
 	// KvInstance is the name of the key value store that holds workflow instance information.
 	KvInstance = "WORKFLOW_INSTANCE"
 	// KvExecution is the name of the key value store that holds execution information.
@@ -378,8 +378,6 @@ var (
 	KvProcessInstance = "WORKFLOW_PROCESS"
 	// KvGateway is the name of the key value store holding gateway instances.
 	KvGateway = "WORKFLOW_GATEWAY"
-	// KvHistory is the name of the key value store holding process histories.
-	KvHistory = "WORKFLOW_HISTORY"
 	// KvLock is the name of the key value store holding locks.
 	KvLock = "WORKFLOW_GENLCK"
 	// KvMessageTypes is the name of the key value store containing known message types.

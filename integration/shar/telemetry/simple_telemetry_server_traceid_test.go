@@ -3,12 +3,11 @@ package telemetry
 import (
 	"context"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/namespace"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
-
-	"gitlab.com/shar-workflow/shar/common/namespace"
 
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -16,15 +15,10 @@ import (
 )
 
 func TestSimpleTelemetryServerTrace(t *testing.T) {
-	tst := &support.Integration{}
-	tst.WithTrace = false
-
-	tst.Setup()
-	defer tst.Teardown()
-
 	// Create a starting context
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
-	ctx := context.Background()
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithOpenTelemetry()) // client.Experimental_WithNamespace("fooNS"),
 
@@ -75,5 +69,6 @@ func (d *testSimpleTelemetrySvrTraceHandlerDef) integrationSimple(ctx context.Co
 func (d *testSimpleTelemetrySvrTraceHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
 	// sc := trace.SpanContextFromContext(ctx)
 	// assert.True(d.t, sc.IsValid(), "Invalid span context")
+
 	close(d.finished)
 }
