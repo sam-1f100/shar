@@ -10,7 +10,7 @@ This is exercised in the test case `TestRetryFatalErroredProcess`
 In both of these cases, a message is published to the `WORKFLOW.<namespace>.System.Process.FatalError.<processId>` topic. 
 The message is of type `FatalError` and contains the `WorkflowState` at the time the fatal error occurred.
 
-# Retry of service tasks that have fatally errored.
+### Retry of service tasks that have fatally errored.
 In both of the above scenarios, the process is effectively "paused" and cannot continue execution. It is however possible to 
 retry the service tasks that have failed using the client.Retry() and client.RetryFromPriorElement() functions. 
 
