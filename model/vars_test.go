@@ -61,7 +61,7 @@ func TestGetNestedFields(t *testing.T) {
 	require.NoError(t, err)
 	vars := NewVars()
 
-	err = vars.SetJsonObj("jsonObj",
+	err = vars.SetJson("jsonObj",
 		`{
 				"user": {
 					"profile": {
@@ -86,13 +86,13 @@ func TestGetNestedFields(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = vars.SetJsonArr("foo", "[]")
+	err = vars.SetJson("foo", "[]")
 	require.NoError(t, err)
 
-	err = vars.SetJsonArr("jsonArrField", `[0,1,2]`)
+	err = vars.SetJson("jsonArrField", `[0,1,2]`)
 	require.NoError(t, err)
 
-	err = vars.SetJsonArr("jsonObjArrField",
+	err = vars.SetJson("jsonObjArrField",
 		`[
 					{
 						"fieldInObjInArr": 55
@@ -106,7 +106,7 @@ func TestGetNestedFields(t *testing.T) {
 				]`)
 	require.NoError(t, err)
 
-	err = vars.SetJsonArr("jsonArrArrField",
+	err = vars.SetJson("jsonArrArrField",
 		`[
 					[
 						55,66,77
