@@ -65,7 +65,13 @@ func (s *Endpoints) listUserTasks(ctx context.Context, req *model.ListUserTasksR
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 		return
 	}
-	s.operations.ListUserTasks(ctx, req.Owner, req.Group, res, errs)
+	tasks := s.operations.ListUserTasks(ctx, req.Owner, req.Group)
+	for t := range tasks {
+		if t.Err != nil {
+			errs <- fmt.Errorf("list user tasks: %w", t.Err)
+		}
+		res <- t.Value
+	}
 }
 
 func (s *Endpoints) saveUsertask(ctx context.Context, req *model.SaveUserTaskRequest) (*model.SaveUserTaskResponse, error) {
@@ -97,7 +103,14 @@ func (s *Endpoints) listExecutableProcesses(ctx context.Context, req *model.List
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.ListExecutableProcesses(ctx, res, errs)
+	procs := s.operations.ListExecutableProcesses(ctx)
+	for p := range procs {
+		if p.Err != nil {
+			errs <- fmt.Errorf("list executable processes: %w", p.Err)
+			return
+		}
+		res <- p.Value
+	}
 }
 
 func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageRequest) (*model.SendMessageResponse, error) {
@@ -256,7 +269,14 @@ func (s *Endpoints) listExecution(ctx context.Context, req *model.ListExecutionR
 	if err2 != nil {
 		errs <- fmt.Errorf("authorize complete user task: %w", err2)
 	}
-	s.operations.ListExecutions(ctx, req.WorkflowName, ret, errs)
+	executions := s.operations.ListExecutions(ctx, req.WorkflowName)
+	for ex := range executions {
+		if ex.Err != nil {
+			errs <- ex.Err
+			return
+		}
+		ret <- ex.Value
+	}
 }
 
 func (s *Endpoints) handleWorkflowFatalError(ctx context.Context, req *model.HandleWorkflowFatalErrorRequest) (*model.HandleWorkflowFatalErrorResponse, error) {
@@ -410,7 +430,14 @@ func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalError
 		}
 	}
 
-	s.operations.GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req), wch, errs)
+	fErrs := s.operations.GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req))
+	for fErr := range fErrs {
+		if fErr.Err != nil {
+			errs <- fErr.Err
+			return
+		}
+		wch <- fErr.Value
+	}
 }
 
 const invalidGetFatalErrorRequestEmptyParams = "at least one of workflow name, execution id or process instance id must be specified"

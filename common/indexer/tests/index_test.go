@@ -3,15 +3,16 @@ package tests
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"testing"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/indexer"
-	"strconv"
-	"testing"
-	"time"
 )
 
 func Test_Index(t *testing.T) {
@@ -54,17 +55,12 @@ func Test_Index(t *testing.T) {
 	err = common.SafeDelete(ctx, kv, "key")
 	require.NoError(t, err)
 	target := strconv.Itoa(4)
-	results, errs := idx.Fetch(ctx, []byte(target))
+	results := idx.Fetch(ctx, []byte(target))
 
 	res := make([]jetstream.KeyValueEntry, 0, 1000)
-	for done := false; !done; {
-		select {
-		case err := <-errs:
-			require.NoError(t, err)
-			done = true
-		case r := <-results:
-			res = append(res, r)
-		}
+	for r := range results {
+		require.NoError(t, r.Err)
+		res = append(res, r.Value)
 	}
 	assert.Len(t, res, 111)
 }

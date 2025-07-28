@@ -12,6 +12,7 @@ import (
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/logx"
@@ -52,7 +53,7 @@ type Ops interface {
 	GetExecution(ctx context.Context, executionID string) (*model.Execution, error)
 	GetJob(ctx context.Context, trackingID string) (*model.WorkflowState, error)
 	DeleteJob(ctx context.Context, trackingID string) error
-	ListExecutions(ctx context.Context, workflowName string, wch chan<- *model.ListExecutionItem, errs chan<- error)
+	ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem]
 	ListExecutionProcesses(ctx context.Context, id string) ([]string, error)
 	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error
 	SignalFatalErrorTeardown(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
@@ -68,15 +69,15 @@ type Ops interface {
 	Heartbeat(ctx context.Context, req *model.HeartbeatRequest) error
 	Log(ctx context.Context, req *model.LogRequest) error
 	DeleteNamespace(ctx context.Context, ns string) error
-	ListExecutableProcesses(ctx context.Context, wch chan<- *model.ListExecutableProcessesItem, errs chan<- error)
+	ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]
 	GetCompensationInputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error)
 	GetCompensationOutputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error)
 	HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState) error
-	GetFatalErrors(ctx context.Context, keyPrefix string, fatalErrs chan<- *model.FatalError, errs chan<- error)
+	GetFatalErrors(ctx context.Context, keyPrefix string) <-chan data.Result[*model.FatalError]
 	RetryActivity(ctx context.Context, processInstanceId string, elementId string, vars []byte, priorElementId string) error
 	PersistFatalError(ctx context.Context, fatalError *model.FatalError) (bool, error)
 	DeleteFatalError(ctx context.Context, state *model.WorkflowState) error
-	ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error)
+	ListUserTasks(ctx context.Context, owner string, group string) <-chan data.Result[*model.ListUserTasksResponse]
 	SaveUserTask(ctx context.Context, id string, v []byte, overwrite bool) error
 	OpenUserTask(ctx context.Context, id string, owner string) ([]byte, error)
 }
@@ -842,108 +843,100 @@ func (s *Operations) OpenUserTask(ctx context.Context, id string, owner string) 
 }
 
 // ListUserTasks lists user tasks based on the specified owner or group and returns results to the provided channel.
-func (s *Operations) ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error) {
+func (s *Operations) ListUserTasks(ctx context.Context, owner string, group string) <-chan data.Result[*model.ListUserTasksResponse] {
 	ns := subj.GetNS(ctx)
-	var states chan *model.WorkflowState
-	var callErrs chan error
-	if len(owner) != 0 {
-		states, callErrs = s.indexer.QueryByUser(ctx, ns, owner)
-	} else {
-		states, callErrs = s.indexer.QueryByGroup(ctx, ns, group)
-	}
-	select {
-	case err := <-callErrs:
-		if err != nil {
-			errs <- fmt.Errorf("query index: %w", err)
-			return
+	res := make(chan data.Result[*model.ListUserTasksResponse])
+	go func() {
+		defer close(res)
+		var states <-chan data.Result[*model.WorkflowState]
+		if len(owner) != 0 {
+			states = s.indexer.QueryByUser(ctx, ns, owner)
+		} else {
+			states = s.indexer.QueryByGroup(ctx, ns, group)
 		}
-	default:
-	}
-	specMap := make(map[string]string)
-	for done := false; !done; {
-		select {
-		case state := <-states:
-			if state == nil {
-				done = true
-				break
+		specMap := make(map[string]string)
+		for state := range states {
+			if state.Err != nil {
+				res <- data.Result[*model.ListUserTasksResponse]{Err: fmt.Errorf("list user tasks: %w", state.Err)}
+				return
 			}
-			specId, ok := specMap[state.WorkflowId+"\u001C"+state.ElementId]
+			if state.Value == nil {
+				return
+			}
+			specId, ok := specMap[state.Value.WorkflowId+"\u001C"+state.Value.ElementId]
 			if !ok {
-				elem, err := s.getElement(ctx, state)
+				elem, err := s.getElement(ctx, state.Value)
 				if err != nil {
-					errs <- fmt.Errorf("get workflow for indexItem: %w", err)
-					done = true
+					res <- data.Result[*model.ListUserTasksResponse]{Err: fmt.Errorf("get workflow for indexItem: %w", err)}
+					return
 				}
 				specId = *elem.Version
-				specMap[state.WorkflowId+"\u001C"+state.ElementId] = specId
+				specMap[state.Value.WorkflowId+"\u001C"+state.Value.ElementId] = specId
 			}
 
-			res <- &model.ListUserTasksResponse{
-				Id:       common.TrackingID(state.Id).ID(),
+			res <- data.Result[*model.ListUserTasksResponse]{Value: &model.ListUserTasksResponse{
+				Id:       common.TrackingID(state.Value.Id).ID(),
 				SpecUid:  specId,
-				State:    state.Vars,
+				State:    state.Value.Vars,
 				LockedBy: "",
-			}
-		case err := <-callErrs:
-			if err == nil {
-				done = true
-				break
-			}
-			errs <- fmt.Errorf("list user tasks: %w", err)
-			done = true
+			}}
 		}
-	}
+	}()
+	return res
 }
 
 // ListExecutions returns a list of running workflows and versions given a workflow Name
-func (s *Operations) ListExecutions(ctx context.Context, workflowName string, wch chan<- *model.ListExecutionItem, errs chan<- error) {
-	log := logx.FromContext(ctx)
-
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		err2 := fmt.Errorf("get KVs for ns %s: %w", ns, err)
+func (s *Operations) ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem] {
+	ret := make(chan data.Result[*model.ListExecutionItem])
+	go func() {
+		defer close(ret)
 		log := logx.FromContext(ctx)
-		log.Error("list exec get KVs", "error", err)
-		errs <- err2
-		return
-	}
 
-	wfv := &model.WorkflowVersions{}
-	if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, wfv); err != nil {
-		errs <- err
-		return
-	}
+		ns := subj.GetNS(ctx)
+		nsKVs, err := s.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			err2 := fmt.Errorf("get KVs for ns %s: %w", ns, err)
+			log.Error("list exec get KVs", "error", err)
+			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("get nats kvs: %w", err2)}
+			return
+		}
 
-	ver := make(map[string]*model.WorkflowVersion)
-	for _, v := range wfv.Version {
-		ver[v.Id] = v
-	}
+		wfv := &model.WorkflowVersions{}
+		if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, wfv); err != nil {
+			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
+			return
+		}
 
-	ks, err := nsKVs.WfExecution.Keys(ctx)
-	if errors2.Is(err, jetstream.ErrNoKeysFound) {
-		ks = []string{}
-	} else if err != nil {
-		log := logx.FromContext(ctx)
-		log.Error("obtaining keys", "error", err)
-		errs <- err
-		return
-	}
-	for _, k := range ks {
-		v := &model.Execution{}
-		err := common.LoadObj(ctx, nsKVs.WfExecution, k, v)
-		if wv, ok := ver[v.WorkflowId]; ok {
-			if err != nil && errors2.Is(err, jetstream.ErrKeyNotFound) {
-				errs <- err
-				log.Error("loading object", "error", err)
-				return
-			}
-			wch <- &model.ListExecutionItem{
-				Id:      k,
-				Version: wv.Number,
+		ver := make(map[string]*model.WorkflowVersion)
+		for _, v := range wfv.Version {
+			ver[v.Id] = v
+		}
+
+		ks, err := nsKVs.WfExecution.Keys(ctx)
+		if errors2.Is(err, jetstream.ErrNoKeysFound) {
+			ks = []string{}
+		} else if err != nil {
+			log.Error("obtaining keys", "error", err)
+			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("get execution keys: %w", err)}
+			return
+		}
+		for _, k := range ks {
+			v := &model.Execution{}
+			err := common.LoadObj(ctx, nsKVs.WfExecution, k, v)
+			if wv, ok := ver[v.WorkflowId]; ok {
+				if err != nil && errors2.Is(err, jetstream.ErrKeyNotFound) {
+					ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load execution: %w", err)}
+					log.Error("loading object", "error", err)
+					return
+				}
+				ret <- data.Result[*model.ListExecutionItem]{Value: &model.ListExecutionItem{
+					Id:      k,
+					Version: wv.Number,
+				}}
 			}
 		}
-	}
+	}()
+	return ret
 }
 
 // ListExecutionProcesses gets the current processIDs for an execution.
@@ -1404,59 +1397,65 @@ func (s *Operations) DeleteNamespace(ctx context.Context, ns string) error {
 // - errs: The channel for sending any errors that occur.
 //
 // Returns: Nothing. Errors are sent to the errs channel if encountered.
-func (s *Operations) ListExecutableProcesses(ctx context.Context, wch chan<- *model.ListExecutableProcessesItem, errs chan<- error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get KVs for ns %s: %w", ns, err)
-		return
-	}
-	wfVerKeys, err := nsKVs.WfVersion.Keys(ctx)
-	if err != nil {
-		errs <- fmt.Errorf("get workflow keys: %w", err)
-		return
-	}
-	for _, k := range wfVerKeys {
-		wfv := &model.WorkflowVersions{}
-		if err := common.LoadObj(ctx, nsKVs.WfVersion, k, wfv); err != nil {
-			if errors2.Is(err, jetstream.ErrKeyNotFound) {
-				continue
-			}
-			errs <- fmt.Errorf("load workflow versions: %w", err)
+func (s *Operations) ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem] {
+	res := make(chan data.Result[*model.ListExecutableProcessesItem])
+	go func() {
+		defer close(res)
+		ns := subj.GetNS(ctx)
+		nsKVs, err := s.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get KVs for ns %s: %w", ns, err)}
+			return
 		}
-		latest := wfv.Version[len(wfv.Version)-1]
-		wf := &model.Workflow{}
-		if err := common.LoadObj(ctx, nsKVs.Wf, latest.Id, wf); err != nil {
-			if errors2.Is(err, jetstream.ErrKeyNotFound) {
-				continue
-			}
-			errs <- fmt.Errorf("load workflow: %w", err)
+		wfVerKeys, err := nsKVs.WfVersion.Keys(ctx)
+		if err != nil {
+			res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get workflow keys: %w", err)}
+			return
 		}
-		for _, p := range wf.Process {
-			ret := &model.ListExecutableProcessesItem{Parameter: make([]*model.ExecutableStartParameter, 0)}
-			ret.ProcessId = p.Id
-			ret.WorkflowName = wf.Name
-			startParam := make(map[string]struct{})
-			for _, el := range p.Elements {
-				if el.Type == element.StartEvent {
-					for _, ex := range el.OutputTransform {
-						v, err := expression.GetVariables(ctx, s.exprEngine, ex)
-						if err != nil {
-							errs <- fmt.Errorf("get expression variables: %w", err)
-							return
-						}
-						for _, n := range v {
-							startParam[n.Name] = struct{}{}
+		for _, k := range wfVerKeys {
+			wfv := &model.WorkflowVersions{}
+			if err := common.LoadObj(ctx, nsKVs.WfVersion, k, wfv); err != nil {
+				if errors2.Is(err, jetstream.ErrKeyNotFound) {
+					continue
+				}
+				res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
+			}
+			latest := wfv.Version[len(wfv.Version)-1]
+			wf := &model.Workflow{}
+			if err := common.LoadObj(ctx, nsKVs.Wf, latest.Id, wf); err != nil {
+				if errors2.Is(err, jetstream.ErrKeyNotFound) {
+					continue
+				}
+				res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("load workflow: %w", err)}
+				return
+			}
+			for _, p := range wf.Process {
+				ret := &model.ListExecutableProcessesItem{Parameter: make([]*model.ExecutableStartParameter, 0)}
+				ret.ProcessId = p.Id
+				ret.WorkflowName = wf.Name
+				startParam := make(map[string]struct{})
+				for _, el := range p.Elements {
+					if el.Type == element.StartEvent {
+						for _, ex := range el.OutputTransform {
+							v, err := expression.GetVariables(ctx, s.exprEngine, ex)
+							if err != nil {
+								res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get expression variables: %w", err)}
+								return
+							}
+							for _, n := range v {
+								startParam[n.Name] = struct{}{}
+							}
 						}
 					}
+					for n := range startParam {
+						ret.Parameter = append(ret.Parameter, &model.ExecutableStartParameter{Name: n})
+					}
 				}
-				for n := range startParam {
-					ret.Parameter = append(ret.Parameter, &model.ExecutableStartParameter{Name: n})
-				}
+				res <- data.Result[*model.ListExecutableProcessesItem]{Value: ret}
 			}
-			wch <- ret
 		}
-	}
+	}()
+	return res
 }
 
 // startJob launches a user/service task
@@ -1699,59 +1698,54 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 
 // GetFatalErrors queries the fatal error KV with a key prefix of the format <workflowName>.<executionId>.<processInstanceId>.
 // and sends the results down the provided fatalErrs channel.
-func (s *Operations) GetFatalErrors(ctx context.Context, keyPrefix string, fatalErrs chan<- *model.FatalError, errs chan<- error) {
-	ns := subj.GetNS(ctx)
-	kvs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get kvs for fatal errors: %w", err)
-		return
-	}
-
-	kvFatalError := kvs.WfFatalError
-	matchingKeys, err := common.KeyPrefixSearch(ctx, s.natsService.Js, kvFatalError, keyPrefix, common.KeyPrefixResultOpts{Sort: true, ExcludeDeleted: true})
-	if err != nil {
-		errs <- fmt.Errorf("get fatal errors: %w", err)
-		return
-	}
-
-	for _, matchingKey := range matchingKeys {
-		fatalErr := &model.FatalError{}
-		err := common.LoadObj(ctx, kvFatalError, matchingKey, fatalErr)
+func (s *Operations) GetFatalErrors(ctx context.Context, keyPrefix string) <-chan data.Result[*model.FatalError] {
+	ret := make(chan data.Result[*model.FatalError])
+	go func() {
+		defer close(ret)
+		ns := subj.GetNS(ctx)
+		kvs, err := s.natsService.KvsFor(ctx, ns)
 		if err != nil {
-			errs <- fmt.Errorf("load fatal errors: %w", err)
+			ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("get kvs for fatal errors: %w", err)}
 			return
 		}
-		fatalErrs <- fatalErr
-	}
+
+		kvFatalError := kvs.WfFatalError
+		matchingKeys, err := common.KeyPrefixSearch(ctx, s.natsService.Js, kvFatalError, keyPrefix, common.KeyPrefixResultOpts{Sort: true, ExcludeDeleted: true})
+		if err != nil {
+			ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("get fatal errors: %w", err)}
+			return
+		}
+
+		for _, matchingKey := range matchingKeys {
+			fatalErr := &model.FatalError{}
+			err := common.LoadObj(ctx, kvFatalError, matchingKey, fatalErr)
+			if err != nil {
+				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("load fatal errors: %w", err)}
+				return
+			}
+			ret <- data.Result[*model.FatalError]{Value: fatalErr}
+		}
+	}()
+	return ret
 }
 
 func getFatalError(ctx context.Context, ops *Operations, processInstanceId, elementId string) (*model.FatalError, error) {
-	fatalErrCh := make(chan *model.FatalError)
-	errCh := make(chan error)
+	fatalErrKeyPrefix := fmt.Sprintf("*.*.*.%s", processInstanceId)
+	fErrs := ops.GetFatalErrors(ctx, fatalErrKeyPrefix)
 
-	go func() {
-		defer func() {
-			close(fatalErrCh)
-		}()
-		fatalErrKeyPrefix := fmt.Sprintf("*.*.*.%s", processInstanceId)
-		ops.GetFatalErrors(ctx, fatalErrKeyPrefix, fatalErrCh, errCh)
-	}()
-
-	var done bool
 	var fatalErrsForElementId []*model.FatalError
 
-	for !done {
-		select {
-		case fatalErr := <-fatalErrCh:
-			if fatalErr != nil {
-				if fatalErr.WorkflowState.ElementId == elementId {
-					fatalErrsForElementId = append(fatalErrsForElementId, fatalErr)
-				}
-			} else {
-				done = true
-			}
-		case err := <-errCh:
-			return nil, fmt.Errorf("retrieving fatal errors for processInstanceId %s, elementId %s: %w", processInstanceId, elementId, err)
+	for fErr := range fErrs {
+		if fErr.Err != nil {
+			return nil, fmt.Errorf("retrieving fatal errors for processInstanceId %s, elementId %s: %w", processInstanceId, elementId, fErr.Err)
+
+		}
+
+		if fErr.Value == nil {
+			break
+		}
+		if fErr.Value.WorkflowState.ElementId == elementId {
+			fatalErrsForElementId = append(fatalErrsForElementId, fErr.Value)
 		}
 	}
 

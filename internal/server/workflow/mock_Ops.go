@@ -7,6 +7,8 @@ import (
 
 	common "gitlab.com/shar-workflow/shar/common"
 
+	data "gitlab.com/shar-workflow/shar/common/data"
+
 	mock "github.com/stretchr/testify/mock"
 
 	model "gitlab.com/shar-workflow/shar/model"
@@ -694,9 +696,24 @@ func (_c *MockOps_GetExecution_Call) RunAndReturn(run func(context.Context, stri
 	return _c
 }
 
-// GetFatalErrors provides a mock function with given fields: ctx, keyPrefix, fatalErrs, errs
-func (_m *MockOps) GetFatalErrors(ctx context.Context, keyPrefix string, fatalErrs chan<- *model.FatalError, errs chan<- error) {
-	_m.Called(ctx, keyPrefix, fatalErrs, errs)
+// GetFatalErrors provides a mock function with given fields: ctx, keyPrefix
+func (_m *MockOps) GetFatalErrors(ctx context.Context, keyPrefix string) <-chan data.Result[*model.FatalError] {
+	ret := _m.Called(ctx, keyPrefix)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetFatalErrors")
+	}
+
+	var r0 <-chan data.Result[*model.FatalError]
+	if rf, ok := ret.Get(0).(func(context.Context, string) <-chan data.Result[*model.FatalError]); ok {
+		r0 = rf(ctx, keyPrefix)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(<-chan data.Result[*model.FatalError])
+		}
+	}
+
+	return r0
 }
 
 // MockOps_GetFatalErrors_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetFatalErrors'
@@ -707,26 +724,24 @@ type MockOps_GetFatalErrors_Call struct {
 // GetFatalErrors is a helper method to define mock.On call
 //   - ctx context.Context
 //   - keyPrefix string
-//   - fatalErrs chan<- *model.FatalError
-//   - errs chan<- error
-func (_e *MockOps_Expecter) GetFatalErrors(ctx interface{}, keyPrefix interface{}, fatalErrs interface{}, errs interface{}) *MockOps_GetFatalErrors_Call {
-	return &MockOps_GetFatalErrors_Call{Call: _e.mock.On("GetFatalErrors", ctx, keyPrefix, fatalErrs, errs)}
+func (_e *MockOps_Expecter) GetFatalErrors(ctx interface{}, keyPrefix interface{}) *MockOps_GetFatalErrors_Call {
+	return &MockOps_GetFatalErrors_Call{Call: _e.mock.On("GetFatalErrors", ctx, keyPrefix)}
 }
 
-func (_c *MockOps_GetFatalErrors_Call) Run(run func(ctx context.Context, keyPrefix string, fatalErrs chan<- *model.FatalError, errs chan<- error)) *MockOps_GetFatalErrors_Call {
+func (_c *MockOps_GetFatalErrors_Call) Run(run func(ctx context.Context, keyPrefix string)) *MockOps_GetFatalErrors_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(chan<- *model.FatalError), args[3].(chan<- error))
+		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
 
-func (_c *MockOps_GetFatalErrors_Call) Return() *MockOps_GetFatalErrors_Call {
-	_c.Call.Return()
+func (_c *MockOps_GetFatalErrors_Call) Return(_a0 <-chan data.Result[*model.FatalError]) *MockOps_GetFatalErrors_Call {
+	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *MockOps_GetFatalErrors_Call) RunAndReturn(run func(context.Context, string, chan<- *model.FatalError, chan<- error)) *MockOps_GetFatalErrors_Call {
-	_c.Run(run)
+func (_c *MockOps_GetFatalErrors_Call) RunAndReturn(run func(context.Context, string) <-chan data.Result[*model.FatalError]) *MockOps_GetFatalErrors_Call {
+	_c.Call.Return(run)
 	return _c
 }
 
@@ -1488,9 +1503,24 @@ func (_c *MockOps_LaunchWithParent_Call) RunAndReturn(run func(context.Context, 
 	return _c
 }
 
-// ListExecutableProcesses provides a mock function with given fields: ctx, wch, errs
-func (_m *MockOps) ListExecutableProcesses(ctx context.Context, wch chan<- *model.ListExecutableProcessesItem, errs chan<- error) {
-	_m.Called(ctx, wch, errs)
+// ListExecutableProcesses provides a mock function with given fields: ctx
+func (_m *MockOps) ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem] {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListExecutableProcesses")
+	}
+
+	var r0 <-chan data.Result[*model.ListExecutableProcessesItem]
+	if rf, ok := ret.Get(0).(func(context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]); ok {
+		r0 = rf(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(<-chan data.Result[*model.ListExecutableProcessesItem])
+		}
+	}
+
+	return r0
 }
 
 // MockOps_ListExecutableProcesses_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListExecutableProcesses'
@@ -1500,26 +1530,24 @@ type MockOps_ListExecutableProcesses_Call struct {
 
 // ListExecutableProcesses is a helper method to define mock.On call
 //   - ctx context.Context
-//   - wch chan<- *model.ListExecutableProcessesItem
-//   - errs chan<- error
-func (_e *MockOps_Expecter) ListExecutableProcesses(ctx interface{}, wch interface{}, errs interface{}) *MockOps_ListExecutableProcesses_Call {
-	return &MockOps_ListExecutableProcesses_Call{Call: _e.mock.On("ListExecutableProcesses", ctx, wch, errs)}
+func (_e *MockOps_Expecter) ListExecutableProcesses(ctx interface{}) *MockOps_ListExecutableProcesses_Call {
+	return &MockOps_ListExecutableProcesses_Call{Call: _e.mock.On("ListExecutableProcesses", ctx)}
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) Run(run func(ctx context.Context, wch chan<- *model.ListExecutableProcessesItem, errs chan<- error)) *MockOps_ListExecutableProcesses_Call {
+func (_c *MockOps_ListExecutableProcesses_Call) Run(run func(ctx context.Context)) *MockOps_ListExecutableProcesses_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(chan<- *model.ListExecutableProcessesItem), args[2].(chan<- error))
+		run(args[0].(context.Context))
 	})
 	return _c
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) Return() *MockOps_ListExecutableProcesses_Call {
-	_c.Call.Return()
+func (_c *MockOps_ListExecutableProcesses_Call) Return(_a0 <-chan data.Result[*model.ListExecutableProcessesItem]) *MockOps_ListExecutableProcesses_Call {
+	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) RunAndReturn(run func(context.Context, chan<- *model.ListExecutableProcessesItem, chan<- error)) *MockOps_ListExecutableProcesses_Call {
-	_c.Run(run)
+func (_c *MockOps_ListExecutableProcesses_Call) RunAndReturn(run func(context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]) *MockOps_ListExecutableProcesses_Call {
+	_c.Call.Return(run)
 	return _c
 }
 
@@ -1582,9 +1610,24 @@ func (_c *MockOps_ListExecutionProcesses_Call) RunAndReturn(run func(context.Con
 	return _c
 }
 
-// ListExecutions provides a mock function with given fields: ctx, workflowName, wch, errs
-func (_m *MockOps) ListExecutions(ctx context.Context, workflowName string, wch chan<- *model.ListExecutionItem, errs chan<- error) {
-	_m.Called(ctx, workflowName, wch, errs)
+// ListExecutions provides a mock function with given fields: ctx, workflowName
+func (_m *MockOps) ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem] {
+	ret := _m.Called(ctx, workflowName)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListExecutions")
+	}
+
+	var r0 <-chan data.Result[*model.ListExecutionItem]
+	if rf, ok := ret.Get(0).(func(context.Context, string) <-chan data.Result[*model.ListExecutionItem]); ok {
+		r0 = rf(ctx, workflowName)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(<-chan data.Result[*model.ListExecutionItem])
+		}
+	}
+
+	return r0
 }
 
 // MockOps_ListExecutions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListExecutions'
@@ -1595,26 +1638,24 @@ type MockOps_ListExecutions_Call struct {
 // ListExecutions is a helper method to define mock.On call
 //   - ctx context.Context
 //   - workflowName string
-//   - wch chan<- *model.ListExecutionItem
-//   - errs chan<- error
-func (_e *MockOps_Expecter) ListExecutions(ctx interface{}, workflowName interface{}, wch interface{}, errs interface{}) *MockOps_ListExecutions_Call {
-	return &MockOps_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, workflowName, wch, errs)}
+func (_e *MockOps_Expecter) ListExecutions(ctx interface{}, workflowName interface{}) *MockOps_ListExecutions_Call {
+	return &MockOps_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, workflowName)}
 }
 
-func (_c *MockOps_ListExecutions_Call) Run(run func(ctx context.Context, workflowName string, wch chan<- *model.ListExecutionItem, errs chan<- error)) *MockOps_ListExecutions_Call {
+func (_c *MockOps_ListExecutions_Call) Run(run func(ctx context.Context, workflowName string)) *MockOps_ListExecutions_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(chan<- *model.ListExecutionItem), args[3].(chan<- error))
+		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
 
-func (_c *MockOps_ListExecutions_Call) Return() *MockOps_ListExecutions_Call {
-	_c.Call.Return()
+func (_c *MockOps_ListExecutions_Call) Return(_a0 <-chan data.Result[*model.ListExecutionItem]) *MockOps_ListExecutions_Call {
+	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *MockOps_ListExecutions_Call) RunAndReturn(run func(context.Context, string, chan<- *model.ListExecutionItem, chan<- error)) *MockOps_ListExecutions_Call {
-	_c.Run(run)
+func (_c *MockOps_ListExecutions_Call) RunAndReturn(run func(context.Context, string) <-chan data.Result[*model.ListExecutionItem]) *MockOps_ListExecutions_Call {
+	_c.Call.Return(run)
 	return _c
 }
 
@@ -1677,9 +1718,24 @@ func (_c *MockOps_ListTaskSpecUIDs_Call) RunAndReturn(run func(context.Context, 
 	return _c
 }
 
-// ListUserTasks provides a mock function with given fields: ctx, owner, group, res, errs
-func (_m *MockOps) ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error) {
-	_m.Called(ctx, owner, group, res, errs)
+// ListUserTasks provides a mock function with given fields: ctx, owner, group
+func (_m *MockOps) ListUserTasks(ctx context.Context, owner string, group string) <-chan data.Result[*model.ListUserTasksResponse] {
+	ret := _m.Called(ctx, owner, group)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListUserTasks")
+	}
+
+	var r0 <-chan data.Result[*model.ListUserTasksResponse]
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) <-chan data.Result[*model.ListUserTasksResponse]); ok {
+		r0 = rf(ctx, owner, group)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(<-chan data.Result[*model.ListUserTasksResponse])
+		}
+	}
+
+	return r0
 }
 
 // MockOps_ListUserTasks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUserTasks'
@@ -1691,26 +1747,24 @@ type MockOps_ListUserTasks_Call struct {
 //   - ctx context.Context
 //   - owner string
 //   - group string
-//   - res chan<- *model.ListUserTasksResponse
-//   - errs chan<- error
-func (_e *MockOps_Expecter) ListUserTasks(ctx interface{}, owner interface{}, group interface{}, res interface{}, errs interface{}) *MockOps_ListUserTasks_Call {
-	return &MockOps_ListUserTasks_Call{Call: _e.mock.On("ListUserTasks", ctx, owner, group, res, errs)}
+func (_e *MockOps_Expecter) ListUserTasks(ctx interface{}, owner interface{}, group interface{}) *MockOps_ListUserTasks_Call {
+	return &MockOps_ListUserTasks_Call{Call: _e.mock.On("ListUserTasks", ctx, owner, group)}
 }
 
-func (_c *MockOps_ListUserTasks_Call) Run(run func(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error)) *MockOps_ListUserTasks_Call {
+func (_c *MockOps_ListUserTasks_Call) Run(run func(ctx context.Context, owner string, group string)) *MockOps_ListUserTasks_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(chan<- *model.ListUserTasksResponse), args[4].(chan<- error))
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
 	})
 	return _c
 }
 
-func (_c *MockOps_ListUserTasks_Call) Return() *MockOps_ListUserTasks_Call {
-	_c.Call.Return()
+func (_c *MockOps_ListUserTasks_Call) Return(_a0 <-chan data.Result[*model.ListUserTasksResponse]) *MockOps_ListUserTasks_Call {
+	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *MockOps_ListUserTasks_Call) RunAndReturn(run func(context.Context, string, string, chan<- *model.ListUserTasksResponse, chan<- error)) *MockOps_ListUserTasks_Call {
-	_c.Run(run)
+func (_c *MockOps_ListUserTasks_Call) RunAndReturn(run func(context.Context, string, string) <-chan data.Result[*model.ListUserTasksResponse]) *MockOps_ListUserTasks_Call {
+	_c.Call.Return(run)
 	return _c
 }
 

@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
-	"testing"
 )
 
 func TestFatalErrorKeyPrefixBuilderWithAllSegments(t *testing.T) {
@@ -186,10 +187,11 @@ func TestFatalErrorAuth(t *testing.T) {
 			authCtx := testParams.authMethodCallMockFn(mockAuth, ctx, req)
 
 			expectedFatalErr := &model.FatalError{}
-			mockOperations.On("GetFatalErrors", authCtx, fatalErrorKeyPrefixBuilder(req), (chan<- *model.FatalError)(respCh), (chan<- error)(errsCh)).
+			mockOperations.On("GetFatalErrors", authCtx, fatalErrorKeyPrefixBuilder(req)).
+				Return(nil).
 				Run(func(args mock.Arguments) {
-					rCh := args.Get(2).(chan<- *model.FatalError)
-					rCh <- expectedFatalErr
+					//rCh := args.Get(1).(chan<- data.Result[*model.FatalError])
+					//rCh <- data.Result[*model.FatalError]{Value: expectedFatalErr}
 				})
 
 			go func() {

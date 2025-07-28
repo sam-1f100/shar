@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/dgraph-io/badger/v4"
-	"github.com/nats-io/nats.go/jetstream"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/dgraph-io/badger/v4"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common/data"
 )
 
 // IndexOptions holds configuration options for the indexing process.
@@ -171,24 +173,23 @@ type FetchOpts struct {
 }
 
 // Fetch - fetches all keys with a key prefix
-func (idx *Index) Fetch(ctx context.Context, prefix []byte, opts ...FetchOptsFn) (chan jetstream.KeyValueEntry, chan error) {
+func (idx *Index) Fetch(ctx context.Context, prefix []byte, opts ...FetchOptsFn) <-chan data.Result[jetstream.KeyValueEntry] {
 	applyOpts := FetchOpts{}
 	for _, opt := range opts {
 		opt(&applyOpts)
 	}
-	since := time.Since(idx.started)
-	if since < idx.wait {
-		time.Sleep(idx.wait - time.Since(idx.started))
-	}
-	ret := make(chan jetstream.KeyValueEntry, 1)
-	retErr := make(chan error, 1)
+	ret := make(chan data.Result[jetstream.KeyValueEntry])
 	go func() {
+		defer close(ret)
+		since := time.Since(idx.started)
+		if since < idx.wait {
+			time.Sleep(idx.wait - time.Since(idx.started))
+		}
 		opts := badger.DefaultIteratorOptions
 		txn := db.NewTransaction(false)
 		defer txn.Discard()
 		it := txn.NewIterator(opts)
 		defer it.Close()
-		defer close(retErr) //this signals to clients things are "done" and there are no more items to recv
 		it.Seek(prefix)
 		if applyOpts.skip > 0 {
 			for i := 0; i < applyOpts.skip; i++ {
@@ -214,15 +215,16 @@ func (idx *Index) Fetch(ctx context.Context, prefix []byte, opts ...FetchOptsFn)
 						return nil
 					}
 					errBack := fmt.Errorf("get nats entry: %w", err)
-					retErr <- errBack
+					ret <- data.Result[jetstream.KeyValueEntry]{Err: errBack}
 					return errBack
 				}
-				ret <- e
+				ret <- data.Result[jetstream.KeyValueEntry]{Value: e}
 				return nil
 			}); err != nil {
-				retErr <- fmt.Errorf("get index value: %w", err)
+				ret <- data.Result[jetstream.KeyValueEntry]{Err: fmt.Errorf("get index value: %w", err)}
+				return
 			}
 		}
 	}()
-	return ret, retErr
+	return ret
 }
