@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -187,11 +187,12 @@ func TestFatalErrorAuth(t *testing.T) {
 			authCtx := testParams.authMethodCallMockFn(mockAuth, ctx, req)
 
 			expectedFatalErr := &model.FatalError{}
-			mockOperations.On("GetFatalErrors", authCtx, fatalErrorKeyPrefixBuilder(req)).
-				Return(nil).
-				Run(func(args mock.Arguments) {
-					//rCh := args.Get(1).(chan<- data.Result[*model.FatalError])
-					//rCh <- data.Result[*model.FatalError]{Value: expectedFatalErr}
+			mockOperations.EXPECT().GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req)).
+				RunAndReturn(func(ctx context.Context, keyPrefix string) <-chan data.Result[*model.FatalError] {
+					ch := make(chan data.Result[*model.FatalError], 1)
+					ch <- data.Result[*model.FatalError]{Value: expectedFatalErr}
+					close(ch)
+					return ch
 				})
 
 			go func() {
