@@ -25,8 +25,8 @@ var RootCmd = &cobra.Command{
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	Run: func(cmd *cobra.Command, args []string) {
-		ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-cli")
-		if err := global_telemetry.Setup(ctx, "shar-cli"); err != nil {
+		ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
+		if err := global_telemetry.Setup(ctx, "shar-server"); err != nil {
 			panic(fmt.Errorf("setup telemetry: %w", err))
 		}
 		log := global_telemetry.DefaultLogger(ctx, true)
