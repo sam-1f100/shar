@@ -28,17 +28,17 @@ var RootCmd = &cobra.Command{
 	Short: "SHAR Telemetry Server",
 	Long:  ``,
 	Run: func(cmd *cobra.Command, args []string) {
-		// Get the configuration
-		cfg, err := config.GetEnvironment()
-		if err != nil {
-			panic(err)
-		}
-
 		ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-telemetry")
 		if err := global_telemetry.Setup(ctx, "shar-telemetry"); err != nil {
 			panic(fmt.Errorf("setup telemetry: %w", err))
 		}
 		log := global_telemetry.DefaultLogger(ctx, true)
+
+		// Get the configuration
+		cfg, err := config.GetEnvironment()
+		if err != nil {
+			panic(err)
+		}
 
 		if flags.Value.NatsConfig != "" {
 			b, err := os.ReadFile(flags.Value.NatsConfig)
