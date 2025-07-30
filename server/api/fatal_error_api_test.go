@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/data"
 	"testing"
+
+	"gitlab.com/shar-workflow/shar/common/data"
 
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
@@ -82,17 +83,12 @@ func TestGetFatalErrorValidation(t *testing.T) {
 
 			req := tc.getFatalErrorRequest
 
-			respChan := make(chan *model.FatalError)
-			errChan := make(chan error)
-
 			//when
-			go func() {
-				endpoints.getFatalErrors(ctx, req, respChan, errChan)
-			}()
+			gfe := endpoints.getFatalErrors(ctx, req)
 
-			expectedErr := <-errChan
+			expectedErr := <-gfe
 			//then
-			assert.ErrorContains(t, expectedErr, tc.expectedError)
+			assert.ErrorContains(t, expectedErr.Err, tc.expectedError)
 
 			mockOperations.AssertNotCalled(t, "GetFatalErrors")
 		})
@@ -179,8 +175,6 @@ func TestFatalErrorAuth(t *testing.T) {
 			endpoints := NewEndpoints(mockOperations, nil, nil, mockAuth, nil)
 
 			ctx := context.Background()
-			respCh := make(chan *model.FatalError)
-			errsCh := make(chan error)
 
 			req := testParams.getFatalErrorRequest
 
@@ -195,16 +189,14 @@ func TestFatalErrorAuth(t *testing.T) {
 					return ch
 				})
 
-			go func() {
-				endpoints.getFatalErrors(ctx, req, respCh, errsCh)
-			}()
+			gfe := endpoints.getFatalErrors(ctx, req)
 
-			actualFatalErrResponse := <-respCh
+			actualFatalErrResponse := <-gfe
 
 			mockAuth.AssertExpectations(t)
 			mockOperations.AssertExpectations(t)
 
-			assert.Equal(t, expectedFatalErr, actualFatalErrResponse)
+			assert.Equal(t, expectedFatalErr, actualFatalErrResponse.Err)
 		})
 	}
 }
@@ -255,24 +247,20 @@ func TestReturnsAuthErrorWhenAuthFails(t *testing.T) {
 			endpoints := NewEndpoints(mockOperations, nil, nil, mockAuth, nil)
 
 			ctx := context.Background()
-			respCh := make(chan *model.FatalError)
-			errsCh := make(chan error)
 
 			req := testParams.getFatalErrorRequest
 
 			expectedErr := errors.New("auth error")
 			testParams.authMethodCallMockFn(mockAuth, ctx, req, expectedErr)
 
-			go func() {
-				endpoints.getFatalErrors(ctx, req, respCh, errsCh)
-			}()
+			gfe := endpoints.getFatalErrors(ctx, req)
 
-			actualErrResponse := <-errsCh
+			actualErrResponse := <-gfe
 
 			mockAuth.AssertExpectations(t)
 			mockOperations.AssertNotCalled(t, "GetFatalErrors")
 
-			assert.True(t, errors.Is(actualErrResponse, expectedErr))
+			assert.True(t, errors.Is(actualErrResponse.Err, expectedErr))
 		})
 	}
 }

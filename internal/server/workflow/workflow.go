@@ -5,10 +5,15 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/cache"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/logx"
@@ -21,9 +26,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	maps2 "golang.org/x/exp/maps"
 	"google.golang.org/protobuf/proto"
-	"slices"
-	"strings"
-	"time"
 )
 
 // WorkflowOperations is a place to hang operations related to the Workflow model off of
@@ -76,40 +78,44 @@ func (wfo *WorkflowOperations) GetWorkflow(ctx context.Context, workflowID strin
 }
 
 // ListWorkflows returns a list of all the workflows in SHAR.
-func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context, res chan<- *model.ListWorkflowResponse, errs chan<- error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		err2 := fmt.Errorf("get KVs for ns %s: %w", ns, err)
-		log := logx.FromContext(ctx)
-		log.Error("ListWorkflows get KVs", "error", err)
-		errs <- err2
-		return
-	}
-
-	ks, err := nsKVs.WfVersion.Keys(ctx)
-	if errors2.Is(err, jetstream.ErrNoKeysFound) {
-		ks = []string{}
-	} else if err != nil {
-		errs <- err
-		return
-	}
-
-	v := &model.WorkflowVersions{}
-	for _, k := range ks {
-		err := common.LoadObj(ctx, nsKVs.WfVersion, k, v)
-		if errors2.Is(err, jetstream.ErrNoKeysFound) {
-			continue
-		}
+func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context) <-chan data.Result[*model.ListWorkflowResponse] {
+	ret := make(chan data.Result[*model.ListWorkflowResponse])
+	go func() {
+		defer close(ret)
+		ns := subj.GetNS(ctx)
+		nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
 		if err != nil {
-			errs <- err
-		}
-		res <- &model.ListWorkflowResponse{
-			Name:    k,
-			Version: v.Version[len(v.Version)-1].Number,
+			err2 := fmt.Errorf("get KVs for ns %s: %w", ns, err)
+			log := logx.FromContext(ctx)
+			log.Error("ListWorkflows get KVs", "error", err)
+			ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("get kvs: %w", err2)}
+			return
 		}
 
-	}
+		ks, err := nsKVs.WfVersion.Keys(ctx)
+		if errors2.Is(err, jetstream.ErrNoKeysFound) {
+			ks = []string{}
+		} else if err != nil {
+			ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("get workflow version keys: %w", err)}
+			return
+		}
+
+		v := &model.WorkflowVersions{}
+		for _, k := range ks {
+			err := common.LoadObj(ctx, nsKVs.WfVersion, k, v)
+			if errors2.Is(err, jetstream.ErrNoKeysFound) {
+				continue
+			}
+			if err != nil {
+				ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("get workflow version: %w", err)}
+			}
+			ret <- data.Result[*model.ListWorkflowResponse]{Value: &model.ListWorkflowResponse{
+				Name:    k,
+				Version: v.Version[len(v.Version)-1].Number,
+			}}
+		}
+	}()
+	return ret
 }
 
 // LoadWorkflow loads a model.Process describing a workflow into the engine ready for execution.
@@ -123,25 +129,30 @@ func (wfo *WorkflowOperations) LoadWorkflow(ctx context.Context, model *model.Wo
 }
 
 // StreamWorkflowVersions - send the versions of the workflow down the supplied channel
-func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workflowName string, wch chan<- *model.WorkflowVersion, errs chan<- error) {
-	ns := subj.GetNS(ctx)
-	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get KVs for ns %s: %w", ns, err)
-		return
-	}
+func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workflowName string) <-chan data.Result[*model.WorkflowVersion] {
+	res := make(chan data.Result[*model.WorkflowVersion])
+	go func() {
+		defer close(res)
+		ns := subj.GetNS(ctx)
+		nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("get KVs for ns %s: %w", ns, err)}
+			return
+		}
 
-	ver := &model.WorkflowVersions{}
-	if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
-		errs <- fmt.Errorf("load object: %w", errors.ErrWorkflowVersionNotFound)
-		return
-	} else if err != nil {
-		errs <- fmt.Errorf("load workflow from KV: %w", err)
-		return
-	}
-	for _, i := range ver.Version {
-		wch <- i
-	}
+		ver := &model.WorkflowVersions{}
+		if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
+			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("load object: %w", errors.ErrWorkflowVersionNotFound)}
+			return
+		} else if err != nil {
+			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("load workflow from KV: %w", err)}
+			return
+		}
+		for _, i := range ver.Version {
+			res <- data.Result[*model.WorkflowVersion]{Value: i}
+		}
+	}()
+	return res
 }
 
 // StoreWorkflow stores a workflow definition and returns a unique ID
