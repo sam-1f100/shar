@@ -65,37 +65,33 @@ func TestUserTask(t *testing.T) {
 
 	time.Sleep(1 * time.Second)
 
-	go func() {
-		// Loop, checking for user tasks
-		for done := false; !done; {
-			// Get a list of user tasks for a user
-			tsks, errs := cl.ListUserTasks(ctx, &client.UserTaskQuery{UserID: "andrei"})
-			for !done {
-				// Process each one
-				select {
-				case tsk := <-tsks:
-					// complete it, with the correct parameters
-					spec, state, err := cl.OpenUserTask(ctx, tsk.ID())
-					require.NoError(t, err)
-					fmt.Printf("%+v\n", spec)
-					fmt.Println("Name:", spec.Metadata.Type)
-					fmt.Println("Description:", spec.Metadata.Description)
-					state.SetString("Forename", "Brangelina")
-					state.SetString("Surname", "Miggins")
-					setErr := cl.SaveUserTaskState(ctx, tsk.ID(), state, true)
-					require.NoError(t, setErr)
-					cErr := cl.CompleteUserTask(ctx, tsk.ID())
-					require.NoError(t, cErr)
-					done = true
-					break
-				case err := <-errs:
-					assert.Fail(t, err.Error())
-					done = true
-					break
-				}
+	// Loop, checking for user tasks
+	for done := false; !done; {
+		// Get a list of user tasks for a user
+		tasks := cl.ListUserTasks(ctx, &client.UserTaskQuery{UserID: "andrei"})
+		for task := range tasks {
+			if task.Err != nil {
+				assert.Fail(t, err.Error())
+				done = true
+				return
 			}
+			// complete it, with the correct parameters
+			spec, state, err := cl.OpenUserTask(ctx, task.Value.ID())
+			require.NoError(t, err)
+			fmt.Printf("%+v\n", spec)
+			fmt.Println("Name:", spec.Metadata.Type)
+			fmt.Println("Description:", spec.Metadata.Description)
+			state.SetString("Forename", "Brangelina")
+			state.SetString("Surname", "Miggins")
+			setErr := cl.SaveUserTaskState(ctx, task.Value.ID(), state, true)
+			require.NoError(t, setErr)
+			cErr := cl.CompleteUserTask(ctx, task.Value.ID())
+			require.NoError(t, cErr)
+			done = true
+			break
 		}
-	}()
+		time.Sleep(200 * time.Millisecond)
+	}
 
 	support.WaitForChan(t, d.finished, 50*time.Second)
 
@@ -117,7 +113,6 @@ func TestUserTask(t *testing.T) {
 }
 
 func TestUserTaskNoOpen(t *testing.T) {
-	t.Parallel()
 
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
@@ -164,40 +159,37 @@ func TestUserTaskNoOpen(t *testing.T) {
 
 	time.Sleep(200 * time.Millisecond)
 
-	go func() {
-		// Loop, checking for user tasks
-		for done := false; !done; {
-			// Get a list of user tasks for a user
-			tsks, errs := cl.ListUserTasks(ctx, &client.UserTaskQuery{UserID: "andrei"})
-			for !done {
-				// Process each one
-				select {
-				case tsk := <-tsks:
-					// complete it, with the correct parameters
-					spec, err := tsk.Spec()
-					require.NoError(t, err)
-					state, err := tsk.State()
-					require.NoError(t, err)
-					fmt.Printf("%+v\n", spec)
-					fmt.Println("Name:", spec.Metadata.Type)
-					fmt.Println("Description:", spec.Metadata.Description)
-					state.SetString("Forename", "Brangelina")
-					state.SetString("Surname", "Miggins")
-					setErr := cl.SaveUserTaskState(ctx, tsk.ID(), state, true)
-					assert.Error(t, setErr)
-					cErr := cl.CompleteUserTask(ctx, tsk.ID())
-					assert.Error(t, cErr)
-					done = true
-					close(d.finished)
-					break
-				case err := <-errs:
-					assert.Fail(t, err.Error())
-					done = true
-					break
-				}
+	// Loop, checking for user tasks
+	for done := false; !done; {
+		// Get a list of user tasks for a user
+		tasks := cl.ListUserTasks(ctx, &client.UserTaskQuery{UserID: "andrei"})
+		for task := range tasks {
+			if task.Err != nil {
+				assert.Fail(t, task.Err.Error())
+				done = true
+				return
 			}
+			// Process each one
+			// complete it, with the correct parameters
+			spec, err := task.Value.Spec()
+			require.NoError(t, err)
+			state, err := task.Value.State()
+			require.NoError(t, err)
+			fmt.Printf("%+v\n", spec)
+			fmt.Println("Name:", spec.Metadata.Type)
+			fmt.Println("Description:", spec.Metadata.Description)
+			state.SetString("Forename", "Brangelina")
+			state.SetString("Surname", "Miggins")
+			setErr := cl.SaveUserTaskState(ctx, task.Value.ID(), state, true)
+			assert.Error(t, setErr)
+			cErr := cl.CompleteUserTask(ctx, task.Value.ID())
+			assert.Error(t, cErr)
+			done = true
+			close(d.finished)
+			break
 		}
-	}()
+		time.Sleep(200 * time.Millisecond)
+	}
 
 	support.WaitForChan(t, d.finished, 50*time.Second)
 }

@@ -452,27 +452,33 @@ func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalError
 			return
 		}
 
-		var authCtx context.Context
+		var (
+			authCtx context.Context
+			err     error
+		)
 		if req.WfName != "" && req.WfName != "*" {
-			if _, err := s.auth.authForNamedWorkflow(ctx, req.WfName); err != nil {
+			if authCtx, err = s.auth.authForNamedWorkflow(ctx, req.WfName); err != nil {
 				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
 				return
 			}
 		} else if req.WfId != "" && req.WfId != "*" {
-			if _, err := s.auth.authForWorkflowId(ctx, req.WfId); err != nil {
+			if authCtx, err = s.auth.authForWorkflowId(ctx, req.WfId); err != nil {
 				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
 				return
 			}
 		} else if req.ExecutionId != "" && req.ExecutionId != "*" {
-			if _, _, err := s.auth.authFromExecutionID(ctx, req.ExecutionId); err != nil {
+			if authCtx, _, err = s.auth.authFromExecutionID(ctx, req.ExecutionId); err != nil {
 				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
 				return
 			}
 		} else if req.ProcessInstanceId != "" && req.ProcessInstanceId != "*" {
-			if _, _, err := s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId); err != nil {
+			if authCtx, _, err = s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId); err != nil {
 				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
 				return
 			}
+		} else {
+			ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("invalid get fatal err request: %w", errors.New(invalidGetFatalErrorRequestEmptyParams))}
+			return
 		}
 
 		fErrs := s.operations.GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req))

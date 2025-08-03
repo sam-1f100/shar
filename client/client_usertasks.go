@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
 	"gitlab.com/shar-workflow/shar/common/subj"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"time"
 )
 
 // ErrIndexNotReady indicates that an operation cannot be completed because the index is not ready.
@@ -65,29 +66,31 @@ func WithLockDuration(d time.Duration) OpenUserTaskOpts {
 }
 
 // ListUserTasks lists tasks for the matching query or for the current user if query is nil.
-func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) (chan UserTaskInstance, chan error) {
-	ret := make(chan UserTaskInstance, 1)
-	retErr := make(chan error, 1)
-	req := &model.ListUserTasksRequest{
-		Owner: query.UserID,
-		Group: query.GroupID,
-	}
-	ctx = subj.SetNS(ctx, c.ns)
-	if err := api2.CallReturnStream(ctx, c.txCon, messages.APIListUserTasks, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, &model.ListUserTasksResponse{}, func(ut *model.ListUserTasksResponse) error {
-		spec, err := c.getUserTaskSpec(ctx, ut.SpecUid)
-		if err != nil {
-			return fmt.Errorf("getUserTaskSpec: %w", err)
+func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) <-chan Result[UserTaskInstance] {
+	ret := make(chan Result[UserTaskInstance])
+	go func() {
+		defer close(ret)
+		req := &model.ListUserTasksRequest{
+			Owner: query.UserID,
+			Group: query.GroupID,
 		}
-		v := model.NewVars()
-		if err := v.Decode(ctx, ut.State); err != nil {
-			return fmt.Errorf("decode variables: %w", err)
+		ctx = subj.SetNS(ctx, c.ns)
+		if err := api2.CallReturnStream(ctx, c.txCon, messages.APIListUserTasks, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, &model.ListUserTasksResponse{}, func(ut *model.ListUserTasksResponse) error {
+			spec, err := c.getUserTaskSpec(ctx, ut.SpecUid)
+			if err != nil {
+				return fmt.Errorf("getUserTaskSpec: %w", err)
+			}
+			v := model.NewVars()
+			if err := v.Decode(ctx, ut.State); err != nil {
+				return fmt.Errorf("decode variables: %w", err)
+			}
+			ret <- Result[UserTaskInstance]{Value: &userTaskInstance{id: ut.Id, spec: spec, lockedBy: ut.LockedBy, state: v}}
+			return nil
+		}); err != nil {
+			ret <- Result[UserTaskInstance]{Err: c.clientErr(ctx, err)}
 		}
-		ret <- &userTaskInstance{id: ut.Id, spec: spec, lockedBy: ut.LockedBy, state: v}
-		return nil
-	}); err != nil {
-		retErr <- c.clientErr(ctx, err)
-	}
-	return ret, retErr
+	}()
+	return ret
 }
 
 func (c *Client) getUserTaskSpec(ctx context.Context, uid string) (*model.TaskSpec, error) {

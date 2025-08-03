@@ -126,19 +126,19 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 	vers := &model.TaskSpecVersions{}
 	if err := common.UpdateObj(ctx, nsKVs.WfTaskSpecVer, spec.Metadata.Type, vers, func(v *model.TaskSpecVersions) (*model.TaskSpecVersions, error) {
 		v.Id = append(v.Id, uid)
-		subj := messages.WorkflowSystemTaskCreate
+		sbj := messages.WorkflowSystemTaskCreate
 		if len(v.Id) == 0 {
-			subj = messages.WorkflowSystemTaskUpdate
+			sbj = messages.WorkflowSystemTaskUpdate
 		}
-		msg := nats.NewMsg(subj)
+		msg := nats.NewMsg(sbj)
 		b, err := proto.Marshal(spec)
 		if err != nil {
-			return nil, fmt.Errorf("marshal %s system message: %w", subj, err)
+			return nil, fmt.Errorf("marshal %s system message: %w", sbj, err)
 		}
 		msg.Data = b
 		msg.Header.Set(header.SharNamespace, ns)
 		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
-			return nil, fmt.Errorf("send %s system message: %w", subj, err)
+			return nil, fmt.Errorf("send %s system message: %w", sbj, err)
 		}
 		return v, nil
 	}); err != nil {

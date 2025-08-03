@@ -263,14 +263,14 @@ func ConnectNats(jetstreamDomain string, natsUrl string, natsConnOptions []nats.
 			return nil, fmt.Errorf("get NATS account information: %w", err)
 		}
 	}
-	store := jetstream.FileStorage
+	st := jetstream.FileStorage
 	if ephemeralStorage {
-		store = jetstream.MemoryStorage
+		st = jetstream.MemoryStorage
 	}
 	return &natz.NatsConnConfiguration{
 		Conn:            conn,
 		TxConn:          txConn,
-		StorageType:     store,
+		StorageType:     st,
 		JetStreamDomain: jetstreamDomain,
 	}, nil
 }

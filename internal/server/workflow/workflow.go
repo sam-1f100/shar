@@ -70,11 +70,11 @@ func (wfo *WorkflowOperations) GetWorkflow(ctx context.Context, workflowID strin
 		return wf, nil
 	}
 
-	workflow, err := cache.Cacheable[string, *model.Workflow](workflowID, getWorkflowFn, wfo.sCache)
+	wf, err := cache.Cacheable[string, *model.Workflow](workflowID, getWorkflowFn, wfo.sCache)
 	if err != nil {
 		return nil, fmt.Errorf("error caching GetWorkflow: %w", err)
 	}
-	return workflow, nil
+	return wf, nil
 }
 
 // ListWorkflows returns a list of all the workflows in SHAR.

@@ -4,6 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"github.com/segmentio/ksuid"
@@ -18,10 +23,6 @@ import (
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
-	"reflect"
-	"strconv"
-	"strings"
-	"time"
 )
 
 // Call provides the functionality to call shar APIs
@@ -55,7 +56,7 @@ func Call[T proto.Message, U proto.Message](ctx context.Context, con *nats.Conn,
 		}
 	}
 	msg.Data = b
-	res, err := con.RequestMsg(msg, time.Second*60)
+	res, err := con.RequestMsg(msg, time.Second*120)
 	if err != nil {
 		if errors.Is(err, nats.ErrNoResponders) {
 			err = fmt.Errorf("shar-client: shar server is offline or missing from the current nats server")

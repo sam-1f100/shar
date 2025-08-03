@@ -353,7 +353,7 @@ func tryStartingNats(natsOptions *server.Options, natsPort int, attempt int) (*s
 	//natsSvr.SetLogger(nl, true, false)
 
 	go natsSvr.Start()
-	if natsSvr.ReadyForConnections(10 * time.Second) {
+	if natsSvr.ReadyForConnections(60 * time.Second) {
 		return natsSvr, natsPort
 	} else {
 		slog.Info("failed to start nats", "port", natsPort)
@@ -403,7 +403,7 @@ type containerisedServer struct {
 // Listen will start up the server in a container
 func (cp *containerisedServer) Listen() error {
 	ctx := context.Background()
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+	cntr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: cp.req,
 		Started:          true,
 	})
@@ -412,11 +412,11 @@ func (cp *containerisedServer) Listen() error {
 		return fmt.Errorf("failed to start container for request %+v: %w", cp.req, err)
 	}
 
-	cp.container = container
+	cp.container = cntr
 
 	if len(cp.req.ExposedPorts) > 0 {
 		for _, exposedPort := range cp.req.ExposedPorts {
-			natPort, err := container.MappedPort(ctx, nat.Port(exposedPort))
+			natPort, err := cntr.MappedPort(ctx, nat.Port(exposedPort))
 			if err != nil {
 				return fmt.Errorf("failed to get exposed port %s: %w", exposedPort, err)
 			}

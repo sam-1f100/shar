@@ -160,7 +160,9 @@ func TestStreamingReplyClientCancel(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, received, 10)
+	sentLock.Lock()
 	assert.Less(t, sent, 100)
+	sentLock.Unlock()
 }
 
 func TestStreamingReplyServerError(t *testing.T) {

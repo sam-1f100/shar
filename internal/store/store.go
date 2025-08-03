@@ -17,10 +17,10 @@ type WorkflowHistoryOperations interface {
 	GetItemsForElement(ctx context.Context, ns string, processInstanceId string, elementId string) ([]*model.ProcessHistoryEntry, error)
 	// GetItem returns the history entry for the given process instance, tracking ID, and history type.
 	GetItem(ctx context.Context, ns string, processInstanceID string, trackingID string, historyType model.ProcessHistoryType) (*model.ProcessHistoryEntry, error)
-	// Get streams process history entries for a given process instance to the provided channel and reports errors via errs channel.
+	// Get streams process history entries for a given process instance to the provided channel.
 	Get(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry]
-	// GetCompensable streams all compensable process history entries for a given process instance to wch and reports errors via errs.
+	// GetCompensable streams all compensable process history entries for a given process instance to a channel.
 	GetCompensable(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry]
-	// GetActiveStates retrieves all active states of a specific process instance, sending results and errors to respective channels.
+	// GetActiveStates retrieves all active states of a specific process instance, sending results to a channel.
 	GetActiveStates(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry]
 }
