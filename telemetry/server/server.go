@@ -168,7 +168,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 
 // Listen starts the telemetry server.
 func (s *Server) Listen() error {
-	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-telemetry")
 
 	closer := make(chan struct{})
 
