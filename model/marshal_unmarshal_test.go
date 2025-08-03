@@ -120,7 +120,7 @@ func TestJsonStringMarshalUnmarshal(t *testing.T) {
 			err = decodeVars.Decode(ctx, msgPackBytes)
 			require.NoError(t, err)
 
-			jsonString, err := GetJsonString(decodeVars, jsonStrKeyName)
+			jsonString, err := decodeVars.GetJson(jsonStrKeyName)
 			require.NoError(t, err)
 
 			assert.JSONEq(t, caseParams.origJsonString, jsonString)
@@ -133,14 +133,14 @@ func TestSettingInvalidJson(t *testing.T) {
 		invalidJson   string
 		expectedError string
 	}{
-		"key but no value": {`{"name": "John", "age":}`, "SetJsonObj: invalid "},
-		"unquoted string":  {`{"broken": json}`, "SetJsonObj: invalid character 'j' looking for beginning of value"},
+		"key but no value": {`{"name": "John", "age":}`, "SetJson: invalid "},
+		"unquoted string":  {`{"broken": json}`, "SetJson: invalid character 'j' looking for beginning of value"},
 	}
 
 	for caseName, caseParams := range cases {
 		t.Run(caseName, func(t *testing.T) {
 			vars := NewVars()
-			err := vars.SetJsonObj("invalidJson", caseParams.invalidJson)
+			err := vars.SetJson("invalidJson", caseParams.invalidJson)
 
 			assert.ErrorContains(t, err, caseParams.expectedError)
 		})
@@ -148,13 +148,13 @@ func TestSettingInvalidJson(t *testing.T) {
 }
 
 func setJsonObj(t *testing.T, vars *ClientVars, jsonStrKeyName string, origJsonString string) error {
-	err := vars.SetJsonObj(jsonStrKeyName, origJsonString)
+	err := vars.SetJson(jsonStrKeyName, origJsonString)
 	require.NoError(t, err)
 	return err
 }
 
 func setJsonArray(t *testing.T, vars *ClientVars, jsonStrKeyName string, origJsonString string) error {
-	err := vars.SetJsonArr(jsonStrKeyName, origJsonString)
+	err := vars.SetJson(jsonStrKeyName, origJsonString)
 	require.NoError(t, err)
 	return err
 }
