@@ -72,7 +72,6 @@ func TestUserTask(t *testing.T) {
 		for task := range tasks {
 			if task.Err != nil {
 				assert.Fail(t, err.Error())
-				done = true
 				return
 			}
 			// complete it, with the correct parameters
@@ -166,7 +165,6 @@ func TestUserTaskNoOpen(t *testing.T) {
 		for task := range tasks {
 			if task.Err != nil {
 				assert.Fail(t, task.Err.Error())
-				done = true
 				return
 			}
 			// Process each one

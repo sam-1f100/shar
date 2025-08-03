@@ -281,10 +281,13 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 		// shared js.Consumer and consumer.Messages per unit of concurrency fails
 		// shared js.Consumer and shared consumer.Messages works
 		// js.Consumer and consumer.Messages per unit of concurrency works
-		consumer, err := js.Consumer(ctx, streamName, durable)
+		reqCtx, cancel := context.WithTimeout(ctx, time.Second*60)
+		consumer, err := js.Consumer(reqCtx, streamName, durable)
 		if err != nil {
+			cancel()
 			return fmt.Errorf("check durable consumer '%s'present: %w", durable, err)
 		}
+		cancel()
 		if durable != "" {
 			if !strings.HasPrefix(durable, "ServiceTask_") {
 				conInfo, err := consumer.Info(ctx)

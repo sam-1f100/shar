@@ -30,11 +30,13 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 		Durable:       durable,
 		FilterSubject: subject,
 	}
-
-	consumer, err := js.CreateOrUpdateConsumer(sCtx, "WORKFLOW", consumerCfg)
+	reqCtx, cancel := context.WithTimeout(sCtx, 60*time.Second)
+	consumer, err := js.CreateOrUpdateConsumer(reqCtx, "WORKFLOW", consumerCfg)
 	if err != nil {
+		cancel()
 		return fmt.Errorf("get consumer for %s: %w", durable, err)
 	}
+	cancel()
 	for i := 0; i < concurrency; i++ {
 		go func() {
 			for {

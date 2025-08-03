@@ -352,8 +352,8 @@ func tryStartingNats(natsOptions *server.Options, natsPort int, attempt int) (*s
 	//nl := &NatsLogger{}
 	//natsSvr.SetLogger(nl, true, false)
 
-	go natsSvr.Start()
-	if natsSvr.ReadyForConnections(60 * time.Second) {
+	natsSvr.Start()
+	if natsSvr.ReadyForConnections(120 * time.Second) {
 		return natsSvr, natsPort
 	} else {
 		slog.Info("failed to start nats", "port", natsPort)
