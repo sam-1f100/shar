@@ -80,7 +80,6 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	if err != nil {
 		return nil, fmt.Errorf("create wfOperations: %w", err)
 	}
-
 	// Get history operations store.
 	historyOperations, err := getRuntimeStores(ctx, defaultServerOptions, natsService)
 	if err != nil {
