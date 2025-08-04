@@ -23,6 +23,11 @@ func ValidateTaskSpec(td *model.TaskSpec) error {
 	if err := validVersion(td.Metadata.Version); err != nil {
 		return fmt.Errorf("task version is not valid: %w", err)
 	}
+	if td.Metadata.ServiceTaskSetName != nil {
+		if err := validTaskSetName(*td.Metadata.ServiceTaskSetName); err != nil {
+			return fmt.Errorf("validate task set name: %w", err)
+		}
+	}
 
 	// Behaviour
 	if td.Behaviour == nil {
@@ -122,9 +127,13 @@ func validVersion(version string) error {
 	return nil
 }
 
+func validTaskSetName(name string) error {
+	return validName(name)
+}
+
 func validName(name string) error {
 	if !validNATSName(name) {
-		return fmt.Errorf("bad name: %w", ErrServiceTaskNatsName)
+		return fmt.Errorf("bad name: %w", ErrNatsName)
 	}
 	return nil
 }
@@ -143,5 +152,5 @@ func validExpName(name string) error {
 }
 
 func validNATSName(name string) bool {
-	return !strings.ContainsAny(name, ". ")
+	return !strings.ContainsAny(name, ". *>")
 }

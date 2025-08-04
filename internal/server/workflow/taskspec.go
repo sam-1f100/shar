@@ -29,8 +29,8 @@ func NewTaskOperations(natsService *natz.NatsService) *TaskOperations {
 	return &TaskOperations{natsService: natsService}
 }
 
-// GetTaskSpecUID fetches
-func (to *TaskOperations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
+// GetLatestTaskSpecUID fetches
+func (to *TaskOperations) GetLatestTaskSpecUID(ctx context.Context, name string) (string, error) {
 	tskVer, err := to.GetTaskSpecVersions(ctx, name)
 	if err != nil {
 		return "", fmt.Errorf("opening task spec versions: %w", err)
@@ -69,20 +69,37 @@ func (to *TaskOperations) GetTaskSpecByUID(ctx context.Context, uid string) (*mo
 	return spec, nil
 }
 
-// ensureServiceTaskConsumer creates or updates a service task consumer.
-func (to *TaskOperations) ensureServiceTaskConsumer(ctx context.Context, uid string) error {
-	//TODO should this be in natsService???
+func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, string) {
+	var durableName string
+	var filterSubject string
 	ns := subj.GetNS(ctx)
 
+	if spec.Metadata.ServiceTaskSetName == nil {
+		uid := spec.Metadata.Uid
+		durableName = task.ServiceTaskConsumerName(ns, uid)
+		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + uid
+	} else {
+		durableName = task.ServiceTaskSetConsumerName(ns, *spec.Metadata.ServiceTaskSetName)
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *spec.Metadata.ServiceTaskSetName, "*")
+	}
+
+	return durableName, filterSubject
+}
+
+// ensureServiceConsumer creates or updates a service task consumer.
+func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model.TaskSpec) error {
+	durableName, filterSubject := consumerDetailsFrom(ctx, spec)
+
 	jxCfg := jetstream.ConsumerConfig{
-		Durable:       "ServiceTask_" + ns + "_" + uid,
+		Durable:       durableName,
 		Description:   "",
-		FilterSubject: subj.NS(messages.WorkflowJobServiceTaskExecute, subj.GetNS(ctx)) + "." + uid,
+		FilterSubject: filterSubject,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
 	}
 
-	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, "WORKFLOW", jxCfg); err != nil {
+	const stream = "WORKFLOW"
+	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, stream, jxCfg); err != nil {
 		return fmt.Errorf("add service task consumer: %w", err)
 	}
 	return nil
@@ -90,7 +107,7 @@ func (to *TaskOperations) ensureServiceTaskConsumer(ctx context.Context, uid str
 
 // GetTaskSpecUID fetches
 func (s *Operations) GetTaskSpecUID(ctx context.Context, name string) (string, error) {
-	return s.taskOperations.GetTaskSpecUID(ctx, name)
+	return s.taskOperations.GetLatestTaskSpecUID(ctx, name)
 }
 
 // GetTaskSpecByUID fetches a task spec from the database.
@@ -116,7 +133,7 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 		return "", fmt.Errorf("put task spec: hash task: %w", err)
 	}
 	spec.Metadata.Uid = uid
-	if err := s.taskOperations.ensureServiceTaskConsumer(ctx, uid); err != nil {
+	if err := s.taskOperations.ensureServiceConsumer(ctx, spec); err != nil {
 		return "", fmt.Errorf("ensure consumer for service task %s:%w", uid, err)
 	}
 
