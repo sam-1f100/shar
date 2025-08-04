@@ -189,6 +189,7 @@ message Process {
   repeated Element elements = 1; // Elements describes each state in the state machine.
   string Id = 2; // Id - the id of the process .
   optional Metadata metadata = 6; // Metadata created by SHAR to describe process behavior.
+  bool subProcess = 7; // SubProcess flag identifies sub-processes and prevents direct launch.
 }
 
 // WorkflowVersions describes the version history.

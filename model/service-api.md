@@ -62,6 +62,7 @@
 | elements | Element | Elements describes each state in the state machine. |  -  |
 | Id | string | Id - the id of the process . |   |
 | metadata | Metadata | Metadata created by SHAR to describe process behavior. |  -  |
+| subProcess | bool | SubProcess flag identifies sub-processes and prevents direct launch. |   |
 ### Element
 
 | name | type | description | validation |
