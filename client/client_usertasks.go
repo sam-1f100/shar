@@ -66,31 +66,29 @@ func WithLockDuration(d time.Duration) OpenUserTaskOpts {
 }
 
 // ListUserTasks lists tasks for the matching query or for the current user if query is nil.
-func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) <-chan Result[UserTaskInstance] {
-	ret := make(chan Result[UserTaskInstance])
-	go func() {
-		defer close(ret)
-		req := &model.ListUserTasksRequest{
-			Owner: query.UserID,
-			Group: query.GroupID,
+func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) ([]UserTaskInstance, error) {
+	ret := make([]UserTaskInstance, 0)
+	req := &model.ListUserTasksRequest{
+		Owner: query.UserID,
+		Group: query.GroupID,
+	}
+	ctx = subj.SetNS(ctx, c.ns)
+	if err := api2.CallReturnStream(ctx, c.txCon, messages.APIListUserTasks, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, &model.ListUserTasksResponse{}, func(ut *model.ListUserTasksResponse) error {
+		spec, err := c.getUserTaskSpec(ctx, ut.SpecUid)
+		if err != nil {
+			return fmt.Errorf("getUserTaskSpec: %w", err)
 		}
-		ctx = subj.SetNS(ctx, c.ns)
-		if err := api2.CallReturnStream(ctx, c.txCon, messages.APIListUserTasks, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, &model.ListUserTasksResponse{}, func(ut *model.ListUserTasksResponse) error {
-			spec, err := c.getUserTaskSpec(ctx, ut.SpecUid)
-			if err != nil {
-				return fmt.Errorf("getUserTaskSpec: %w", err)
-			}
-			v := model.NewVars()
-			if err := v.Decode(ctx, ut.State); err != nil {
-				return fmt.Errorf("decode variables: %w", err)
-			}
-			ret <- Result[UserTaskInstance]{Value: &userTaskInstance{id: ut.Id, spec: spec, lockedBy: ut.LockedBy, state: v}}
-			return nil
-		}); err != nil {
-			ret <- Result[UserTaskInstance]{Err: c.clientErr(ctx, err)}
+
+		v := model.NewVars()
+		if err := v.Decode(ctx, ut.State); err != nil {
+			return fmt.Errorf("decode variables: %w", err)
 		}
-	}()
-	return ret
+		ret = append(ret, &userTaskInstance{id: ut.Id, spec: spec, lockedBy: ut.LockedBy, state: v})
+		return nil
+	}); err != nil {
+		return nil, c.clientErr(ctx, err)
+	}
+	return ret, nil
 }
 
 func (c *Client) getUserTaskSpec(ctx context.Context, uid string) (*model.TaskSpec, error) {

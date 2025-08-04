@@ -153,7 +153,7 @@ func CallReturnStream[T proto.Message, U proto.Message](ctx context.Context, con
 			p2 := strings.Split(p1[1], internal.ErrorSeparator)
 			code, convErr := strconv.Atoi(p2[0])
 			if convErr != nil {
-				return fmt.Errorf("bad server errot: %w", err)
+				return fmt.Errorf("bad server error: %w", err)
 			}
 			err = &api.Error{Code: code, Message: p2[1]}
 		}
