@@ -269,7 +269,7 @@ func EnsureBucket(ctx context.Context, js jetstream.JetStream, storageType jetst
 }
 
 // Process processes messages from a nats consumer and executes a function against each one.
-func Process(ctx context.Context, js jetstream.JetStream, streamName string, traceName string, closer chan struct{}, subject string, durable string, concurrency int, middleware []middleware.Receive, fn func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error), signalFatalErrFn func(ctx context.Context, state *model.WorkflowState, log *slog.Logger), opts ...ProcessOption) error {
+func Process(ctx context.Context, js jetstream.JetStream, streamName string, traceName string, closer chan struct{}, subject string, durableConsumerName string, concurrency int, middleware []middleware.Receive, fn func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error), signalFatalErrFn func(ctx context.Context, state *model.WorkflowState, log *slog.Logger), opts ...ProcessOption) error {
 	processOpt := &ProcessOpts{}
 	for _, i := range opts {
 		i.Set(processOpt)
@@ -282,17 +282,17 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 		// shared js.Consumer and shared consumer.Messages works
 		// js.Consumer and consumer.Messages per unit of concurrency works
 		reqCtx, cancel := context.WithTimeout(ctx, time.Second*60)
-		consumer, err := js.Consumer(reqCtx, streamName, durable)
+		consumer, err := js.Consumer(reqCtx, streamName, durableConsumerName)
 		if err != nil {
 			cancel()
-			return fmt.Errorf("check durable consumer '%s'present: %w", durable, err)
+			return fmt.Errorf("check durable consumer '%s'present: %w", durableConsumerName, err)
 		}
 		cancel()
-		if durable != "" {
-			if !strings.HasPrefix(durable, "ServiceTask_") {
+		if durableConsumerName != "" {
+			if !strings.HasPrefix(durableConsumerName, "ServiceTask_") {
 				conInfo, err := consumer.Info(ctx)
 				if err != nil || conInfo.Config.Durable == "" {
-					return fmt.Errorf("durable consumer '%s' is not explicity configured", durable)
+					return fmt.Errorf("durable consumer '%s' is not explicity configured", durableConsumerName)
 				}
 			}
 		}

@@ -2116,32 +2116,33 @@ func (x *WorkflowVersion) GetNumber() int32 {
 
 // Element describes a single state machine state.
 type Element struct {
-	state             protoimpl.MessageState   `protogen:"open.v1"`
-	Id                string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                                                                                      // Id - the unique identifier for the workflow state machine element.
-	Name              string                   `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                                                                                  // Name - the name of the state machine element.
-	Type              string                   `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`                                                                                                  // Type - the type of state machine element
-	Documentation     string                   `protobuf:"bytes,4,opt,name=documentation,proto3" json:"documentation,omitempty"`                                                                                // Documentation - any documentation describing the state machine element.
-	Execute           string                   `protobuf:"bytes,5,opt,name=execute,proto3" json:"execute,omitempty"`                                                                                            // Execute - describes the execution parameter,  This is used for different purposes depending on the type.
-	Outbound          *Targets                 `protobuf:"bytes,6,opt,name=outbound,proto3" json:"outbound,omitempty"`                                                                                          // Outbound - a number of possible transitions to other state machine state elements.s
-	CompensateWith    *string                  `protobuf:"bytes,22,opt,name=compensateWith,proto3,oneof" json:"compensateWith,omitempty"`                                                                       // CompensateWith defines the element used for compensation.
-	Process           *Process                 `protobuf:"bytes,7,opt,name=process,proto3" json:"process,omitempty"`                                                                                            // Process - defines any subprocesses contained within this state machine.
-	Msg               string                   `protobuf:"bytes,8,opt,name=msg,proto3" json:"msg,omitempty"`                                                                                                    // TODO: Document
-	Candidates        string                   `protobuf:"bytes,10,opt,name=candidates,proto3" json:"candidates,omitempty"`                                                                                     // Candidates - used for user related state machine types to define users that may complete the task.
-	CandidateGroups   string                   `protobuf:"bytes,11,opt,name=candidateGroups,proto3" json:"candidateGroups,omitempty"`                                                                           // CandidateGroups - used for user related state machine types to define groups that may complete a task.
-	Errors            []*CatchError            `protobuf:"bytes,12,rep,name=errors,proto3" json:"errors,omitempty"`                                                                                             // Errors - a number of catchable errors for this state machine element.
-	Error             *Error                   `protobuf:"bytes,13,opt,name=error,proto3" json:"error,omitempty"`                                                                                               // Error - an error that may be thrown.
-	InputTransform    map[string]string        `protobuf:"bytes,14,rep,name=inputTransform,proto3" json:"inputTransform,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // InputTransform - a transformation to perform between variable names when calling a state machine task.
-	OutputTransform   map[string]string        `protobuf:"bytes,15,rep,name=outputTransform,proto3" json:"outputTransform,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // OutputTransform - a transformation to perform between variable names when exiting a state machine task.
-	Timer             *WorkflowTimerDefinition `protobuf:"bytes,16,opt,name=timer,proto3" json:"timer,omitempty"`                                                                                               // Timer - a time to wait before execution for timer tasks.
-	BoundaryTimer     []*Timer                 `protobuf:"bytes,17,rep,name=boundaryTimer,proto3" json:"boundaryTimer,omitempty"`                                                                               // BoundaryTimer - a number of timed transitions between this and another state.
-	Gateway           *GatewaySpec             `protobuf:"bytes,18,opt,name=gateway,proto3,oneof" json:"gateway,omitempty"`                                                                                     // GatewaySpec - if this element is a gateway, this contains the type specification for it.
-	Iteration         *Iteration               `protobuf:"bytes,19,opt,name=iteration,proto3,oneof" json:"iteration,omitempty"`                                                                                 // Iteration - gives any instructions for multi instance execution.
-	Version           *string                  `protobuf:"bytes,20,opt,name=version,proto3,oneof" json:"version,omitempty"`                                                                                     // Version - provides version information about a resource such as a task.
-	RetryBehaviour    *DefaultTaskRetry        `protobuf:"bytes,21,opt,name=retryBehaviour,proto3,oneof" json:"retryBehaviour,omitempty"`                                                                       // RetryBehaviour - the style and type of retry associated with a service task.
-	IsForCompensation bool                     `protobuf:"varint,23,opt,name=isForCompensation,proto3" json:"isForCompensation,omitempty"`                                                                      // IsForCompensation - this element is used for compensation activities.
-	WithinGateways    map[string]string        `protobuf:"bytes,24,rep,name=withinGateways,proto3" json:"withinGateways,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state              protoimpl.MessageState   `protogen:"open.v1"`
+	Id                 string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                                                                                      // Id - the unique identifier for the workflow state machine element.
+	Name               string                   `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                                                                                  // Name - the name of the state machine element.
+	Type               string                   `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`                                                                                                  // Type - the type of state machine element
+	Documentation      string                   `protobuf:"bytes,4,opt,name=documentation,proto3" json:"documentation,omitempty"`                                                                                // Documentation - any documentation describing the state machine element.
+	Execute            string                   `protobuf:"bytes,5,opt,name=execute,proto3" json:"execute,omitempty"`                                                                                            // Execute - describes the execution parameter,  This is used for different purposes depending on the type.
+	Outbound           *Targets                 `protobuf:"bytes,6,opt,name=outbound,proto3" json:"outbound,omitempty"`                                                                                          // Outbound - a number of possible transitions to other state machine state elements.s
+	CompensateWith     *string                  `protobuf:"bytes,22,opt,name=compensateWith,proto3,oneof" json:"compensateWith,omitempty"`                                                                       // CompensateWith defines the element used for compensation.
+	Process            *Process                 `protobuf:"bytes,7,opt,name=process,proto3" json:"process,omitempty"`                                                                                            // Process - defines any subprocesses contained within this state machine.
+	Msg                string                   `protobuf:"bytes,8,opt,name=msg,proto3" json:"msg,omitempty"`                                                                                                    // TODO: Document
+	Candidates         string                   `protobuf:"bytes,10,opt,name=candidates,proto3" json:"candidates,omitempty"`                                                                                     // Candidates - used for user related state machine types to define users that may complete the task.
+	CandidateGroups    string                   `protobuf:"bytes,11,opt,name=candidateGroups,proto3" json:"candidateGroups,omitempty"`                                                                           // CandidateGroups - used for user related state machine types to define groups that may complete a task.
+	Errors             []*CatchError            `protobuf:"bytes,12,rep,name=errors,proto3" json:"errors,omitempty"`                                                                                             // Errors - a number of catchable errors for this state machine element.
+	Error              *Error                   `protobuf:"bytes,13,opt,name=error,proto3" json:"error,omitempty"`                                                                                               // Error - an error that may be thrown.
+	InputTransform     map[string]string        `protobuf:"bytes,14,rep,name=inputTransform,proto3" json:"inputTransform,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // InputTransform - a transformation to perform between variable names when calling a state machine task.
+	OutputTransform    map[string]string        `protobuf:"bytes,15,rep,name=outputTransform,proto3" json:"outputTransform,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // OutputTransform - a transformation to perform between variable names when exiting a state machine task.
+	Timer              *WorkflowTimerDefinition `protobuf:"bytes,16,opt,name=timer,proto3" json:"timer,omitempty"`                                                                                               // Timer - a time to wait before execution for timer tasks.
+	BoundaryTimer      []*Timer                 `protobuf:"bytes,17,rep,name=boundaryTimer,proto3" json:"boundaryTimer,omitempty"`                                                                               // BoundaryTimer - a number of timed transitions between this and another state.
+	Gateway            *GatewaySpec             `protobuf:"bytes,18,opt,name=gateway,proto3,oneof" json:"gateway,omitempty"`                                                                                     // GatewaySpec - if this element is a gateway, this contains the type specification for it.
+	Iteration          *Iteration               `protobuf:"bytes,19,opt,name=iteration,proto3,oneof" json:"iteration,omitempty"`                                                                                 // Iteration - gives any instructions for multi instance execution.
+	Version            *string                  `protobuf:"bytes,20,opt,name=version,proto3,oneof" json:"version,omitempty"`                                                                                     // Version - provides version information about a resource such as a task.
+	RetryBehaviour     *DefaultTaskRetry        `protobuf:"bytes,21,opt,name=retryBehaviour,proto3,oneof" json:"retryBehaviour,omitempty"`                                                                       // RetryBehaviour - the style and type of retry associated with a service task.
+	IsForCompensation  bool                     `protobuf:"varint,23,opt,name=isForCompensation,proto3" json:"isForCompensation,omitempty"`                                                                      // IsForCompensation - this element is used for compensation activities.
+	WithinGateways     map[string]string        `protobuf:"bytes,24,rep,name=withinGateways,proto3" json:"withinGateways,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
+	ServiceTaskSetName *string                  `protobuf:"bytes,25,opt,name=serviceTaskSetName,proto3,oneof" json:"serviceTaskSetName,omitempty"`                                                               // serviceTaskSetName is the unique identifier for a particular service task set
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Element) Reset() {
@@ -2333,6 +2334,13 @@ func (x *Element) GetWithinGateways() map[string]string {
 		return x.WithinGateways
 	}
 	return nil
+}
+
+func (x *Element) GetServiceTaskSetName() string {
+	if x != nil && x.ServiceTaskSetName != nil {
+		return *x.ServiceTaskSetName
+	}
+	return ""
 }
 
 type Iteration struct {
@@ -6759,16 +6767,17 @@ func (x *TaskSpec) GetEvents() *TaskEvents {
 }
 
 type TaskMetadata struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Uid           string                 `protobuf:"bytes,1,opt,name=uid,proto3" json:"uid,omitempty"`                                                                                               // Uid of the task. valid-value: a ksuid
-	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`                                                                                             // Type - the name for the task when referred to by process. valid-value: arbitrary string
-	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`                                                                                       // Version - the task version number.  This is useful to describe that the task has internally changed without modifying the input/outout parameters. valid-value: semantic version number
-	Short         string                 `protobuf:"bytes,4,opt,name=short,proto3" json:"short,omitempty"`                                                                                           // Short description of the task. valid-value: arbitrary string
-	Description   string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`                                                                               // Description - a long description of the task. valid-value: arbitrary string
-	Labels        []string               `protobuf:"bytes,6,rep,name=labels,proto3" json:"labels,omitempty"`                                                                                         // Labels - a list of searchable tags for the task. valid-value: arbitrary string
-	ExtensionData map[string]string      `protobuf:"bytes,8,rep,name=extensionData,proto3" json:"extensionData,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // ExtensionData - a map of values that can be used by third party tools. valid-value: arbitrary string
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Uid                string                 `protobuf:"bytes,1,opt,name=uid,proto3" json:"uid,omitempty"`                                                                                               // Uid of the task. valid-value: a ksuid
+	Type               string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`                                                                                             // Type - the name for the task when referred to by process. valid-value: arbitrary string
+	Version            string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`                                                                                       // Version - the task version number.  This is useful to describe that the task has internally changed without modifying the input/outout parameters. valid-value: semantic version number
+	Short              string                 `protobuf:"bytes,4,opt,name=short,proto3" json:"short,omitempty"`                                                                                           // Short description of the task. valid-value: arbitrary string
+	Description        string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`                                                                               // Description - a long description of the task. valid-value: arbitrary string
+	Labels             []string               `protobuf:"bytes,6,rep,name=labels,proto3" json:"labels,omitempty"`                                                                                         // Labels - a list of searchable tags for the task. valid-value: arbitrary string
+	ExtensionData      map[string]string      `protobuf:"bytes,8,rep,name=extensionData,proto3" json:"extensionData,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // ExtensionData - a map of values that can be used by third party tools. valid-value: arbitrary string
+	ServiceTaskSetName *string                `protobuf:"bytes,9,opt,name=serviceTaskSetName,proto3,oneof" json:"serviceTaskSetName,omitempty"`                                                           // ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service.
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *TaskMetadata) Reset() {
@@ -6848,6 +6857,13 @@ func (x *TaskMetadata) GetExtensionData() map[string]string {
 		return x.ExtensionData
 	}
 	return nil
+}
+
+func (x *TaskMetadata) GetServiceTaskSetName() string {
+	if x != nil && x.ServiceTaskSetName != nil {
+		return *x.ServiceTaskSetName
+	}
+	return ""
 }
 
 type TaskParameters struct {
@@ -9385,7 +9401,7 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x0fWorkflowVersion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\fR\x06sha256\x12\x16\n" +
-	"\x06number\x18\x03 \x01(\x05R\x06number\"\x85\n" +
+	"\x06number\x18\x03 \x01(\x05R\x06number\"\xd1\n" +
 	"\n" +
 	"\aElement\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -9413,7 +9429,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\aversion\x18\x14 \x01(\tH\x03R\aversion\x88\x01\x01\x12C\n" +
 	"\x0eretryBehaviour\x18\x15 \x01(\v2\x16.shar.DefaultTaskRetryH\x04R\x0eretryBehaviour\x88\x01\x01\x12,\n" +
 	"\x11isForCompensation\x18\x17 \x01(\bR\x11isForCompensation\x12I\n" +
-	"\x0ewithinGateways\x18\x18 \x03(\v2!.shar.Element.WithinGatewaysEntryR\x0ewithinGateways\x1aA\n" +
+	"\x0ewithinGateways\x18\x18 \x03(\v2!.shar.Element.WithinGatewaysEntryR\x0ewithinGateways\x123\n" +
+	"\x12serviceTaskSetName\x18\x19 \x01(\tH\x05R\x12serviceTaskSetName\x88\x01\x01\x1aA\n" +
 	"\x13InputTransformEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aB\n" +
@@ -9430,7 +9447,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"_iterationB\n" +
 	"\n" +
 	"\b_versionB\x11\n" +
-	"\x0f_retryBehaviour\"\xdb\x01\n" +
+	"\x0f_retryBehaviourB\x15\n" +
+	"\x13_serviceTaskSetName\"\xdb\x01\n" +
 	"\tIteration\x12\x1e\n" +
 	"\n" +
 	"collection\x18\x01 \x01(\tR\n" +
@@ -9809,7 +9827,7 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\n" +
 	"parameters\x18\x05 \x01(\v2\x14.shar.TaskParametersR\n" +
 	"parameters\x12(\n" +
-	"\x06events\x18\x06 \x01(\v2\x10.shar.TaskEventsR\x06events\"\xad\x02\n" +
+	"\x06events\x18\x06 \x01(\v2\x10.shar.TaskEventsR\x06events\"\xf9\x02\n" +
 	"\fTaskMetadata\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\tR\x03uid\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x18\n" +
@@ -9817,10 +9835,12 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x05short\x18\x04 \x01(\tR\x05short\x12 \n" +
 	"\vdescription\x18\x05 \x01(\tR\vdescription\x12\x16\n" +
 	"\x06labels\x18\x06 \x03(\tR\x06labels\x12K\n" +
-	"\rextensionData\x18\b \x03(\v2%.shar.TaskMetadata.ExtensionDataEntryR\rextensionData\x1a@\n" +
+	"\rextensionData\x18\b \x03(\v2%.shar.TaskMetadata.ExtensionDataEntryR\rextensionData\x123\n" +
+	"\x12serviceTaskSetName\x18\t \x01(\tH\x00R\x12serviceTaskSetName\x88\x01\x01\x1a@\n" +
 	"\x12ExtensionDataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9e\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x15\n" +
+	"\x13_serviceTaskSetName\"\x9e\x01\n" +
 	"\x0eTaskParameters\x12<\n" +
 	"\x0eparameterGroup\x18\x01 \x03(\v2\x14.shar.ParameterGroupR\x0eparameterGroup\x12%\n" +
 	"\x05input\x18\x02 \x03(\v2\x0f.shar.ParameterR\x05input\x12'\n" +
@@ -10487,6 +10507,7 @@ func file_shar_workflow_models_proto_init() {
 	file_shar_workflow_models_proto_msgTypes[41].OneofWrappers = []any{}
 	file_shar_workflow_models_proto_msgTypes[43].OneofWrappers = []any{}
 	file_shar_workflow_models_proto_msgTypes[52].OneofWrappers = []any{}
+	file_shar_workflow_models_proto_msgTypes[108].OneofWrappers = []any{}
 	file_shar_workflow_models_proto_msgTypes[116].OneofWrappers = []any{}
 	file_shar_workflow_models_proto_msgTypes[124].OneofWrappers = []any{}
 	type x struct{}

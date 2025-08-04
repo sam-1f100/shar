@@ -19,6 +19,7 @@
 | description | string | Description - a long description of the task. | arbitrary string |
 | labels | string | Labels - a list of searchable tags for the task. | arbitrary string |
 | extensionData | map[string]string | ExtensionData - a map of values that can be used by third party tools. | arbitrary string |
+| serviceTaskSetName | string | ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service. |   |
 ### TaskBehaviour
 
 | name | type | description | validation |
