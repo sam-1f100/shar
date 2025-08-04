@@ -157,6 +157,7 @@ type Client struct {
 	ns                              string
 	listenTasks                     map[string]struct{}
 	msgListenTasks                  map[string]struct{}
+	listenTaskSets                  map[string]struct{}
 	proCompleteTasks                map[string]*task2.FnDef
 	fatalErrorListeners             map[string]task2.FatalErrorListenerFn
 	txJS                            jetstream.JetStream
@@ -209,6 +210,7 @@ func New(option ...ConfigurationOption) *Client {
 		MsgSender:                       make(map[string]*task2.FnDef),
 		listenTasks:                     make(map[string]struct{}),
 		msgListenTasks:                  make(map[string]struct{}),
+		listenTaskSets:                  make(map[string]struct{}),
 		proCompleteTasks:                make(map[string]*task2.FnDef),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		taskSpec:                        make(map[string]*model.TaskSpec),
@@ -365,7 +367,7 @@ func (c *Client) RegisterTaskFunction(ctx context.Context, spec *model.TaskSpec,
 	return nil
 }
 
-func (c *Client) registerTaskFunction(ctx context.Context, spec *model.TaskSpec, def *task2.FnDef) error {
+func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, def *task2.FnDef) error {
 	if spec.Metadata == nil {
 		return fmt.Errorf("task metadata is nil")
 	}
@@ -382,7 +384,12 @@ func (c *Client) registerTaskFunction(ctx context.Context, spec *model.TaskSpec,
 		}
 		c.SvcTasks[spec.Metadata.Uid] = def
 		c.taskSpec[spec.Metadata.Uid] = spec
-		c.listenTasks[spec.Metadata.Uid] = struct{}{}
+
+		if spec.Metadata.ServiceTaskSetName != nil {
+			c.listenTaskSets[*spec.Metadata.ServiceTaskSetName] = struct{}{}
+		} else {
+			c.listenTasks[spec.Metadata.Uid] = struct{}{}
+		}
 	}
 	return nil
 }
@@ -426,11 +433,11 @@ func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.SharNamespace, c.ns)
 	ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
 	tasks := make(map[string]string)
-	for i := range c.listenTasks {
-		tasks[i] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+i, c.ns)
+	for uid := range c.listenTasks {
+		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+uid, c.ns)
 	}
-	for i := range c.msgListenTasks {
-		tasks[i] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+i, c.ns)
+	for uid := range c.msgListenTasks {
+		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
 	}
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
@@ -523,7 +530,7 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	svcFnLocator := func(job *model.WorkflowState) (*task2.FnDef, error) {
-		fnDef, ok := c.SvcTasks[job.ExecuteVersion]
+		fnDef, ok := c.SvcTasks[job.ExecuteVersion] //this is task uid
 		if !ok {
 			err := fmt.Errorf("service task '%s' not found", job.ExecuteVersion)
 			c.logger.ErrorContext(ctx, "find service function", "error", err, slog.String("fn", *job.Execute))
@@ -582,10 +589,11 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
-	for k, v := range tasks {
-		cName := "ServiceTask_" + c.ns + "_" + k
+	const workflowStreamName = "WORKFLOW"
+	for taskUid, subject := range tasks {
+		cName := task.ServiceTaskConsumerName(c.ns, taskUid)
 		c.logger.DebugContext(ctx, "listening for tasks", "subject", cName)
-		consumer, err := c.js.Consumer(ctx, "WORKFLOW", cName)
+		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
 		}
@@ -594,11 +602,33 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, "WORKFLOW", "jobExecute", c.closer, v, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}
 	}
+
+	for serviceTaskSetName := range c.listenTaskSets {
+		cName := task.ServiceTaskSetConsumerName(c.ns, serviceTaskSetName)
+		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", cName)
+		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
+		if err != nil {
+			return fmt.Errorf("get consumer '%s': %w", cName, err)
+		}
+		cInf, err := consumer.Info(ctx)
+		if err != nil {
+			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
+		}
+
+		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "*")
+		ackTimeout := cInf.Config.AckWait
+		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		if err != nil {
+			return fmt.Errorf("connect to service task set consumer: %w", err)
+		}
+
+	}
+
 	return nil
 }
 

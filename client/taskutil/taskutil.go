@@ -3,13 +3,12 @@ package taskutil
 import (
 	"context"
 	"fmt"
-	task2 "gitlab.com/shar-workflow/shar/common/task"
-	"os"
-
 	"github.com/goccy/go-yaml"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	task2 "gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/model"
+	"os"
 )
 
 // LoadSpecFromBytes loads and parses a task.yaml file to a *model.TaskSpec type.
@@ -25,14 +24,14 @@ func LoadSpecFromBytes(c *client.Client, buf []byte) (*model.TaskSpec, error) {
 // LoadTaskYaml registers a service task with a task spec.
 // It returns the unique identifier of the registered task.
 func LoadTaskYaml(ctx context.Context, c *client.Client, taskYaml []byte) (uid string, err error) {
-	yml, err := LoadSpecFromBytes(c, taskYaml)
+	taskSpec, err := LoadSpecFromBytes(c, taskYaml)
 	if err != nil {
 		return uid, fmt.Errorf("RegisterTaskFromYaml: %w", err)
 	}
-	if err := c.StoreTask(ctx, yml); err != nil {
+	if err := c.StoreTask(ctx, taskSpec); err != nil {
 		return uid, fmt.Errorf("RegisterTaskYaml: %w", err)
 	}
-	if uid, err = task2.CreateUID(yml); err != nil {
+	if uid, err = task2.CreateUID(taskSpec); err != nil {
 		return uid, fmt.Errorf("RegisterTaskYaml: %w", err)
 	}
 	return uid, nil
@@ -41,15 +40,15 @@ func LoadTaskYaml(ctx context.Context, c *client.Client, taskYaml []byte) (uid s
 // RegisterTaskFunctionFromYaml registers a service task with a task spec from YAML.
 // It first loads and parses the task YAML,
 // and then calls the RegisterTaskFunction method on the client object to register the task.
-func RegisterTaskFunctionFromYaml(ctx context.Context, c *client.Client, taskYaml []byte, fn task.ServiceFn) (string, error) {
-	yml, err := LoadSpecFromBytes(c, taskYaml)
+func RegisterTaskFunctionFromYaml(ctx context.Context, c *client.Client, taskYamlBytes []byte, fn task.ServiceFn) (string, error) {
+	taskSpec, err := LoadSpecFromBytes(c, taskYamlBytes)
 	if err != nil {
 		return "", fmt.Errorf("RegisterTaskFromYaml: %w", err)
 	}
-	if err := c.RegisterTaskFunction(ctx, yml, fn); err != nil {
+	if err := c.RegisterTaskFunction(ctx, taskSpec, fn); err != nil {
 		return "", fmt.Errorf("RegisterTaskYaml: %w", err)
 	}
-	uid, err := task2.CreateUID(yml)
+	uid, err := task2.CreateUID(taskSpec)
 	if err != nil {
 		return "", fmt.Errorf("RegisterTaskYaml: %w", err)
 	}
@@ -73,11 +72,11 @@ func LoadTaskFromYamlFile(ctx context.Context, cl *client.Client, yamlFile strin
 // It first loads and parses the task YAML,
 // and then calls the RegisterTaskFunction method on the client object to register the task function.
 func RegisterTaskFunctionFromYamlFile(ctx context.Context, c *client.Client, yamlFile string, fn task.ServiceFn) (string, error) {
-	sb, err := os.ReadFile(yamlFile)
+	yamlBytes, err := os.ReadFile(yamlFile)
 	if err != nil {
 		return "", fmt.Errorf("register task yaml file: %w", err)
 	}
-	uid, err := RegisterTaskFunctionFromYaml(ctx, c, sb, fn)
+	uid, err := RegisterTaskFunctionFromYaml(ctx, c, yamlBytes, fn)
 	if err != nil {
 		return "", fmt.Errorf("RegisterTaskFunctionFromYaml: %w", err)
 	}

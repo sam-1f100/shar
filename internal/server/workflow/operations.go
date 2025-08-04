@@ -5,9 +5,6 @@ import (
 	_ "embed"
 	errors2 "errors"
 	"fmt"
-	"log/slog"
-	"time"
-
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
@@ -30,6 +27,8 @@ import (
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
+	"log/slog"
+	"time"
 )
 
 // Ops is the interface for the Operations struct
@@ -582,10 +581,10 @@ func NoOpWorkFlowProcessMappingFn(_ context.Context, _ *model.Workflow, _ *model
 }
 
 // ServiceTaskConsumerFn defines the type of a function that ensures existence of a service task consumer
-type ServiceTaskConsumerFn func(ctx context.Context, id string) error
+type ServiceTaskConsumerFn func(ctx context.Context, taskSpec *model.TaskSpec) error
 
 // NoOpServiceTaskConsumerFn no op service task consumer fn
-func NoOpServiceTaskConsumerFn(_ context.Context, _ string) error {
+func NoOpServiceTaskConsumerFn(_ context.Context, _ *model.TaskSpec) error {
 	return nil
 }
 

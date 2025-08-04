@@ -89,6 +89,7 @@
 | retryBehaviour | DefaultTaskRetry | RetryBehaviour - the style and type of retry associated with a service task. |  -  |
 | isForCompensation | bool | IsForCompensation - this element is used for compensation activities. |   |
 | withinGateways | map[string]string | withinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
+| serviceTaskSetName | string | serviceTaskSetName is the unique identifier for a particular service task set |   |
 ### Targets
 
 | name | type | description | validation |
@@ -635,6 +636,7 @@
 | description | string | Description - a long description of the task. | arbitrary string |
 | labels | string | Labels - a list of searchable tags for the task. | arbitrary string |
 | extensionData | map[string]string | ExtensionData - a map of values that can be used by third party tools. | arbitrary string |
+| serviceTaskSetName | string | ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service. |   |
 ### TaskBehaviour
 
 | name | type | description | validation |
