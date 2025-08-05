@@ -5,6 +5,11 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+
 	"github.com/antchfx/xmlquery"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
@@ -13,10 +18,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"golang.org/x/exp/slices"
-	"io"
-	"os"
-	"strconv"
-	"strings"
 
 	"github.com/relvacode/iso8601"
 )
@@ -58,7 +59,6 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		}
 		msgXML := bpmnDoc.SelectElements("//bpmn:message")
 		errXML := bpmnDoc.SelectElements("//bpmn:error")
-		pr.Id = prXML.SelectAttr("id")
 		if err := parseProcess(bpmnDoc, wf, prXML, pr, msgXML, errXML, msgs, errs); err != nil {
 			return nil, fmt.Errorf("parse process: %w", err)
 		}
@@ -248,6 +248,7 @@ func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error 
 }
 
 func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, pr *model.Process, msgXML []*xmlquery.Node, errXML []*xmlquery.Node, msgs map[string]string, errs map[string]string) error {
+	pr.Id = prXML.SelectAttr("id")
 	if msgXML != nil {
 		if err := parseMessages(bpmnDoc, wf, msgXML, msgs); err != nil {
 			return fmt.Errorf("parse messages: %w", err)
@@ -639,12 +640,14 @@ func getCorrelation(messages []*model.Element, msg string) (string, error) {
 func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, el *model.Element, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
 	if i.Data == "subProcess" {
 		pr := &model.Process{
-			Elements: make([]*model.Element, 0),
+			SubProcess: true,
+			Elements:   make([]*model.Element, 0),
 		}
 		if err := parseProcess(doc, wf, i, pr, nil, nil, msgs, errs); err != nil {
 			return fmt.Errorf("parse process: %w", err)
 		}
-		el.Process = pr
+		wf.Process[pr.Id] = pr
+		el.Execute = pr.Id
 	}
 	return nil
 }

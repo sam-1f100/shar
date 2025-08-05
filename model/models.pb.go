@@ -2139,8 +2139,8 @@ type Element struct {
 	Version            *string                  `protobuf:"bytes,20,opt,name=version,proto3,oneof" json:"version,omitempty"`                                                                                     // Version - provides version information about a resource such as a task.
 	RetryBehaviour     *DefaultTaskRetry        `protobuf:"bytes,21,opt,name=retryBehaviour,proto3,oneof" json:"retryBehaviour,omitempty"`                                                                       // RetryBehaviour - the style and type of retry associated with a service task.
 	IsForCompensation  bool                     `protobuf:"varint,23,opt,name=isForCompensation,proto3" json:"isForCompensation,omitempty"`                                                                      // IsForCompensation - this element is used for compensation activities.
-	WithinGateways     map[string]string        `protobuf:"bytes,24,rep,name=withinGateways,proto3" json:"withinGateways,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
-	ServiceTaskSetName *string                  `protobuf:"bytes,25,opt,name=serviceTaskSetName,proto3,oneof" json:"serviceTaskSetName,omitempty"`                                                               // serviceTaskSetName is the unique identifier for a particular service task set
+	WithinGateways     map[string]string        `protobuf:"bytes,24,rep,name=withinGateways,proto3" json:"withinGateways,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // WithinGateways contains the convergentGateway element Ids that this particular element is on a branch of
+	ServiceTaskSetName *string                  `protobuf:"bytes,25,opt,name=serviceTaskSetName,proto3,oneof" json:"serviceTaskSetName,omitempty"`                                                               // ServiceTaskSetName is the unique identifier for a particular service task set
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }

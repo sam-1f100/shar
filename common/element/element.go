@@ -3,6 +3,7 @@ package element
 import (
 	"errors"
 	"fmt"
+
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -35,6 +36,8 @@ const (
 	TimerIntermediateCatchEvent = "timerIntermediateCatchEvent"
 	// UserTask - the name of the user task element type.
 	UserTask = "userTask"
+	// SubProcess - the name of the subprocess element type.
+	SubProcess = "subProcess"
 )
 
 // AttachLinkElementOutbounds for link throw events, attach the outbound flows
