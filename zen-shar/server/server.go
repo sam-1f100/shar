@@ -333,6 +333,7 @@ func (natserver *NatsServer) Listen() error {
 	natsOptions.Host = natserver.host
 	natsOptions.Port = natserver.port
 
+	slog.Info("NATS starting")
 	natsSvr, actualNatsPort := tryStartingNats(natsOptions, natserver.port, 1)
 
 	slog.Info("NATS started")
@@ -353,7 +354,7 @@ func tryStartingNats(natsOptions *server.Options, natsPort int, attempt int) (*s
 	//natsSvr.SetLogger(nl, true, false)
 
 	natsSvr.Start()
-	if natsSvr.ReadyForConnections(120 * time.Second) {
+	if natsSvr.ReadyForConnections(5 * time.Second) {
 		return natsSvr, natsPort
 	} else {
 		slog.Info("failed to start nats", "port", natsPort)
