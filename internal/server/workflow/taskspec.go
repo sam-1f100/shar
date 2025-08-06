@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
@@ -73,14 +74,18 @@ func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, str
 	var durableName string
 	var filterSubject string
 	ns := subj.GetNS(ctx)
+	operationalNS := ns
+	if spec.Behaviour != nil && spec.Behaviour.Global {
+		operationalNS = "*"
+	}
 
 	if spec.Metadata.ServiceTaskSetName == nil {
 		uid := spec.Metadata.Uid
 		durableName = task.ServiceTaskConsumerName(ns, uid)
-		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + uid
+		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, operationalNS) + "." + uid
 	} else {
 		durableName = task.ServiceTaskSetConsumerName(ns, *spec.Metadata.ServiceTaskSetName)
-		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *spec.Metadata.ServiceTaskSetName, "*")
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, operationalNS, *spec.Metadata.ServiceTaskSetName, "*")
 	}
 
 	return durableName, filterSubject
