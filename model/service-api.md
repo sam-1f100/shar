@@ -647,6 +647,7 @@
 | mock | bool | Mock this task as it has no concrete implementation. | boolean |
 | deprecated | bool | Deprecated task.  Workflows can not be executed that include this task. | boolean |
 | mockBehaviour | TaskMockBehaviours | MockBehaviour lists behaviours exhibited by the task when mocked. |  -  |
+| global | bool | Global indicates that this task should be available across namespaces. |   |
 ### TaskMockBehaviours
 
 | name | type | description | validation |
