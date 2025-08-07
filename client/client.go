@@ -98,6 +98,13 @@ func (c *jobClient) CreateTraceSpan(ctx context.Context, spanName string) (conte
 	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
 }
 
+func (c *jobClient) Namespace(ctx context.Context) string {
+	if v := ctx.Value(internal.ProxiedForNamespace); v != nil {
+		return v.(string)
+	}
+	return c.cl.ns
+}
+
 func slogWith(logger *slog.Logger, executionID, processInstanceID, activityID, jobID string) *slog.Logger {
 	return logger.With(
 		slog.String(keys.ExecutionID, executionID),
@@ -145,6 +152,13 @@ func (c *messageClient) LoggerWith(logger *slog.Logger) *slog.Logger {
 func (c *messageClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
 	tel := global_telemetry.Get(ctx)
 	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
+}
+
+func (c *messageClient) Namespace(ctx context.Context) string {
+	if v := ctx.Value(internal.ProxiedForNamespace); v != nil {
+		return v.(string)
+	}
+	return c.cl.ns
 }
 
 // Client implements a SHAR client capable of listening for service task activations, listening for Workflow Messages, and integrating with the API
