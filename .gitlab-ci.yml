@@ -82,6 +82,7 @@ test_stage:
       when: never
     - if: "$CI_PIPELINE_IID"
   script:
+    - echo "CI_API and CI_PROJ_ID ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
     - make ci-pipeline-test
   artifacts:
     when: always
