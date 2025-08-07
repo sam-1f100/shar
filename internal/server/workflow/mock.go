@@ -14,6 +14,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
@@ -54,6 +55,13 @@ func (c *jobClient) Logger() *slog.Logger {
 
 func (c *jobClient) LoggerWith(logger *slog.Logger) *slog.Logger {
 	return slogWith(logger, c.executionID, c.processInstanceID, c.activityID, c.jobID)
+}
+
+func (c *jobClient) Namespace(ctx context.Context) string {
+	if v := ctx.Value(internal.ProxiedForNamespace); v != nil {
+		return v.(string)
+	}
+	return ctx.Value(ctxkey.SharNamespace).(string)
 }
 
 func slogWith(logger *slog.Logger, executionID, processInstanceID, activityID, jobID string) *slog.Logger {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
@@ -11,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
@@ -47,6 +49,12 @@ func (to *TaskOperations) GetTaskSpecVersions(ctx context.Context, name string) 
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
+	if _, err := nsKVs.WfTaskSpecVer.Get(ctx, name); errors.Is(err, jetstream.ErrKeyNotFound) {
+		nsKVs, err = to.natsService.KvsFor(ctx, internal.GlobalNamespace)
+		if err != nil {
+			return nil, fmt.Errorf("get global KVs for ns %s: %w", ns, err)
+		}
+	}
 	tskVer := &model.TaskSpecVersions{}
 	if err := common.LoadObj(ctx, nsKVs.WfTaskSpecVer, name, tskVer); err != nil {
 		return nil, fmt.Errorf("opening task spec versions: %w", err)
@@ -62,6 +70,13 @@ func (to *TaskOperations) GetTaskSpecByUID(ctx context.Context, uid string) (*mo
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
+	if _, err := nsKVs.WfTaskSpec.Get(ctx, uid); errors.Is(err, jetstream.ErrKeyNotFound) {
+		nsKVs, err = to.natsService.KvsFor(ctx, internal.GlobalNamespace)
+		if err != nil {
+			return nil, fmt.Errorf("get global KVs for ns %s: %w", ns, err)
+		}
+	}
+
 	spec := &model.TaskSpec{}
 	if err := common.LoadObj(ctx, nsKVs.WfTaskSpec, uid, spec); err != nil {
 		return nil, fmt.Errorf("loading task spec: %w", err)
@@ -73,14 +88,18 @@ func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, str
 	var durableName string
 	var filterSubject string
 	ns := subj.GetNS(ctx)
+	operationalNS := ns
+	if spec.Behaviour != nil && spec.Behaviour.Global {
+		operationalNS = "*"
+	}
 
 	if spec.Metadata.ServiceTaskSetName == nil {
 		uid := spec.Metadata.Uid
 		durableName = task.ServiceTaskConsumerName(ns, uid)
-		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + uid
+		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, operationalNS) + "." + uid
 	} else {
 		durableName = task.ServiceTaskSetConsumerName(ns, *spec.Metadata.ServiceTaskSetName)
-		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *spec.Metadata.ServiceTaskSetName, "*")
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, operationalNS, *spec.Metadata.ServiceTaskSetName, "*")
 	}
 
 	return durableName, filterSubject
@@ -123,9 +142,17 @@ func (s *Operations) GetTaskSpecVersions(ctx context.Context, name string) (*mod
 // PutTaskSpec writes a task spec to the database.
 func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (string, error) {
 	ns := subj.GetNS(ctx)
+
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
+	}
+
+	if spec.Behaviour != nil && spec.Behaviour.Global {
+		nsKVs, err = s.natsService.KvsFor(ctx, internal.GlobalNamespace)
+		if err != nil {
+			return "", fmt.Errorf("get global KVs for ns %s: %w", ns, err)
+		}
 	}
 
 	uid, err := task.CreateUID(spec)
