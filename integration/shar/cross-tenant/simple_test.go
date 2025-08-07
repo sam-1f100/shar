@@ -9,6 +9,7 @@ import (
 
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 
@@ -19,6 +20,9 @@ import (
 )
 
 func TestSimple(t *testing.T) {
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -30,21 +34,23 @@ func TestSimple(t *testing.T) {
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
-	// Register a service task
+	// Register a service task with a client in a different namespace
 	d := &testSimpleHandlerDef{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}
-
-	taskId, err := support.RegisterTaskYamlFile(ctx, cl, "simple_test.yaml", d.integrationSimple)
+	client2 := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace("otherspace"))
+	err = client2.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
+	taskId, err := support.RegisterTaskYamlFile(ctx, client2, "simple_test.yaml", d.integrationSimple)
+	require.NoError(t, err)
+	err = client2.Listen(ctx)
+	require.NoError(t, err)
+
 	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
 	require.NoError(t, err)
-
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
 	require.NoError(t, err)
-
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
-
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
 	cons, err := js.Consumer(ctx, "WORKFLOW", "ServiceTask_"+ns+"_"+taskId)
