@@ -61,6 +61,7 @@ type ListServiceTaskOutput struct {
 	Tasks []*model.TaskSpec
 }
 
+// ServiceTaskUsageReportOutput is the output format for service task usage report.
 type ServiceTaskUsageReportOutput struct {
 	UsageReport *model.TaskSpecUsageReport
 }
