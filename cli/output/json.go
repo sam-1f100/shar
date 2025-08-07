@@ -123,3 +123,9 @@ func (c *Json) OutputServiceTasks(res []*model.TaskSpec) {
 	}
 	c.outJson(ret)
 }
+
+func (c *Json) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
+	c.outJson(ServiceTaskUsageReportOutput{
+		UsageReport: res,
+	})
+}
