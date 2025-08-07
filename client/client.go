@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"gitlab.com/shar-workflow/shar/common/header"
+	"gitlab.com/shar-workflow/shar/internal"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"go.opentelemetry.io/otel/sdk/resource"
 	"go.opentelemetry.io/otel/trace"
@@ -257,9 +259,11 @@ func (c *Client) Dial(ctx context.Context, natsURL string, opts ...ConnectOption
 			telemetry.NatsMsgToCtxWithSpanMiddleware(),
 		)
 	}
-
 	c.ReceiveMiddleware = append(c.ReceiveMiddleware, c.retryNotifier)
 
+	c.ReceiveMiddleware = append(c.ReceiveMiddleware,
+		c.namespaceProxy,
+	)
 	dialOptions := &ConnectOptions{}
 	opts = append(opts, WithNatsOption(nats.MaxReconnects(-1)))
 	for _, opt := range opts {
@@ -327,7 +331,7 @@ func (c *Client) DeprecateTaskSpec(ctx context.Context, name string) error {
 		Name: name,
 	}
 	res := &model.DeprecateServiceTaskResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIDeprecateServiceTask, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -635,7 +639,7 @@ func (c *Client) listen(ctx context.Context) error {
 func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState, log *slog.Logger) {
 	res := &model.HandleWorkflowFatalErrorResponse{}
 	req := &model.HandleWorkflowFatalErrorRequest{WorkflowState: state, HandlingStrategy: model.HandlingStrategy_Pause}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 
 	if err2 := api2.Call(ctx, c.txCon, messages.APIHandleWorkflowFatalError, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err2 != nil {
 		retErr := fmt.Errorf("handle workflow fatal error: %w", err2)
@@ -771,7 +775,7 @@ func (c *Client) GetTaskSpecVersions(ctx context.Context, name string) ([]string
 	defer span.End()
 	res := &model.GetTaskSpecVersionsResponse{}
 	req := &model.GetTaskSpecVersionsRequest{Name: name}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIGetTaskSpecVersions, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -785,7 +789,7 @@ func (c *Client) completeServiceTask(ctx context.Context, trackingID string, new
 	}
 	res := &model.CompleteServiceTaskResponse{}
 	req := &model.CompleteServiceTaskRequest{TrackingId: trackingID, Vars: ev, Compensating: compensating}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APICompleteServiceTask, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -799,7 +803,7 @@ func (c *Client) completeSendMessage(ctx context.Context, trackingID string, new
 	}
 	res := &model.CompleteSendMessageResponse{}
 	req := &model.CompleteSendMessageRequest{TrackingId: trackingID, Vars: ev}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APICompleteSendMessageTask, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -829,7 +833,7 @@ func (c *Client) LoadBPMNWorkflowFromBytes(ctx context.Context, loadParams LoadW
 
 func (c *Client) loadWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
 	res := &model.StoreWorkflowResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIStoreWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, &model.StoreWorkflowRequest{Workflow: wf}, res); err != nil {
 		return "", c.clientErr(ctx, err)
 	}
@@ -873,7 +877,7 @@ func (c *Client) GetWorkflowVersions(ctx context.Context, name string) ([]*model
 		Name: name,
 	}
 	res := &model.WorkflowVersion{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.WorkflowVersion, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIGetWorkflowVersions, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.WorkflowVersion) error {
 		result = append(result, val)
@@ -894,7 +898,7 @@ func (c *Client) GetWorkflow(ctx context.Context, id string) (*model.Workflow, e
 			Id: id,
 		}
 		res := &model.GetWorkflowResponse{}
-		ctx = subj.SetNS(ctx, c.ns)
+		ctx = c.setNS(ctx, c.ns)
 		if err := api2.Call(ctx, c.txCon, messages.APIGetWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 			return nil, c.clientErr(ctx, err)
 		}
@@ -916,7 +920,7 @@ func (c *Client) GetTaskSpecUsage(ctx context.Context, id string) (*model.TaskSp
 		Id: id,
 	}
 	res := &model.TaskSpecUsageReport{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIGetTaskSpecUsage, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -937,7 +941,7 @@ func (c *Client) cancelProcessInstanceWithError(ctx context.Context, processInst
 		State: model.CancellationState_errored,
 		Error: wfe,
 	}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APICancelProcessInstance, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -950,7 +954,7 @@ func (c *Client) ListExecution(ctx context.Context, name string) ([]*model.ListE
 	defer span.End()
 	req := &model.ListExecutionRequest{WorkflowName: name}
 	res := &model.ListExecutionItem{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListExecutionItem, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIListExecution, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.ListExecutionItem) error {
 		result = append(result, val)
@@ -988,7 +992,7 @@ func (c *Client) LaunchProcess(ctx context.Context, launchParams LaunchParams) (
 
 	req := &model.LaunchWorkflowRequest{ProcessId: launchParams.ProcessID, Vars: ev, Headers: b}
 	res := &model.LaunchWorkflowResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APILaunchProcess, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		er = c.clientErr(ctx, err)
 		return
@@ -1015,7 +1019,7 @@ func (c *Client) ListExecutableProcesses(ctx context.Context) ([]*model.ListExec
 	defer span.End()
 	req := &model.ListExecutableProcessesRequest{}
 	res := &model.ListExecutableProcessesItem{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListExecutableProcessesItem, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIListExecutableProcess, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.ListExecutableProcessesItem) error {
 		result = append(result, val)
@@ -1033,7 +1037,7 @@ func (c *Client) ListWorkflows(ctx context.Context) ([]*model.ListWorkflowRespon
 	defer span.End()
 	req := &model.ListWorkflowsRequest{}
 	res := &model.ListWorkflowResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListWorkflowResponse, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIListWorkflows, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.ListWorkflowResponse) error {
 		result = append(result, val)
@@ -1051,7 +1055,7 @@ func (c *Client) ListExecutionProcesses(ctx context.Context, id string) (*model.
 	defer span.End()
 	req := &model.ListExecutionProcessesRequest{Id: id}
 	res := &model.ListExecutionProcessesResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIListExecutionProcesses, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -1064,7 +1068,7 @@ func (c *Client) GetProcessInstanceStatus(ctx context.Context, id string) ([]*mo
 	defer span.End()
 	req := &model.GetProcessInstanceStatusRequest{Id: id}
 	res := &model.ProcessHistoryEntry{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 
 	result := make([]*model.ProcessHistoryEntry, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIGetProcessInstanceStatus, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.ProcessHistoryEntry) error {
@@ -1088,7 +1092,7 @@ func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars mo
 	}
 	req := &model.SendMessageRequest{Name: name, CorrelationKey: skey, Vars: b}
 	res := &model.SendMessageResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APISendMessage, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -1116,7 +1120,7 @@ func (c *Client) GetProcessHistory(ctx context.Context, processInstanceId string
 	defer span.End()
 	req := &model.GetProcessHistoryRequest{Id: processInstanceId}
 	res := &model.ProcessHistoryEntry{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ProcessHistoryEntry, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIGetProcessHistory, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.ProcessHistoryEntry) error {
 		result = append(result, val)
@@ -1134,7 +1138,7 @@ func (c *Client) GetFatalErrors(ctx context.Context, wfName string, workflowId s
 	defer span.End()
 	req := &model.GetFatalErrorRequest{WfName: wfName, WfId: workflowId, ExecutionId: executionId, ProcessInstanceId: processInstanceId}
 	res := &model.FatalError{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.FatalError, 0)
 	err := api2.CallReturnStream(ctx, c.txCon, messages.APIGetFatalErrors, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(fatalErr *model.FatalError) error {
 		result = append(result, fatalErr)
@@ -1159,7 +1163,7 @@ func (c *Client) clientLog(ctx context.Context, trackingID string, level slog.Le
 		Attributes: attrs,
 	}
 	res := &model.LogResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	vals := make([]any, 0)
 	for key, v := range attrs {
 		vals = append(vals, slog.String(key, v))
@@ -1177,7 +1181,7 @@ func (c *Client) GetJob(ctx context.Context, id string) (*model.WorkflowState, e
 	defer span.End()
 	req := &model.GetJobRequest{JobId: id}
 	res := &model.GetJobResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIGetJob, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -1193,7 +1197,7 @@ func (c *Client) GetServerVersion(ctx context.Context) (*version.Version, error)
 		CompatibleVersion: c.ExpectedCompatibleServerVersion.String(),
 	}
 	res := &model.GetVersionInfoResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.con, messages.APIGetVersionInfo, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, fmt.Errorf("get version info: %w", err)
 	}
@@ -1224,7 +1228,7 @@ func (c *Client) registerServiceTask(ctx context.Context, spec *model.TaskSpec) 
 		Spec: spec,
 	}
 	res := &model.RegisterTaskResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIRegisterTask, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return "", c.clientErr(ctx, err)
 	}
@@ -1239,7 +1243,7 @@ func (c *Client) GetTaskSpecByUID(ctx context.Context, uid string) (*model.TaskS
 		Uid: uid,
 	}
 	res := &model.GetTaskSpecResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIGetTaskSpec, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -1254,7 +1258,7 @@ func (c *Client) ListTaskSpecs(ctx context.Context, includeDeprecated bool) ([]*
 		IncludeDeprecated: includeDeprecated,
 	}
 	res := &model.ListTaskSpecUIDsResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIListTaskSpecUIDs, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -1279,7 +1283,7 @@ func (c *Client) ResolveWorkflow(ctx context.Context, workflow *model.Workflow) 
 		Workflow: workflow,
 	}
 	res := &model.ResolveWorkflowResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIResolveWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -1302,7 +1306,7 @@ func (c *Client) heartbeat(ctx context.Context) error {
 		Time: time.Now().UnixMilli(),
 	}
 	res := &model.HeartbeatResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIHeartbeat, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -1370,7 +1374,7 @@ func (c *Client) getCompensationVariables(ctx context.Context, processInstanceId
 	}
 	res2 := &model.GetCompensationOutputVariablesResponse{}
 
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIGetCompensationInputVariables, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req1, res1); err != nil {
 		return nil, nil, c.clientErr(ctx, err)
 	}
@@ -1434,7 +1438,7 @@ func (c *Client) GetProcessInstanceHeaders(ctx context.Context, processInstanceI
 		ProcessInstanceID: processInstanceID,
 	}
 	res := &model.GetProcessHeadersResponse{}
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIGetProcessInstanceHeaders, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return nil, c.clientErr(ctx, err)
 	}
@@ -1460,7 +1464,7 @@ func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId st
 	}
 	res := &model.RetryActivityResponse{}
 
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIRetry, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -1474,7 +1478,7 @@ func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName strin
 	req := &model.EnableWorkflowRequest{WorkflowName: workflowName}
 	res := &model.EnableWorkflowResponse{}
 
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIEnableWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -1488,9 +1492,24 @@ func (c *Client) DisableWorkflowExecution(ctx context.Context, workflowName stri
 	req := &model.DisableWorkflowRequest{WorkflowName: workflowName}
 	res := &model.DisableWorkflowResponse{}
 
-	ctx = subj.SetNS(ctx, c.ns)
+	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIDisableWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
 	return nil
+}
+
+func (c *Client) namespaceProxy(ctx context.Context, msg jetstream.Msg) (context.Context, error) {
+	msgNS := msg.Headers().Get(header.SharNamespace)
+	if msgNS != c.ns {
+		ctx = context.WithValue(ctx, internal.ProxiedForNamespace, msgNS)
+	}
+	return ctx, nil
+}
+
+func (c *Client) setNS(ctx context.Context, n string) context.Context {
+	if v := ctx.Value(internal.ProxiedForNamespace); v != nil {
+		return subj.SetNS(ctx, v.(string))
+	}
+	return subj.SetNS(ctx, n)
 }
