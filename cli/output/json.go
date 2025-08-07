@@ -124,6 +124,7 @@ func (c *Json) OutputServiceTasks(res []*model.TaskSpec) {
 	c.outJson(ret)
 }
 
+// OutputServiceTaskUsageReport returns a CLI service task usage report response in json format
 func (c *Json) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
 	c.outJson(ServiceTaskUsageReportOutput{
 		UsageReport: res,
