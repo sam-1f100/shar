@@ -19,6 +19,7 @@ type Method interface {
 	SetCmd(command *cobra.Command)
 	OutputAddTaskResult(taskID string)
 	OutputServiceTasks(res []*model.TaskSpec)
+	OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport)
 }
 
 // Current is the currently selected output method.
