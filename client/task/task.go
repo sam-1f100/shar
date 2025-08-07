@@ -2,9 +2,10 @@ package task
 
 import (
 	"context"
+	"log/slog"
+
 	"gitlab.com/shar-workflow/shar/model"
 	"go.opentelemetry.io/otel/trace"
-	"log/slog"
 )
 
 // JobClient represents a client that is sent to all service tasks to facilitate logging.
@@ -13,6 +14,7 @@ type JobClient interface {
 	OriginalVars() (input model.Vars, output model.Vars)
 	Headers(ctx context.Context) (map[string]string, error)
 	CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span)
+	Namespace(ctx context.Context) string
 }
 
 // LogClient represents a client which is capable of logging to the SHAR infrastructure.
@@ -30,6 +32,8 @@ type MessageClient interface {
 	// SendMessage sends a Workflow Message
 	SendMessage(ctx context.Context, name string, key any, vars model.Vars) error
 	Headers(ctx context.Context) (map[string]string, error)
+	CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span)
+	Namespace(ctx context.Context) string
 }
 
 // ServiceFn provides the signature for service task functions.
