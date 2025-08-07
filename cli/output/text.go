@@ -96,6 +96,29 @@ func (c *Text) OutputServiceTasks(res []*model.TaskSpec) {
 	}
 }
 
+// OutputServiceTaskUsageReport formats a CLI service task usage report response as plain text
+func (c *Text) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
+	fmt.Println("* WORKFLOWS referencing task")
+	for _, wfName := range res.Workflow {
+		fmt.Println(wfName)
+	}
+
+	fmt.Println("\n* PROCESSES referencing task")
+	for _, processId := range res.Process {
+		fmt.Println(processId)
+	}
+
+	fmt.Println("\n* active workflow ids referencing task")
+	for _, wfId := range res.ExecutingWorkflow {
+		fmt.Println(wfId)
+	}
+
+	fmt.Println("\n* active process instance ids referencing task")
+	for _, processInstanceId := range res.ExecutingProcessInstance {
+		fmt.Println(processInstanceId)
+	}
+}
+
 func readStringPtr(ptr *string) string {
 	if ptr == nil {
 		return ""
