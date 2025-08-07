@@ -33,7 +33,6 @@ func main() {
 		"KV_default_" + messages.KvVersion,
 		"KV_default_" + messages.KvDefinition,
 		"KV_default_" + messages.KvTelemetry,
-		"KV_default_" + messages.KvInstance,
 		"KV_default_" + messages.KvExecution,
 		"KV_default_" + messages.KvUserTask,
 		"KV_default_" + messages.KvOwnerName,
@@ -49,7 +48,8 @@ func main() {
 		"KV_default_" + messages.KvMessages,
 		"KV_default_" + messages.KvClients,
 		"KV_default_" + messages.KvUserTaskState,
-		"KV_MsgTx_default_continueMessage",
+		"KV_default_" + messages.KvWorkflowHistory,
+		"KV_default_" + messages.KvFatalError,
 	}
 	deletedStreamCount := 0
 	errDeletedStream := 0
