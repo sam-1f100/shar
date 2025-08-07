@@ -61,6 +61,11 @@ type ListServiceTaskOutput struct {
 	Tasks []*model.TaskSpec
 }
 
+// ServiceTaskUsageReportOutput is the output format for service task usage report.
+type ServiceTaskUsageReportOutput struct {
+	UsageReport *model.TaskSpecUsageReport
+}
+
 // ProcessStatusListOutput is the output format for displaying activities and tasks in a process.
 type ProcessStatusListOutput struct {
 	ItemType          string   `json:"itemType,omitempty"`
