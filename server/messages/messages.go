@@ -395,6 +395,7 @@ var (
 	// KvFatalError is the name of the key value store containing fatal errs.
 	KvFatalError = "WORKFLOW_FATAL_ERROR"
 	// KvUserTaskState represents the state of a user task within a workflow.
-	KvUserTaskState   = "WORKFLOW_TASK_STATE"
+	KvUserTaskState = "WORKFLOW_TASK_STATE"
+	// KvWorkflowHistory is the key value containing history
 	KvWorkflowHistory = "WORKFLOW_HISTORY"
 )
