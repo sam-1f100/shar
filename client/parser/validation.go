@@ -3,22 +3,28 @@ package parser
 import (
 	"context"
 	"fmt"
+	"maps"
+	"regexp"
+	"strconv"
+	"strings"
+
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/linter"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
-	"maps"
-	"regexp"
-	"strconv"
-	"strings"
 )
 
 func validModel(ctx context.Context, workflow *model.Workflow) error {
 	eng := &expression.ExprEngine{}
+	idCache := make(map[string]struct{})
 	// Iterate the processes
 	for _, process := range workflow.Process {
+		if _, ok := idCache[process.Id]; ok {
+			return fmt.Errorf("duplicate process id: %s", process.Id)
+		}
+		idCache[process.Id] = struct{}{}
 		// Check the name
 		if err := validName(process.Id); err != nil {
 			return fmt.Errorf("invalid process name: %w", err)

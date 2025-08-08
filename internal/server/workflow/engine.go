@@ -470,6 +470,10 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err := c.operations.startJob(ctx, subj.NS(messages.WorkflowJobLaunchExecute, subj.GetNS(ctx)), newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start message launch", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
+	case element.SubProcess:
+		if err := c.operations.startJob(ctx, subj.NS(messages.WorkflowJobLaunchExecute, subj.GetNS(ctx)), newState, el, traversal.Vars); err != nil {
+			return engineErr(ctx, "start message launch", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
+		}
 	case element.MessageIntermediateCatchEvent:
 		awaitMsg := common.CopyWorkflowState(newState)
 		awaitMsg.Execute = &el.Execute
@@ -761,7 +765,13 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 	if err != nil {
 		return fmt.Errorf("get process instance: %w", err)
 	}
-	if _, _, err := c.operations.LaunchWithParent(ctx, els[state.ElementId].Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId); err != nil {
+	el := els[state.ElementId]
+
+	var subProcessWorkflowID string
+	if el.Type == element.SubProcess {
+		subProcessWorkflowID = state.WorkflowId
+	}
+	if _, _, err := c.operations.LaunchWithParent(ctx, el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
 		return engineErr(ctx, "launch child workflow", &errors.ErrWorkflowFatal{Err: err})
 	}
 	return nil

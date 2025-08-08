@@ -229,8 +229,8 @@ message Element {
   optional string version = 20; // Version - provides version information about a resource such as a task.
   optional DefaultTaskRetry retryBehaviour = 21; // RetryBehaviour - the style and type of retry associated with a service task.
   bool isForCompensation = 23; // IsForCompensation - this element is used for compensation activities.
-  map<string, string> withinGateways = 24; // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
-  optional string serviceTaskSetName = 25; // serviceTaskSetName is the unique identifier for a particular service task set
+  map<string, string> withinGateways = 24; // WithinGateways contains the convergentGateway element Ids that this particular element is on a branch of
+  optional string serviceTaskSetName = 25; // ServiceTaskSetName is the unique identifier for a particular service task set
 }
 
 enum ThreadingType {

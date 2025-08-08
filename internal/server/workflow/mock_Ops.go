@@ -1434,9 +1434,9 @@ func (_c *MockOps_Launch_Call) RunAndReturn(run func(context.Context, string, []
 	return _c
 }
 
-// LaunchWithParent provides a mock function with given fields: ctx, processId, ID, vrs, headers, parentpiID, parentElID
-func (_m *MockOps) LaunchWithParent(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string) (string, string, error) {
-	ret := _m.Called(ctx, processId, ID, vrs, headers, parentpiID, parentElID)
+// LaunchWithParent provides a mock function with given fields: ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID
+func (_m *MockOps) LaunchWithParent(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string) (string, string, error) {
+	ret := _m.Called(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for LaunchWithParent")
@@ -1445,23 +1445,23 @@ func (_m *MockOps) LaunchWithParent(ctx context.Context, processId string, ID co
 	var r0 string
 	var r1 string
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string) (string, string, error)); ok {
-		return rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) (string, string, error)); ok {
+		return rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string) string); ok {
-		r0 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) string); ok {
+		r0 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string) string); ok {
-		r1 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) string); ok {
+		r1 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string) error); ok {
-		r2 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID)
+	if rf, ok := ret.Get(2).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) error); ok {
+		r2 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -1482,13 +1482,14 @@ type MockOps_LaunchWithParent_Call struct {
 //   - headers []byte
 //   - parentpiID string
 //   - parentElID string
-func (_e *MockOps_Expecter) LaunchWithParent(ctx interface{}, processId interface{}, ID interface{}, vrs interface{}, headers interface{}, parentpiID interface{}, parentElID interface{}) *MockOps_LaunchWithParent_Call {
-	return &MockOps_LaunchWithParent_Call{Call: _e.mock.On("LaunchWithParent", ctx, processId, ID, vrs, headers, parentpiID, parentElID)}
+//   - subProcessWorkflowID string
+func (_e *MockOps_Expecter) LaunchWithParent(ctx interface{}, processId interface{}, ID interface{}, vrs interface{}, headers interface{}, parentpiID interface{}, parentElID interface{}, subProcessWorkflowID interface{}) *MockOps_LaunchWithParent_Call {
+	return &MockOps_LaunchWithParent_Call{Call: _e.mock.On("LaunchWithParent", ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)}
 }
 
-func (_c *MockOps_LaunchWithParent_Call) Run(run func(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string)) *MockOps_LaunchWithParent_Call {
+func (_c *MockOps_LaunchWithParent_Call) Run(run func(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string)) *MockOps_LaunchWithParent_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(common.TrackingID), args[3].([]byte), args[4].([]byte), args[5].(string), args[6].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(common.TrackingID), args[3].([]byte), args[4].([]byte), args[5].(string), args[6].(string), args[7].(string))
 	})
 	return _c
 }
@@ -1498,7 +1499,7 @@ func (_c *MockOps_LaunchWithParent_Call) Return(_a0 string, _a1 string, _a2 erro
 	return _c
 }
 
-func (_c *MockOps_LaunchWithParent_Call) RunAndReturn(run func(context.Context, string, common.TrackingID, []byte, []byte, string, string) (string, string, error)) *MockOps_LaunchWithParent_Call {
+func (_c *MockOps_LaunchWithParent_Call) RunAndReturn(run func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) (string, string, error)) *MockOps_LaunchWithParent_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -89,8 +89,8 @@
 | version | string | Version - provides version information about a resource such as a task. |   |
 | retryBehaviour | DefaultTaskRetry | RetryBehaviour - the style and type of retry associated with a service task. |  -  |
 | isForCompensation | bool | IsForCompensation - this element is used for compensation activities. |   |
-| withinGateways | map[string]string | withinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
-| serviceTaskSetName | string | serviceTaskSetName is the unique identifier for a particular service task set |   |
+| withinGateways | map[string]string | WithinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
+| serviceTaskSetName | string | ServiceTaskSetName is the unique identifier for a particular service task set |   |
 ### Targets
 
 | name | type | description | validation |
