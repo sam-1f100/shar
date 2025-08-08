@@ -214,7 +214,6 @@ message Element {
   string execute = 5;  // Execute - describes the execution parameter,  This is used for different purposes depending on the type.
   Targets outbound = 6; // Outbound - a number of possible transitions to other state machine state elements.s
   optional string compensateWith = 22; // CompensateWith defines the element used for compensation.
-  Process process = 7; // Process - defines any subprocesses contained within this state machine.
   string msg = 8; // TODO: Document
   string candidates = 10; // Candidates - used for user related state machine types to define users that may complete the task.
   string candidateGroups = 11; // CandidateGroups - used for user related state machine types to define groups that may complete a task.

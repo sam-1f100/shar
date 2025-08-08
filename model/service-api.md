@@ -74,7 +74,6 @@
 | execute | string | Execute - describes the execution parameter,  This is used for different purposes depending on the type. |   |
 | outbound | Targets | Outbound - a number of possible transitions to other state machine state elements.s |  -  |
 | compensateWith | string | CompensateWith defines the element used for compensation. |   |
-| process | Process | Process - defines any subprocesses contained within this state machine. |  -  |
 | msg | string | TODO: Document |   |
 | candidates | string | Candidates - used for user related state machine types to define users that may complete the task. |   |
 | candidateGroups | string | CandidateGroups - used for user related state machine types to define groups that may complete a task. |   |

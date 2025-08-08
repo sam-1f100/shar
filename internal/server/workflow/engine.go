@@ -716,8 +716,12 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 			return fmt.Errorf("activity complete processor traversal attempt: %w", err)
 		}
 	}
-	switch state.ElementType {
-	case element.EndEvent, element.CompensateEndEvent:
+	var deadEnd bool
+	if el.Outbound == nil || len(el.Outbound.Target) == 0 {
+		deadEnd = true
+	}
+	switch {
+	case state.ElementType == element.EndEvent, state.ElementType == element.CompensateEndEvent, deadEnd:
 		if len(state.Id) > 2 {
 			jobID := common.TrackingID(state.Id).Ancestor(2)
 			// If we are a sub workflow then complete the parent job

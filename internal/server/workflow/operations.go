@@ -298,38 +298,65 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 		sp.End()
 	}()
 	var reterr error
-	var hasStartEvents bool
 
 	testVars := model2.NewServerVars()
 	if err := testVars.Decode(ctx, vrs); err != nil {
 		return fmt.Errorf("decode variables during launch: %w", err)
 	}
 
+	var parentEL *model.Element
+	if parentpiID != "" {
+		parentPI, err := c.GetProcessInstance(ctx, parentpiID)
+		if err != nil {
+			return fmt.Errorf("get parent process instance: %w", err)
+		}
+		parentWF, err := c.workflowOperations.GetWorkflow(ctx, parentPI.WorkflowId)
+		if err != nil {
+			return fmt.Errorf("get parent workflow: %w", err)
+		}
+		parentEL = common.SeekElement(parentWF, parentElID)
+	}
+
+	startPoints, err := calculateStartPoints(ctx, c.exprEngine, pr, parentEL, testVars)
+	if err != nil {
+		return fmt.Errorf("calculate process start points: %w", err)
+	}
+	fmt.Println("startpoints: ", startPoints)
+
 	// Test to see if all variables are present.
-	vErr := forEachStartElement(pr, func(el *model.Element) error {
-		hasStartEvents = true
-		if el.OutputTransform != nil {
-			for _, v := range el.OutputTransform {
-				evs, err := expression.GetVariables(ctx, c.exprEngine, v)
-				if err != nil {
-					return fmt.Errorf("extract variables from workflow during launch: %w", err)
+	for _, el := range startPoints {
+		if isStartElement(el.Type) {
+			if el.OutputTransform != nil {
+				for _, v := range el.OutputTransform {
+					evs, err := expression.GetVariables(ctx, c.exprEngine, v)
+					if err != nil {
+						return fmt.Errorf("extract variables from workflow during launch: %w", err)
+					}
+					for _, ev := range evs {
+						if _, ok := testVars.Vals[ev.Name]; !ok {
+							return fmt.Errorf("workflow expects variable '%s': %w", ev, errors.ErrExpectedVar)
+						}
+					}
 				}
-				for _, ev := range evs {
-					if _, ok := testVars.Vals[ev.Name]; !ok {
-						return fmt.Errorf("workflow expects variable '%s': %w", ev, errors.ErrExpectedVar)
+			}
+		} else {
+			if el.InputTransform != nil {
+				for _, v := range el.InputTransform {
+					evs, err := expression.GetVariables(ctx, c.exprEngine, v)
+					if err != nil {
+						return fmt.Errorf("extract variables from workflow during launch: %w", err)
+					}
+					for _, ev := range evs {
+						if _, ok := testVars.Vals[ev.Name]; !ok {
+							return fmt.Errorf("workflow expects variable '%s': %w", ev, errors.ErrExpectedVar)
+						}
 					}
 				}
 			}
 		}
-		return nil
-	})
-
-	if vErr != nil {
-		reterr = fmt.Errorf("initialize all workflow start events: %w", vErr)
-		return reterr
 	}
 
-	if hasStartEvents {
+	if len(startPoints) > 0 {
 
 		pi, err := c.createProcessInstance(ctx, executionId, parentpiID, parentElID, pr.Id, workflowName, wfID, headers)
 		if err != nil {
@@ -340,7 +367,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 		errs := make(chan error)
 
 		// for each start element, launch a workflow thread
-		startErr := forEachStartElement(pr, func(el *model.Element) error {
+		for _, el := range startPoints {
 			trackingID := ID.Push(pi.ProcessInstanceId).Push(ksuid.New().String())
 			exec := &model.WorkflowState{
 				ElementType: el.Type,
@@ -380,12 +407,8 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 				log.Error("publish initial traversal", "error", err)
 				return fmt.Errorf("publish initial traversal: %w", err)
 			}
-			return nil
-		})
-		if startErr != nil {
-			reterr = startErr
-			return reterr
 		}
+
 		// wait for all paths to be started
 		close(errs)
 		if err := <-errs; err != nil {
@@ -399,6 +422,66 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 		}
 	}
 	return nil
+}
+
+func isStartElement(t string) bool {
+	return t == element.StartEvent
+}
+
+func calculateStartPoints(ctx context.Context, engine expression.Engine, pr *model.Process, el *model.Element, testVars *model2.ServerVars) ([]*model.Element, error) {
+	var els []*model.Element
+	switch {
+	case pr.SubProcess:
+		startEls, err := getExecutableStartElements(ctx, engine, pr, el, testVars)
+		if err != nil {
+			return nil, fmt.Errorf("get executable start elements for subprocess: %w", err)
+		}
+		if len(els) > 0 {
+			els = startEls
+			break
+		}
+		calcStartEls, err := getCalculatedStartElements(ctx, engine, pr, el, testVars)
+		if err != nil {
+			return nil, fmt.Errorf("get calculated start elements: %w", err)
+		}
+		els = calcStartEls
+
+	default:
+		startEls, err := getExecutableStartElements(ctx, engine, pr, el, testVars)
+		if err != nil {
+			return nil, fmt.Errorf("get executable start elements: %w", err)
+		}
+		els = startEls
+	}
+	return els, nil
+}
+
+func getCalculatedStartElements(ctx context.Context, engine expression.Engine, pr *model.Process, el *model.Element, testVars *model2.ServerVars) ([]*model.Element, error) {
+	outgoing := make(map[string]struct{})
+	els := make([]*model.Element, 0)
+	for _, i := range pr.Elements {
+		if i.Outbound != nil {
+			for _, j := range i.Outbound.Target {
+				outgoing[j.Target] = struct{}{}
+			}
+		}
+	}
+	for _, i := range pr.Elements {
+		if _, ok := outgoing[i.Id]; !ok {
+			els = append(els, i)
+		}
+	}
+	return els, nil
+}
+
+func getExecutableStartElements(ctx context.Context, engine expression.Engine, pr *model.Process, el *model.Element, testVars *model2.ServerVars) ([]*model.Element, error) {
+	els := make([]*model.Element, 0)
+	for _, el := range pr.Elements {
+		if isStartElement(el.Type) {
+			els = append(els, el)
+		}
+	}
+	return els, nil
 }
 
 func (c *Operations) rollBackLaunch(ctx context.Context, e *model.Execution) {
@@ -415,19 +498,6 @@ func (c *Operations) rollBackLaunch(ctx context.Context, e *model.Execution) {
 	if err != nil {
 		log.Error("workflow fatally terminated, however the termination signal could not be sent", "error", err)
 	}
-}
-
-// forEachStartElement finds all start elements for a given process and executes a function on the element.
-func forEachStartElement(pr *model.Process, fn func(element *model.Element) error) error {
-	for _, i := range pr.Elements {
-		if i.Type == element.StartEvent {
-			err := fn(i)
-			if err != nil {
-				return fmt.Errorf("start event execution: %w", err)
-			}
-		}
-	}
-	return nil
 }
 
 // CancelProcessInstance cancels a workflow instance with a reason.
