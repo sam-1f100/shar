@@ -3,6 +3,7 @@ package servicetask
 import (
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/commands/servicetask/add"
+	"gitlab.com/shar-workflow/shar/cli/commands/servicetask/getusage"
 	"gitlab.com/shar-workflow/shar/cli/commands/servicetask/list"
 )
 
@@ -16,4 +17,5 @@ var Cmd = &cobra.Command{
 func init() {
 	Cmd.AddCommand(list.Cmd)
 	Cmd.AddCommand(add.Cmd)
+	Cmd.AddCommand(getusage.Cmd)
 }

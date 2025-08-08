@@ -776,6 +776,7 @@ message TaskBehaviour {
   bool mock = 3; // Mock this task as it has no concrete implementation. valid-value: boolean
   bool deprecated = 4; // Deprecated task.  Workflows can not be executed that include this task. valid-value: boolean
   TaskMockBehaviours mockBehaviour = 5; // MockBehaviour lists behaviours exhibited by the task when mocked.
+  bool global = 6; // Global indicates that this task should be available across namespaces.
 }
 
 message TaskMockBehaviours {
