@@ -1,10 +1,11 @@
 package output
 
 import (
-	"github.com/spf13/cobra"
-	"gitlab.com/shar-workflow/shar/model"
 	"io"
 	"os"
+
+	"github.com/spf13/cobra"
+	"gitlab.com/shar-workflow/shar/model"
 )
 
 // Method represents the output method
@@ -20,6 +21,8 @@ type Method interface {
 	OutputAddTaskResult(taskID string)
 	OutputServiceTasks(res []*model.TaskSpec)
 	OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport)
+	OutputDumpProcessInstance(history []*model.ProcessHistoryEntry)
+	OutputDumpExecutionHistory(history []*model.ProcessHistoryEntry)
 }
 
 // Current is the currently selected output method.
