@@ -2,6 +2,7 @@ package output
 
 import (
 	"encoding/json"
+
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -129,4 +130,14 @@ func (c *Json) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
 	c.outJson(ServiceTaskUsageReportOutput{
 		UsageReport: res,
 	})
+}
+
+// OutputDumpProcessInstance outputs a process instance's history
+func (c *Json) OutputDumpProcessInstance(history []*model.ProcessHistoryEntry) {
+	c.outJson(history)
+}
+
+// OutputDumpExecutionHistory outputs an execution's history
+func (c *Json) OutputDumpExecutionHistory(history []*model.ProcessHistoryEntry) {
+	c.outJson(history)
 }

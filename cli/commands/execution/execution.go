@@ -2,6 +2,7 @@ package execution
 
 import (
 	"github.com/spf13/cobra"
+	"gitlab.com/shar-workflow/shar/cli/commands/execution/dump"
 	"gitlab.com/shar-workflow/shar/cli/commands/execution/list"
 	"gitlab.com/shar-workflow/shar/cli/commands/execution/status"
 	"gitlab.com/shar-workflow/shar/cli/commands/process-instance/cancel"
@@ -18,4 +19,5 @@ func init() {
 	Cmd.AddCommand(list.Cmd)
 	Cmd.AddCommand(status.Cmd)
 	Cmd.AddCommand(cancel.Cmd)
+	Cmd.AddCommand(dump.Cmd)
 }
