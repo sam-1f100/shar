@@ -12,11 +12,14 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -53,6 +56,10 @@ func (s *natsHistoryStore) Delete(ctx context.Context, ns string, processInstanc
 		} else {
 			msg := nats.NewMsg(messages.WorkflowSystemHistoryArchive)
 			msg.Header.Add("KEY", k)
+			msg.Header.Add(header.SharNamespace, ns)
+			if spCtx := trace.SpanContextFromContext(ctx); spCtx.IsValid() {
+				msg.Header.Add("traceparent", telemetry.NewTraceParent(spCtx.TraceID(), spCtx.SpanID()))
+			}
 			msg.Data = item.Value()
 			if err := s.natsSvc.Conn.PublishMsg(msg); err != nil {
 				return fmt.Errorf("publish workflow history archive item: %w", err)
