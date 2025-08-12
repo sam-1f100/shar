@@ -7,6 +7,7 @@ streams:
         - WORKFLOW.System.Workflow.DisableLaunchAttempted
         - WORKFLOW.System.Process.Pause
         - WORKFLOW.System.Process.Error
+        - WORKFLOW.System.History.Archive
         - WORKFLOW.*.System.ProcessInstance.Create
         - WORKFLOW.*.System.Process.FatalError.*
         - WORKFLOW.*.State.Job.Abort.*
