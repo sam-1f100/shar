@@ -29,20 +29,82 @@ const consumerPrefix = "comp_plan_"
 // It returns an error if any step of the compensation process encounters an issue.
 func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) error {
 	ns := subj.GetNS(ctx)
-	wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
+
+	planSubject, err := s.createCompensationPlanConsumer(ctx, state, ns)
 	if err != nil {
-		return fmt.Errorf("get workflow: %w", err)
+		return fmt.Errorf("create compensation consumer: %w", err)
 	}
-	pr := wf.Process[state.ProcessId]
-	els := make(map[string]*model.Element)
-	common.IndexProcessElements(pr.Elements, els)
+
+	forCompensation, err := s.getHistoryItemsToCompensate(ctx, state, ns)
+	if err != nil {
+		return fmt.Errorf("get history items to compensate: %w", err)
+	}
+
+	err = s.publishCompensationPlan(forCompensation, planSubject, ns, err)
+	if err != nil {
+		return fmt.Errorf("publish compensation plan: %w", err)
+	}
+
+	state.State = model.CancellationState_compensating
+	if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowProcessCompensate, state); err != nil {
+		return fmt.Errorf("publish compensation state: %w", err)
+	}
+	return nil
+}
+
+func (s *Engine) publishCompensationPlan(forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string, err error) error {
+	length := len(forCompensation)
+	for i, v := range forCompensation {
+		msg := nats.NewMsg(planSubject)
+		msg.Header.Set(header.SharNamespace, ns)
+		msg.Header.Set("Step", strconv.Itoa(i))
+		msg.Header.Set("Steps", strconv.Itoa(length))
+		msg.Data, err = proto.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("marshal process history entry: %w", err)
+		}
+		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
+			return fmt.Errorf("publish compensation plan entry: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *Engine) getHistoryItemsToCompensate(ctx context.Context, state *model.WorkflowState, ns string) ([]*model.ProcessHistoryEntry, error) {
 	hist := make(chan *model.ProcessHistoryEntry)
 	errs := make(chan error, 1)
-	//ids := make([]string, 0)
+
 	go func() {
 		s.historyOperations.GetCompensable(ctx, ns, state.ProcessInstanceId, hist, errs)
 		close(errs)
 	}()
+
+	forCompensation := make([]*model.ProcessHistoryEntry, 0)
+
+	exit := false
+	for {
+		select {
+		case entry := <-hist:
+			forCompensation = append(forCompensation, entry)
+		case err := <-errs:
+			if err == nil {
+				exit = true
+				break
+			}
+			return nil, fmt.Errorf("get process history: %w", err)
+		}
+		if exit {
+			break
+		}
+	}
+
+	slices.SortFunc(forCompensation, func(a, b *model.ProcessHistoryEntry) int {
+		return int(b.WorkflowState.UnixTimeNano - a.WorkflowState.UnixTimeNano)
+	})
+	return forCompensation, nil
+}
+
+func (s *Engine) createCompensationPlanConsumer(ctx context.Context, state *model.WorkflowState, ns string) (string, error) {
 	stateID := common.TrackingID(state.Id)
 	planPrefix := subj.NS("WORKFLOW.%s.Compensate.", ns)
 	planSubject := planPrefix + stateID.ID()
@@ -61,52 +123,9 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		InactiveThreshold: 0, // May need changing to ensure eventual cleanup
 		MemoryStorage:     s.natsService.StorageType == jetstream.MemoryStorage,
 	}); err != nil {
-		return fmt.Errorf("create compensation consumer: %w", err)
+		return "", fmt.Errorf("create consumer: %w", err)
 	}
-
-	forCompensation := make([]*model.ProcessHistoryEntry, 0)
-
-	exit := false
-	for {
-		select {
-		case entry := <-hist:
-			forCompensation = append(forCompensation, entry)
-		case err := <-errs:
-			if err == nil {
-				exit = true
-				break
-			}
-			return fmt.Errorf("get process history: %w", err)
-		}
-		if exit {
-			break
-		}
-	}
-
-	slices.SortFunc(forCompensation, func(a, b *model.ProcessHistoryEntry) int {
-		return int(b.WorkflowState.UnixTimeNano - a.WorkflowState.UnixTimeNano)
-	})
-	length := len(forCompensation)
-	for i, v := range forCompensation {
-		msg := nats.NewMsg(planSubject)
-		msg.Header.Set(header.SharNamespace, ns)
-		msg.Header.Set("Step", strconv.Itoa(i))
-		msg.Header.Set("Steps", strconv.Itoa(length))
-		msg.Data, err = proto.Marshal(v)
-		if err != nil {
-			return fmt.Errorf("marshal process history entry: %w", err)
-		}
-		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
-			return fmt.Errorf("publish compensation plan entry: %w", err)
-		}
-	}
-
-	state.State = model.CancellationState_compensating
-
-	if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowProcessCompensate, state); err != nil {
-		return fmt.Errorf("publish compensation state: %w", err)
-	}
-	return nil
+	return planSubject, nil
 }
 
 func (s *Engine) processProcessCompensate(ctx context.Context) error {
