@@ -144,7 +144,6 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 		if err := cmsg.Ack(); err != nil {
 			return false, fmt.Errorf("ack compensation plan entry: %w", err)
 		}
-		ns := subj.GetNS(ctx)
 		jobExe := &model.ProcessHistoryEntry{}
 		if err := proto.Unmarshal(data, jobExe); err != nil {
 			return false, fmt.Errorf("get compensation history entry: %w", err)
@@ -178,12 +177,20 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			compensationJob.ExecuteVersion = *el.Version
 		}
 
+		ns := subj.GetNS(ctx)
 		if err := s.historyOperations.Record(ctx, ns, compensationJob, model.ProcessHistoryType_compensationCheckpoint); err != nil {
 			return false, fmt.Errorf("record compensation checkpoint: %w", err)
 		}
+
 		switch compensationJob.ElementType {
 		case element.ServiceTask:
-			jobSubject := subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + compensationJob.ExecuteVersion
+			var jobSubject string
+			if el.ServiceTaskSetName != nil {
+				jobSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *el.ServiceTaskSetName, *el.Version)
+			} else {
+				jobSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + compensationJob.ExecuteVersion
+			}
+
 			if err := s.operations.startJob(ctx, jobSubject, compensationJob, el, state.Vars); err != nil {
 				return false, fmt.Errorf("start job: %w", err)
 			}
