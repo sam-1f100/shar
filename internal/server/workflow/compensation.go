@@ -40,7 +40,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		return fmt.Errorf("get history items to compensate: %w", err)
 	}
 
-	err = s.publishCompensationPlan(forCompensation, planSubject, ns, err)
+	err = s.publishCompensationPlan(forCompensation, planSubject, ns)
 	if err != nil {
 		return fmt.Errorf("publish compensation plan: %w", err)
 	}
@@ -52,13 +52,14 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	return nil
 }
 
-func (s *Engine) publishCompensationPlan(forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string, err error) error {
+func (s *Engine) publishCompensationPlan(forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string) error {
 	length := len(forCompensation)
 	for i, v := range forCompensation {
 		msg := nats.NewMsg(planSubject)
 		msg.Header.Set(header.SharNamespace, ns)
 		msg.Header.Set("Step", strconv.Itoa(i))
 		msg.Header.Set("Steps", strconv.Itoa(length))
+		var err error
 		msg.Data, err = proto.Marshal(v)
 		if err != nil {
 			return fmt.Errorf("marshal process history entry: %w", err)
@@ -142,12 +143,10 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			return false, fmt.Errorf("get next plan step: %w", err)
 		}
 
-		wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
+		els, err := s.indexProcessElementsById(ctx, state.WorkflowId, state.ProcessId)
 		if err != nil {
-			return false, fmt.Errorf("get workflow: %w", err)
+			return false, fmt.Errorf("index process elements by id: %w", err)
 		}
-		els := make(map[string]*model.Element)
-		common.IndexProcessElements(wf.Process[state.ProcessId].Elements, els)
 
 		originalElement := els[planStep.WorkflowState.ElementId]
 		el := els[*originalElement.CompensateWith]
@@ -239,12 +238,10 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 	id := common.TrackingID(job.Id).Pop()
 	ns := subj.GetNS(ctx)
 
-	wf, err := s.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
+	els, err := s.indexProcessElementsById(ctx, job.WorkflowId, job.ProcessId)
 	if err != nil {
-		return fmt.Errorf("get workflow: %w", err)
+		return fmt.Errorf("index process elements by id: %w", err)
 	}
-	els := make(map[string]*model.Element, 0)
-	common.IndexProcessElements(wf.Process[job.ProcessId].Elements, els)
 
 	checkpoint, err := s.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
 	if err != nil {
@@ -297,4 +294,15 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 		}
 	}
 	return nil
+}
+
+func (e *Engine) indexProcessElementsById(ctx context.Context, workflowId string, processId string) (map[string]*model.Element, error) {
+	wf, err := e.workflowOperations.GetWorkflow(ctx, workflowId)
+	if err != nil {
+		return nil, fmt.Errorf("get workflow: %w", err)
+	}
+	els := make(map[string]*model.Element, 0)
+	common.IndexProcessElements(wf.Process[processId].Elements, els)
+
+	return els, nil
 }
