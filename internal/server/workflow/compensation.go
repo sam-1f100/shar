@@ -135,42 +135,24 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 		if err != nil {
 			return false, fmt.Errorf("unmarshal workflow state: %w", err)
 		}
+		id := common.TrackingID(state.Id)
+
+		stepNumber, totalNumSteps, planStep, err := s.getNextPlanStep(ctx, id)
+		if err != nil {
+			return false, fmt.Errorf("get next plan step: %w", err)
+		}
+
 		wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 		if err != nil {
 			return false, fmt.Errorf("get workflow: %w", err)
 		}
 		els := make(map[string]*model.Element)
 		common.IndexProcessElements(wf.Process[state.ProcessId].Elements, els)
-		id := common.TrackingID(state.Id)
-		consumer, err := s.natsService.Js.Consumer(ctx, "WORKFLOW", consumerPrefix+id.ID())
-		if err != nil {
-			return false, fmt.Errorf("get compensation consumer: %w", err)
-		}
-		cmsgs, err := consumer.Fetch(1)
-		if err != nil {
-			return false, fmt.Errorf("get compensation plan entry: %w", err)
-		}
-		cmsg := <-cmsgs.Messages()
-		data := cmsg.Data()
-		step, err := strconv.Atoi(cmsg.Headers().Get("Step"))
-		if err != nil {
-			return false, fmt.Errorf("get compensation step: %w", err)
-		}
-		steps, err := strconv.Atoi(cmsg.Headers().Get("Steps"))
-		if err != nil {
-			return false, fmt.Errorf("get total compensation steps: %w", err)
-		}
-		if err := cmsg.Ack(); err != nil {
-			return false, fmt.Errorf("ack compensation plan entry: %w", err)
-		}
-		jobExe := &model.ProcessHistoryEntry{}
-		if err := proto.Unmarshal(data, jobExe); err != nil {
-			return false, fmt.Errorf("get compensation history entry: %w", err)
-		}
-		originalElement := els[jobExe.WorkflowState.ElementId]
+
+		originalElement := els[planStep.WorkflowState.ElementId]
 		el := els[*originalElement.CompensateWith]
 		compensationJob := &model.WorkflowState{
-			WorkflowId:        jobExe.WorkflowState.WorkflowId,
+			WorkflowId:        planStep.WorkflowState.WorkflowId,
 			ElementId:         el.Id,
 			ElementType:       el.Type,
 			ElementName:       el.Name,
@@ -184,13 +166,13 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			ProcessId:         state.ProcessId,
 			ProcessInstanceId: state.ProcessInstanceId,
 			Compensation: &model.Compensation{
-				Step:          int64(step),
-				TotalSteps:    int64(steps),
-				ForTrackingId: common.TrackingID(jobExe.WorkflowState.Id).ID(),
+				Step:          int64(stepNumber),
+				TotalSteps:    int64(totalNumSteps),
+				ForTrackingId: common.TrackingID(planStep.WorkflowState.Id).ID(),
 			},
 		}
-		if jobExe.WorkflowState.ExecutionId != "" {
-			compensationJob.ExecutionId = jobExe.WorkflowState.ExecutionId
+		if planStep.WorkflowState.ExecutionId != "" {
+			compensationJob.ExecutionId = planStep.WorkflowState.ExecutionId
 		}
 		if el.Version != nil {
 			compensationJob.ExecuteVersion = *el.Version
@@ -214,7 +196,6 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 				return false, fmt.Errorf("start job: %w", err)
 			}
 		}
-		//err := s.startJob(ctx,subj.NS(messages.job))
 		return true, nil
 	}, nil)
 	if err != nil {
@@ -223,19 +204,52 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 	return nil
 }
 
+func (s *Engine) getNextPlanStep(ctx context.Context, id common.TrackingID) (int, int, *model.ProcessHistoryEntry, error) {
+	consumer, err := s.natsService.Js.Consumer(ctx, "WORKFLOW", consumerPrefix+id.ID())
+	if err != nil {
+		return 0, 0, nil, fmt.Errorf("get compensation consumer: %w", err)
+	}
+	cmsgs, err := consumer.Fetch(1)
+	if err != nil {
+		return 0, 0, nil, fmt.Errorf("get compensation plan entry: %w", err)
+	}
+	cmsg := <-cmsgs.Messages()
+
+	step, err := strconv.Atoi(cmsg.Headers().Get("Step"))
+	if err != nil {
+		return 0, 0, nil, fmt.Errorf("get compensation step: %w", err)
+	}
+	steps, err := strconv.Atoi(cmsg.Headers().Get("Steps"))
+	if err != nil {
+		return 0, 0, nil, fmt.Errorf("get total compensation steps: %w", err)
+	}
+	if err := cmsg.Ack(); err != nil {
+		return 0, 0, nil, fmt.Errorf("ack compensation plan entry: %w", err)
+	}
+
+	planStep := &model.ProcessHistoryEntry{}
+	data := cmsg.Data()
+	if err := proto.Unmarshal(data, planStep); err != nil {
+		return 0, 0, nil, fmt.Errorf("get compensation history entry: %w", err)
+	}
+	return step, steps, planStep, nil
+}
+
 func (s *Engine) compensationJobComplete(ctx context.Context, job *model.WorkflowState) error {
 	id := common.TrackingID(job.Id).Pop()
 	ns := subj.GetNS(ctx)
-	checkpoint, err := s.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
-	if err != nil {
-		return fmt.Errorf("get compensation checkpoint: %w", err)
-	}
+
 	wf, err := s.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("get workflow: %w", err)
 	}
 	els := make(map[string]*model.Element, 0)
 	common.IndexProcessElements(wf.Process[job.ProcessId].Elements, els)
+
+	checkpoint, err := s.historyOperations.GetItem(ctx, ns, job.ProcessInstanceId, id.ID(), model.ProcessHistoryType_compensationCheckpoint)
+	if err != nil {
+		return fmt.Errorf("get compensation checkpoint: %w", err)
+	}
 
 	if err := vars.OutputVars(ctx, s.exprEngine, job.Vars, &checkpoint.WorkflowState.Vars, els[job.ElementId].OutputTransform); err != nil {
 		return fmt.Errorf("transform output vars: %w", err)
