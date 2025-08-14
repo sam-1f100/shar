@@ -1,0 +1,42 @@
+version: "1.0"
+kind: ServiceTask
+metadata:
+  type: MockSvcTaskSetTwo
+  version: "0.1"
+  short: Mock service task two in set
+  description: A mock service task for ServiceTaskSet integration tests
+  labels:
+  - test
+  - mock
+  - servicetaskset
+  serviceTaskSetName: MockServiceTaskSet
+behaviour:
+  defaultRetry:
+    number: 30
+    strategy: 30000
+    initMilli: 30000
+    intervalMilli: 10000
+    maxMilli: 120000
+    defaultExceeded:
+      action: 3
+  estimatedMaxDuration: 2343255
+  mock: true
+  mockBehaviour:
+    errorCodeExpr: ""
+    fatalErrorExpr: false
+parameters:
+  input:
+  - name: carried
+    short: carried value
+    description: A test value to check that workflow variables are carried across.
+    type: int
+    mandatory: true
+    validateExpr: =param["number"] matches "[0-9]*"
+    example: = 0
+  output:
+  - name: mockTaskTwoVar
+    short: Mock task two output
+    description: A string output value from mock task two
+    type: string
+    mandatory: true
+    example: = "mockTaskTwoOut"

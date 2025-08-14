@@ -48,7 +48,7 @@ func TestCompensate(t *testing.T) {
 	require.NoError(t, err)
 
 	// Load BPMN workflow
-	b, err := os.ReadFile("../../../testdata/_compensate.bpmn")
+	b, err := os.ReadFile("../../../testdata/compensate.bpmn")
 	require.NoError(t, err)
 
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "Compensator", WorkflowBPMN: b})
@@ -60,11 +60,10 @@ func TestCompensate(t *testing.T) {
 
 	// Launch the workflow
 	launchVars := model.NewVars()
-	launchVars.SetInt64("_compensate", 1)
+	launchVars.SetInt64("compensate", 1)
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Compensator", Vars: launchVars})
 	require.NoError(t, err)
 
-	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
