@@ -24,7 +24,8 @@ func TestMultiWorkflow(t *testing.T) {
 	handlers := &testMultiworkflowMessagingHandlerDef{t: t, finished: make(chan struct{})}
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -59,11 +60,11 @@ func TestMultiWorkflow(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
 	require.NoError(t, err)
+
 	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	n := 100
 	mx := sync.Mutex{}
 	instances := make(map[string]struct{})

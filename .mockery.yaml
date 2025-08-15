@@ -1,4 +1,7 @@
 with-expecter: True
+resolve-type-alias: False
+disable-version-string: True
+issue-845-fix: True
 inpackage: True
 dir: "{{.InterfaceDir}}"
 mockname: "Mock{{.InterfaceName}}"
@@ -11,6 +14,9 @@ packages:
       recursive: True
   gitlab.com/shar-workflow/shar/common/cache:
     Backend:
+      recursive: True
+  gitlab.com/shar-workflow/shar/server/services/natz:
+    PublishOpt:
       recursive: True
   gitlab.com/shar-workflow/shar/internal/server/workflow:
     Ops:

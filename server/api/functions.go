@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/hashicorp/go-version"
 	"github.com/vmihailenco/msgpack/v5"
 	"gitlab.com/shar-workflow/shar/common"
@@ -17,8 +20,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"strings"
-	"time"
 )
 
 func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.GetProcessInstanceStatusRequest, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
@@ -28,8 +29,8 @@ func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.Get
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.GetActiveEntries(ctx, req.Id, wch, errs)
-
+	ns := subj.GetNS(ctx)
+	s.historyOperations.GetActiveStates(ctx, ns, req.Id, wch, errs)
 }
 
 func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListExecutionProcessesRequest) (*model.ListExecutionProcessesResponse, error) {
@@ -50,7 +51,7 @@ func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsReq
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.ListWorkflows(ctx, res, errs)
+	s.workflowOperations.ListWorkflows(ctx, res, errs)
 }
 
 func (s *Endpoints) listUserTasks(ctx context.Context, req *model.ListUserTasksRequest, res chan<- *model.ListUserTasksResponse, errs chan<- error) {
@@ -67,7 +68,6 @@ func (s *Endpoints) saveUsertask(ctx context.Context, req *model.SaveUserTaskReq
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
-	fmt.Println("SAVE!!!!", req.Id)
 	if err := s.operations.SaveUserTask(ctx, req.Id, req.Vars, req.Overwrite); err != nil {
 		return nil, fmt.Errorf("save user task: %w", err)
 	}
@@ -79,7 +79,6 @@ func (s *Endpoints) openUsertask(ctx context.Context, req *model.OpenUserTaskReq
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
-	fmt.Println("OPEN!!!!", req.Id)
 	state, err := s.operations.OpenUserTask(ctx, req.Id, ctx.Value(ctxkey.SharUser).(string))
 	if err != nil {
 		return nil, fmt.Errorf("open user task: %w", err)
@@ -208,7 +207,7 @@ func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRe
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize complete user task: %w", err2)
 	}
-	res, err := s.operations.LoadWorkflow(ctx, wf.Workflow)
+	res, err := s.workflowOperations.LoadWorkflow(ctx, wf.Workflow)
 	if err != nil {
 		return nil, fmt.Errorf("store workflow: %w", err)
 	}
@@ -236,6 +235,7 @@ func (s *Endpoints) cancelProcessInstance(ctx context.Context, req *model.Cancel
 	state := &model.WorkflowState{
 		ExecutionId:       instance.ExecutionId,
 		ProcessInstanceId: instance.ProcessInstanceId,
+		ProcessId:         instance.ProcessId,
 		State:             req.State,
 		Error:             req.Error,
 	}
@@ -289,7 +289,7 @@ func (s *Endpoints) getUserTask(ctx context.Context, req *model.GetUserTaskReque
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 	}
-	wf, err := s.operations.GetWorkflow(ctx, job.WorkflowId)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
 	if err != nil {
 		return nil, fmt.Errorf("get user task failed to get workflow: %w", err)
 	}
@@ -322,7 +322,7 @@ func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkf
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 		return
 	}
-	s.operations.StreamWorkflowVersions(ctx, req.Name, wch, errs)
+	s.workflowOperations.StreamWorkflowVersions(ctx, req.Name, wch, errs)
 }
 
 func (s *Endpoints) getWorkflow(ctx context.Context, req *model.GetWorkflowRequest) (*model.GetWorkflowResponse, error) {
@@ -330,7 +330,7 @@ func (s *Endpoints) getWorkflow(ctx context.Context, req *model.GetWorkflowReque
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 	}
-	ret, err := s.operations.GetWorkflow(ctx, req.Id)
+	ret, err := s.workflowOperations.GetWorkflow(ctx, req.Id)
 	if err != nil {
 		return nil, fmt.Errorf("get workflow: %w", err)
 	}
@@ -343,7 +343,8 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 		return
 	}
-	s.operations.GetProcessHistory(ctx, req.Id, wch, errs)
+	ns := subj.GetNS(ctx)
+	s.historyOperations.Get(ctx, ns, req.Id, wch, errs)
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
@@ -415,12 +416,12 @@ func validateGetFatalErrorRequest(req *model.GetFatalErrorRequest) error {
 }
 
 func (s *Endpoints) retryActivity(ctx context.Context, req *model.RetryActivityRequest) (*model.RetryActivityResponse, error) {
-	ctx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowState.WorkflowName)
+	ctx, _, err := s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId)
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	if err := s.operations.RetryActivity(ctx, req.WorkflowState); err != nil {
+	if err := s.operations.RetryActivity(ctx, req.ProcessInstanceId, req.ElementId, req.Vars, req.PriorElementId); err != nil {
 		return nil, fmt.Errorf("failed retrying activity: %w", err)
 	}
 	return &model.RetryActivityResponse{}, nil
@@ -451,15 +452,16 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 }
 
 func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskRequest) (*model.RegisterTaskResponse, error) {
+	log := logx.FromContext(ctx)
 	ctx, err2 := s.auth.authForNonWorkflow(ctx)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
 	}
 
 	if err := validation.ValidateTaskSpec(req.Spec); err != nil {
-		return nil, fmt.Errorf("validaet service task: %w", err)
+		return nil, fmt.Errorf("validate service task: %w", err)
 	}
-
+	log.Info("TEST1")
 	uid, err := s.operations.PutTaskSpec(ctx, req.Spec)
 
 	if err != nil {
@@ -587,7 +589,7 @@ func (s *Endpoints) disableWorkflow(ctx context.Context, req *model.DisableWorkf
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.operations.DisableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.DisableWorkflow(authCtx, req.WorkflowName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to disable workflow: %w", err)
 	}
@@ -601,7 +603,7 @@ func (s *Endpoints) enableWorkflow(ctx context.Context, req *model.EnableWorkflo
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.operations.EnableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.EnableWorkflow(authCtx, req.WorkflowName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to enable workflow: %w", err)
 	}

@@ -5,14 +5,18 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/model"
 	"log/slog"
 	"maps"
 	"math/big"
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/internal"
+	"gitlab.com/shar-workflow/shar/model"
 
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
@@ -74,8 +78,8 @@ func updateKV(ctx context.Context, wf jetstream.KeyValue, k string, msg proto.Me
 // Save saves a value to a key value store
 func Save(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) error {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "Set KV", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.String("val", string(v)))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "Set KV: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	if _, err := wf.Put(ctx, k, v); err != nil {
 		return fmt.Errorf("save kv: %w", err)
@@ -86,8 +90,8 @@ func Save(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) error 
 // Create saves a value to a key value store erroring if the key is present
 func Create(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) error {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "Create KV", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.String("val", string(v)))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "Create KV "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", string(v)))
 	}
 	if _, err := wf.Create(ctx, k, v); err != nil {
 		return fmt.Errorf("create kv: %w", err)
@@ -98,8 +102,8 @@ func Create(ctx context.Context, wf jetstream.KeyValue, k string, v []byte) erro
 // Load loads a value from a key value store
 func Load(ctx context.Context, wf jetstream.KeyValue, k string) ([]byte, error) {
 	log := logx.FromContext(ctx)
-	if log.Enabled(ctx, errors2.VerboseLevel) {
-		log.Log(ctx, errors2.VerboseLevel, "get KV", slog.Any("bucket", wf.Bucket()), slog.String("key", k))
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "get KV: "+wf.Bucket(), slog.Any("bucket", wf.Bucket()), slog.String("key", k))
 	}
 	b, err := wf.Get(ctx, k)
 	if err == nil {
@@ -108,11 +112,24 @@ func Load(ctx context.Context, wf jetstream.KeyValue, k string) ([]byte, error) 
 	return nil, fmt.Errorf("load value from KV: %w", err)
 }
 
+// History gets the history for a key value store
+func History(ctx context.Context, wf jetstream.KeyValue, k string) ([]jetstream.KeyValueEntry, error) {
+	log := logx.FromContext(ctx)
+	if log.Enabled(ctx, errors2.TraceLevel) {
+		log.Log(ctx, errors2.TraceLevel, "history KV", slog.Any("bucket", wf.Bucket()), slog.String("key", k))
+	}
+	historyForKey, err := wf.History(ctx, k)
+	if err == nil {
+		return historyForKey, nil
+	}
+	return nil, fmt.Errorf("history KV for key '%s': %w", k, err)
+}
+
 // SaveObj save a protobuf message to a key value store
 func SaveObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "save KV object", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "save KV object: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	b, err := proto.Marshal(v)
 	if err == nil {
@@ -125,7 +142,7 @@ func SaveObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Messa
 func CreateObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "create KV object", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "create KV object: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	b, err := proto.Marshal(v)
 	if err == nil {
@@ -138,7 +155,7 @@ func CreateObj(ctx context.Context, wf jetstream.KeyValue, k string, v proto.Mes
 func LoadObj(ctx context.Context, kvStore jetstream.KeyValue, k string, v proto.Message) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "load KV object", slog.String("bucket", kvStore.Bucket()), slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "load KV object: "+kvStore.Bucket(), slog.String("bucket", kvStore.Bucket()), slog.String("key", k), slog.Any("val", v))
 	}
 	kv, err := Load(ctx, kvStore, k)
 	if err != nil {
@@ -154,7 +171,7 @@ func LoadObj(ctx context.Context, kvStore jetstream.KeyValue, k string, v proto.
 func UpdateObj[T proto.Message](ctx context.Context, wf jetstream.KeyValue, k string, msg T, updateFn func(v T) (T, error)) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "update KV object", slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("fn", reflect.TypeOf(updateFn)))
+		log.Log(ctx, errors2.TraceLevel, "update KV object: "+wf.Bucket(), slog.String("bucket", wf.Bucket()), slog.String("key", k), slog.Any("fn", reflect.TypeOf(updateFn)))
 	}
 	if oldk, err := wf.Get(ctx, k); errors.Is(err, jetstream.ErrKeyNotFound) || (err == nil && oldk.Value() == nil) {
 		if err := SaveObj(ctx, wf, k, msg); err != nil {
@@ -252,28 +269,27 @@ func EnsureBucket(ctx context.Context, js jetstream.JetStream, storageType jetst
 }
 
 // Process processes messages from a nats consumer and executes a function against each one.
-func Process(ctx context.Context, js jetstream.JetStream, streamName string, traceName string, closer chan struct{}, subject string, durable string, concurrency int, middleware []middleware.Receive, fn func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error), signalFatalErrFn func(ctx context.Context, state *model.WorkflowState, log *slog.Logger), opts ...ProcessOption) error {
+func Process(ctx context.Context, js jetstream.JetStream, streamName string, traceName string, closer chan struct{}, subject string, durableConsumerName string, concurrency int, middleware []middleware.Receive, fn func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error), signalFatalErrFn func(ctx context.Context, state *model.WorkflowState, log *slog.Logger), opts ...ProcessOption) error {
 	processOpt := &ProcessOpts{}
 	for _, i := range opts {
 		i.Set(processOpt)
 	}
 	log := logx.FromContext(ctx)
-
 	receivers := make([]jetstream.MessagesContext, 0, concurrency)
 
 	for i := 0; i < concurrency; i++ {
 		// shared js.Consumer and consumer.Messages per unit of concurrency fails
 		// shared js.Consumer and shared consumer.Messages works
 		// js.Consumer and consumer.Messages per unit of concurrency works
-		consumer, err := js.Consumer(ctx, streamName, durable)
+		consumer, err := js.Consumer(ctx, streamName, durableConsumerName)
 		if err != nil {
-			return fmt.Errorf("check durable consumer '%s'present: %w", durable, err)
+			return fmt.Errorf("check durable consumer '%s'present: %w", durableConsumerName, err)
 		}
-		if durable != "" {
-			if !strings.HasPrefix(durable, "ServiceTask_") {
+		if durableConsumerName != "" {
+			if !strings.HasPrefix(durableConsumerName, "ServiceTask_") {
 				conInfo, err := consumer.Info(ctx)
 				if err != nil || conInfo.Config.Durable == "" {
-					return fmt.Errorf("durable consumer '%s' is not explicity configured", durable)
+					return fmt.Errorf("durable consumer '%s' is not explicity configured", durableConsumerName)
 				}
 			}
 		}
@@ -302,9 +318,13 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					log.Error("message fetch error", "error", err)
 					continue
 				}
+
 				ctx, err := header.FromMsgHeaderToCtx(ctx, m.Headers())
-				if x := m.Headers().Get(header.SharNamespace); x == "" {
-					log.Error("message without namespace", slog.Any("subject", m.Subject))
+				sharNamespaceHeader := m.Headers().Get(header.SharNamespace)
+				embargo := m.Headers().Get(internal.EmbargoNatsHeader)
+
+				if x := sharNamespaceHeader; x == "" {
+					log.Error("message without namespace", slog.Any("subject", m.Subject()))
 					if err := m.Ack(); err != nil {
 						log.Error("processing failed to ack", "error", err)
 					}
@@ -318,7 +338,7 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					continue
 				}
 				//          log.Debug("Process:"+traceName, slog.String("subject", msg[0].Subject))
-				if embargo := m.Headers().Get("embargo"); embargo != "" && embargo != "0" {
+				if embargo != "" && embargo != "0" {
 					e, err := strconv.Atoi(embargo)
 					if err != nil {
 						log.Error("bad embargo value", "error", err)
@@ -332,10 +352,15 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 						continue
 					}
 				}
+				var service = "anonymous"
+				if svc := ctx.Value(ctxkey.Service); svc != nil {
+					service = svc.(string)
+				}
+				executeCtx, executeLog := logx.NatsMessageLoggingEntrypoint(context.WithValue(context.Background(), ctxkey.Service, service), "server", m.Headers())
 
-				executeCtx, executeLog := logx.NatsMessageLoggingEntrypoint(context.Background(), "server", m.Headers())
 				executeCtx = header.Copy(ctx, executeCtx)
-				executeCtx = subj.SetNS(executeCtx, m.Headers().Get(header.SharNamespace))
+
+				executeCtx = subj.SetNS(executeCtx, sharNamespaceHeader)
 
 				for _, i := range middleware {
 					var err error
@@ -504,7 +529,7 @@ func SaveLarge(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.Ke
 func SaveLargeObj(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.KeyValue, k string, v proto.Message, opt ...nats.ObjectOpt) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "save object", slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "save object to store", slog.String("key", k), slog.Any("val", v))
 	}
 	b, err := proto.Marshal(v)
 	if err == nil {
@@ -517,7 +542,7 @@ func SaveLargeObj(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream
 func LoadLargeObj(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.KeyValue, k string, v proto.Message, opt ...jetstream.GetObjectOpt) error {
 	log := logx.FromContext(ctx)
 	if log.Enabled(ctx, errors2.TraceLevel) {
-		log.Log(ctx, errors2.TraceLevel, "load object", slog.String("key", k), slog.Any("val", v))
+		log.Log(ctx, errors2.TraceLevel, "load object from store", slog.String("key", k), slog.Any("val", v))
 	}
 	doc, err := LoadLarge(ctx, ds, mutex, k, opt...)
 	if err != nil {
@@ -597,6 +622,7 @@ func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstrea
 func PublishObj(ctx context.Context, conn NatsConn, subject string, prot proto.Message, middlewareFn func(*nats.Msg) error) error {
 	msg := nats.NewMsg(subject)
 	b, err := proto.Marshal(prot)
+	msg.Header.Add("Type", reflect.TypeOf(prot).String())
 	if err != nil {
 		return fmt.Errorf("serialize proto: %w", err)
 	}
@@ -906,4 +932,211 @@ func SafeDelete(ctx context.Context, kv jetstream.KeyValue, key string) error {
 		return fmt.Errorf("delete last revision: %w", err)
 	}
 	return nil
+}
+
+var waitGroupOnce sync.Once
+
+type waitgroupOpts struct {
+	lockTimeout          time.Duration
+	ephemeral            bool
+	completionBufferName string
+	completionBuffer     time.Duration
+}
+
+// WaitGroupOpt Provides options to CreateOrUpdateNatsWaitGroup
+type WaitGroupOpt func(cfg *waitgroupOpts)
+
+// WithLockTimeout specifies the time to wait before unlocking a subject group in a WaitGroup.
+func WithLockTimeout(duration time.Duration) WaitGroupOpt {
+	return func(cfg *waitgroupOpts) {
+		cfg.lockTimeout = duration
+	}
+}
+
+// WithMemoryStorage specifies that the WaitGroup should use memory storage for ephemeral behaviour.
+func WithMemoryStorage() WaitGroupOpt {
+	return func(cfg *waitgroupOpts) {
+		cfg.ephemeral = true
+	}
+}
+
+// WithCompletionBuffer prevents future calls to a WaitGroup subject for a specific duration.
+func WithCompletionBuffer(name string, duration time.Duration) WaitGroupOpt {
+	return func(cfg *waitgroupOpts) {
+		cfg.completionBuffer = duration
+		cfg.completionBufferName = name
+	}
+}
+
+// CreateOrUpdateNatsWaitGroup allows a function to wait for a specific amount of messages to be received by NATS JetStream.
+// A distributed lock is used to prevent race conditions.  The provided function must execute with the lock time (30 seconds).
+// An optional completion buffer can be provided which prevents resubmission of completed subjects.
+// Once constructed, messages matching the prefix will trigger off the supplied function.  If the function returns true, the
+// message will be consumed, and any other messages with the same subject will be deleted.
+func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, name string, stream string, groupPrefix string, rcvFn func(js jetstream.Stream, msg jetstream.Msg, n uint64) (bool, error), opts ...WaitGroupOpt) (jetstream.ConsumeContext, error) { // nolint:ireturn
+	cfg := waitgroupOpts{
+		lockTimeout:          time.Second * 30,
+		ephemeral:            false,
+		completionBufferName: "",
+		completionBuffer:     0,
+	}
+	for _, i := range opts {
+		i(&cfg)
+	}
+	var (
+		lockKV             jetstream.KeyValue
+		lockKVErr          error
+		cbErr              error
+		completionBufferKV jetstream.KeyValue
+	)
+	const lockKVname = "NatsWaitGroupLock"
+	// Create the lock key-value store if necessary.
+	waitGroupOnce.Do(func() {
+		storageType := jetstream.FileStorage
+		if cfg.ephemeral {
+			storageType = jetstream.MemoryStorage
+		}
+		lockKV, lockKVErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+			Bucket:      lockKVname,
+			Description: "",
+			TTL:         cfg.lockTimeout,
+			Storage:     storageType,
+			Compression: true,
+		})
+		if cfg.completionBufferName != "" {
+			completionBufferKV, cbErr = js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
+				Bucket:      cfg.completionBufferName,
+				Description: "",
+				TTL:         cfg.completionBuffer,
+				Storage:     storageType,
+				Compression: true,
+			})
+		}
+	})
+	if lockKVErr != nil {
+		return nil, fmt.Errorf("create waitgroup lock KV: %v", lockKVErr)
+	}
+	if cbErr != nil {
+		return nil, fmt.Errorf("create completion buffer KV: %v", lockKVErr)
+	}
+	if lockKV == nil {
+		if lockKV, lockKVErr = js.KeyValue(ctx, lockKVname); lockKVErr != nil {
+			return nil, fmt.Errorf("get waitgroup lock KV: %v", lockKVErr)
+		}
+	}
+	if completionBufferKV != nil {
+		if completionBufferKV, cbErr = js.KeyValue(ctx, cfg.completionBufferName); cbErr != nil {
+			return nil, fmt.Errorf("get completion buffer KV: %v", completionBufferKV)
+		}
+	}
+	// Define the consumer used to capture messages.
+	cCfg := jetstream.ConsumerConfig{
+		Name:        name,
+		Durable:     name,
+		Description: "",
+	}
+	str, err := js.Stream(ctx, stream)
+	if err != nil {
+		return nil, fmt.Errorf("get stream %s: %w", stream, err)
+	}
+	con, err := str.CreateOrUpdateConsumer(ctx, cCfg)
+	if err != nil {
+		return nil, fmt.Errorf("create/update consumer: %w", err)
+	}
+
+	// Receive messages and call the function
+	cct, err := con.Consume(func(msg jetstream.Msg) {
+		// If this message is part of a previously handled set, dispose it.
+		if completionBufferKV != nil {
+			if _, err := completionBufferKV.Get(ctx, msg.Subject()); err != nil {
+				if errors.Is(err, jetstream.ErrKeyNotFound) {
+				} else {
+					slog.Error("completion buffer: get key", slog.String("error", err.Error()))
+					return
+				}
+			} else {
+				if err := msg.Ack(); err != nil {
+					slog.Error("completion buffer: ack message", slog.String("error", err.Error()))
+				}
+			}
+		}
+		// Get a lock for this message subject
+		var granted bool
+		var lErr error
+
+		for !granted {
+			granted, lErr = Lock(ctx, lockKV, msg.Subject())
+			if lErr != nil {
+				slog.Error("acquire nats waitgroup lock:", slog.String("error", lErr.Error()))
+				return
+			}
+			if !granted {
+				time.Sleep(time.Millisecond * 300)
+			}
+		}
+		// Clean the lock when finished
+		defer func() {
+			if err := UnLock(ctx, lockKV, msg.Subject()); err != nil {
+				slog.Error("release nats waitgroup lock:", slog.String("error", err.Error()))
+			}
+		}()
+
+		// Get the stream
+		str, err := js.Stream(ctx, stream)
+		if err != nil {
+			slog.ErrorContext(ctx, "get stream", slog.String("error", err.Error()))
+			return
+		}
+		// Get the message information for the stream
+		subj := msg.Subject()
+		nfo, err := str.Info(ctx, jetstream.WithSubjectFilter(subj))
+		if err != nil {
+			slog.ErrorContext(ctx, "get message count", slog.String("error", err.Error()))
+			return
+		}
+
+		count := nfo.State.Subjects[subj]
+		if count == 0 {
+			//Already handled
+			return
+		}
+		// Call the function with the stream, the message and the count.
+		done, err := rcvFn(str, msg, count)
+		if done {
+			// Drain subject.  This assumes that once done, we cannot re-activate for this ID.
+			for {
+				raw, err := str.GetLastMsgForSubject(ctx, subj)
+				if errors.Is(err, jetstream.ErrMsgNotFound) {
+					break
+				}
+				if err != nil {
+					slog.ErrorContext(ctx, "get subject message", slog.String("error", err.Error()))
+					return
+				}
+				if err := str.DeleteMsg(ctx, raw.Sequence); err != nil {
+					slog.ErrorContext(ctx, "delete subject message", slog.String("error", err.Error()))
+					return
+				}
+			}
+			if cfg.completionBufferName != "" {
+				if _, err := completionBufferKV.Put(ctx, msg.Subject(), []byte{}); err != nil {
+					slog.ErrorContext(ctx, "set completion buffer", slog.String("error", err.Error()))
+					return
+				}
+			}
+			if err := msg.Ack(); err != nil {
+				slog.ErrorContext(ctx, "ack message", slog.String("error", err.Error()))
+				return
+			}
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "execute nats waitgroup function: "+err.Error())
+			return
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("conume nats waitgroup: %w", err)
+	}
+
+	return cct, nil
 }

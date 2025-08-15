@@ -4,21 +4,25 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"sync/atomic"
+	"time"
+
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"log/slog"
-	"sync/atomic"
-	"time"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type jobClient struct {
@@ -45,11 +49,19 @@ func (c *jobClient) Log(ctx context.Context, level slog.Level, message string, a
 }
 
 func (c *jobClient) Logger() *slog.Logger {
-	return c.LoggerWith(slog.Default())
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-client")
+	return c.LoggerWith(global_telemetry.DefaultLogger(ctx, true))
 }
 
 func (c *jobClient) LoggerWith(logger *slog.Logger) *slog.Logger {
 	return slogWith(logger, c.executionID, c.processInstanceID, c.activityID, c.jobID)
+}
+
+func (c *jobClient) Namespace(ctx context.Context) string {
+	if v := ctx.Value(internal.ProxiedForNamespace); v != nil {
+		return v.(string)
+	}
+	return ctx.Value(ctxkey.SharNamespace).(string)
 }
 
 func slogWith(logger *slog.Logger, executionID, processInstanceID, activityID, jobID string) *slog.Logger {
@@ -64,6 +76,11 @@ func (c *jobClient) OriginalVars() (inputVars model.Vars, outputVars model.Vars)
 	inputVars = c.originalInputs
 	outputVars = c.originalOutputs
 	return
+}
+
+func (c *jobClient) CreateTraceSpan(ctx context.Context, spanName string) (context.Context, trace.Span) {
+	tel := global_telemetry.Get(ctx)
+	return tel.TracerProvider.Tracer("").Start(ctx, spanName)
 }
 
 func (s *Engine) processMockServices(ctx context.Context) error {
@@ -188,7 +205,7 @@ func (s *Engine) processMockServices(ctx context.Context) error {
 
 	subject := messages.WorkflowJobServiceTaskExecute + ".*.Mock"
 
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "mockTask", s.closing, subj.NS(subject, "*"), "MockTaskConsumer", s.concurrency, s.receiveMiddleware, client.ClientProcessFn(ackTimeout, &counter, false, s.operations, params), s.operations.SignalFatalErrorTeardown)
+	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "mockTask", s.closing, subj.NS(subject, "*"), "MockTaskConsumer", s.concurrency, s.receiveMiddleware, client.ClientProcessFn(ackTimeout, &counter, false, s.operations, params), s.operations.SignalFatalErrorTeardown)
 	if err != nil {
 		return fmt.Errorf("traversal processor: %w", err)
 	}
@@ -228,6 +245,7 @@ func (s *Engine) mockServiceFunction(ctx context.Context, client task.JobClient,
 	if fatalError {
 		return newVars, &errors.ErrWorkflowFatal{Err: fmt.Errorf("mock fatal error")}
 	}
+
 	for _, outParam := range ts.Parameters.Output {
 		example := outParam.Example
 		if example != "" {

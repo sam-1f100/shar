@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
@@ -22,6 +23,7 @@ func Test_UserTaskIndex(t *testing.T) {
 	js, err := jetstream.New(nc)
 	require.NoError(t, err)
 	ctx := context.Background()
+	ctx, _ = logx.ContextWith(ctx, "Test_UserTaskIndex")
 	ready := func() {
 		close(r)
 	}

@@ -19,7 +19,8 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	// create client
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -45,10 +46,8 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	// start client listener
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
 
 	// disable workflow
 	err = cl.DisableWorkflowExecution(ctx, wfName)

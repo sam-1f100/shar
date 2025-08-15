@@ -10,7 +10,6 @@ import (
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 )
 
 var finished = make(chan struct{})
@@ -19,8 +18,6 @@ func main() {
 	// Create a starting context
 	ctx := context.Background()
 
-	t := tracer.Trace("127.0.0.1:4222")
-	defer t.Close()
 	// Dial shar
 	cl := client.New(client.WithNamespace("testns"))
 	if err := cl.Dial(ctx, nats.DefaultURL); err != nil {

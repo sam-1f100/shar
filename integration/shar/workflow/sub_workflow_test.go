@@ -20,7 +20,8 @@ func TestSubWorkflow(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -51,14 +52,13 @@ func TestSubWorkflow(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SubWorkflowDemo", WorkflowBPMN: w2})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "WorkflowDemo"})
 	require.NoError(t, err)
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
@@ -79,10 +79,10 @@ func (d *testSubWorkflowHandlerDef) afterCallingSubProcess(_ context.Context, _ 
 }
 
 func (d *testSubWorkflowHandlerDef) duringSubProcess(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
-	x, err := vars.GetInt64("z")
+	z, err := vars.GetInt64("z")
 	require.NoError(d.t, err)
 	newVars := model.NewVars()
-	newVars.SetInt64("z", x+41)
+	newVars.SetInt64("z", z+41)
 	return newVars, nil
 }
 

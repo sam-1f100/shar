@@ -1,18 +1,56 @@
 package element
 
-const (
-	CallActivity                  = "callActivity"                  // CallActivity - the name of the sub process launch element type.
-	EndEvent                      = "endEvent"                      // EndEvent - the name of the process end event element type.
-	CompensateEndEvent            = "compensateEndEvent"            // CompensateEndEvent - the name of the process compensate end event element type.
-	Gateway                       = "Gateway"                       // Gateway - the name of the decision or merge element type.
-	LinkIntermediateCatchEvent    = "intermediateLinkCatchEvent"    // LinkIntermediateCatchEvent - the name of the link receiver element type.
-	LinkIntermediateThrowEvent    = "intermediateLinkThrowEvent"    // LinkIntermediateThrowEvent - the name of the link sender element type.
-	ManualTask                    = "manualTask"                    // ManualTask - the name of the manual task element type.
-	MessageIntermediateCatchEvent = "messageIntermediateCatchEvent" // MessageIntermediateCatchEvent - the name of the message receiver element type.
-	MessageIntermediateThrowEvent = "intermediateMessageThrowEvent" // MessageIntermediateThrowEvent - the name of the message sender element type.
-	ServiceTask                   = "serviceTask"                   // ServiceTask - the name of the service task element type.
-	StartEvent                    = "startEvent"                    // StartEvent - the name of the start event element type.
-	TimedStartEvent               = "timedStartEvent"               // TimedStartEvent - the name of the time triggered start event type.
-	TimerIntermediateCatchEvent   = "timerIntermediateCatchEvent"   // TimerIntermediateCatchEvent - the name of the timer triggered element type.
-	UserTask                      = "userTask"                      // UserTask - the name of the user task element type.
+import (
+	"errors"
+	"fmt"
+	"gitlab.com/shar-workflow/shar/model"
 )
+
+const (
+	// CallActivity - the name of the sub process launch element type.
+	CallActivity = "callActivity"
+	// EndEvent - the name of the process end event element type.
+	EndEvent = "endEvent"
+	// CompensateEndEvent - the name of the process compensate end event element type.
+	CompensateEndEvent = "compensateEndEvent"
+	// Gateway - the name of the decision or merge element type.
+	Gateway = "Gateway"
+	// LinkIntermediateCatchEvent - the name of the link receiver element type.
+	LinkIntermediateCatchEvent = "intermediateLinkCatchEvent"
+	// LinkIntermediateThrowEvent - the name of the link sender element type.
+	LinkIntermediateThrowEvent = "intermediateLinkThrowEvent"
+	// ManualTask - the name of the manual task element type.
+	ManualTask = "manualTask"
+	// MessageIntermediateCatchEvent - the name of the message receiver element type.
+	MessageIntermediateCatchEvent = "messageIntermediateCatchEvent"
+	// MessageIntermediateThrowEvent - the name of the message sender element type.
+	MessageIntermediateThrowEvent = "intermediateMessageThrowEvent"
+	// ServiceTask - the name of the service task element type.
+	ServiceTask = "serviceTask"
+	// StartEvent - the name of the start event element type.
+	StartEvent = "startEvent"
+	// TimedStartEvent - the name of the time triggered start event type.
+	TimedStartEvent = "timedStartEvent"
+	// TimerIntermediateCatchEvent - the name of the timer triggered element type.
+	TimerIntermediateCatchEvent = "timerIntermediateCatchEvent"
+	// UserTask - the name of the user task element type.
+	UserTask = "userTask"
+)
+
+// AttachLinkElementOutbounds for link throw events, attach the outbound flows
+func AttachLinkElementOutbounds(el *model.Element, els map[string]*model.Element) error {
+	if el.Type == LinkIntermediateThrowEvent {
+		var target *model.Element
+		for _, elTest := range els {
+			if elTest.Type == LinkIntermediateCatchEvent && elTest.Execute == el.Execute {
+				target = elTest
+				break
+			}
+		}
+		if target == nil {
+			return fmt.Errorf("attaching link throw event outbound: %w", errors.New("corresponding catch not found"))
+		}
+		el.Outbound = &model.Targets{Target: []*model.Target{{Target: target.Id}}}
+	}
+	return nil
+}

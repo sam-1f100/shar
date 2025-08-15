@@ -3,16 +3,16 @@ package simple
 import (
 	"context"
 	"fmt"
-	"github.com/nats-io/nats.go"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/messages"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
-	"google.golang.org/protobuf/proto"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nats-io/nats.go"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/messages"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/segmentio/ksuid"
 
@@ -26,13 +26,13 @@ func TestHistory(t *testing.T) {
 
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	nc, err := tst.GetNats()
 	require.NoError(t, err)
 
@@ -69,25 +69,21 @@ func TestHistory(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	// Launch the workflow
-	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
+	// Listen for service tasks
+	err = cl.Listen(ctx)
 	require.NoError(t, err)
 
-	go func() {
-		tst.TrackingUpdatesFor(ns, executionId, d.trackingReceived, 20*time.Second, t)
-	}()
+	// Launch the workflow
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
+	require.NoError(t, err)
 
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
-
-	support.WaitForChan(t, d.trackingReceived, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
 	support.WaitForChan(t, d.finished, 20*time.Second)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	time.Sleep(2 * time.Second)
+	histMx.Lock()
+	defer histMx.Unlock()
 	assert.Equal(t, 9, len(history))
 }
 

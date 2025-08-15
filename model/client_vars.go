@@ -4,24 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/vmihailenco/msgpack/v5"
+	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/logx"
 	"iter"
 	"log/slog"
 	"maps"
 	"reflect"
-
-	"github.com/vmihailenco/msgpack/v5"
-	"gitlab.com/shar-workflow/shar/common/logx"
 )
 
 // ClientVars holds a map of client-defined variables with string keys and values of workflow variables.
 type ClientVars struct {
 	vals map[string]any
+	expr expression.Engine
 }
 
 // NewVars creates and returns a new instance of ClientVars.
 func NewVars() *ClientVars {
 	return &ClientVars{
 		vals: make(map[string]any),
+		expr: &expression.ExprEngine{},
 	}
 }
 
@@ -29,7 +31,7 @@ func NewVars() *ClientVars {
 func NewVarsFromMap(vars map[string]any) (*ClientVars, error) {
 	for k, v := range vars {
 		switch v.(type) {
-		case string, bool, int64, float64:
+		case string, bool, int64, float64, []string, []bool, []int64, []float64:
 			continue
 		default:
 			t := reflect.TypeOf(v)
@@ -51,6 +53,14 @@ func get[V any](vars *ClientVars, key string) (V, error) { //nolint:ireturn
 	if vars.vals[key] == nil {
 		return v, fmt.Errorf("workflow var %s found nil", key)
 	}
+	if t := reflect.TypeOf(v); t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.Slice {
+		vx := reflect.ValueOf(vars.vals[key]).Interface().([]interface{})
+		ret := reflect.MakeSlice(reflect.TypeOf(v).Elem(), len(vx), len(vx))
+		for i := 0; i < len(vx); i++ {
+			ret.Index(i).Set(reflect.ValueOf(vx[i]))
+		}
+		return ret.Interface().(V), nil
+	}
 
 	v, ok := vars.vals[key].(V)
 	if !ok {
@@ -70,6 +80,16 @@ func (vars *ClientVars) GetString(key string) (string, error) {
 	return v, nil
 }
 
+// GetStrings validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetStrings(key string) ([]string, error) {
+	v, err := get[[]string](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
+}
+
 // GetInt64 validates that a key has an underlying value in the map[int]interface{} vars
 // and safely returns the result.
 func (vars *ClientVars) GetInt64(key string) (int64, error) {
@@ -77,7 +97,11 @@ func (vars *ClientVars) GetInt64(key string) (int64, error) {
 	if !ok {
 		return 0, fmt.Errorf("workflow var %s not present: %w", key, ErrVarNotFound)
 	}
-	switch ut := xt.(type) {
+	return asInt64(key, xt)
+}
+
+func asInt64(key string, val any) (int64, error) {
+	switch ut := val.(type) {
 	case int8:
 		return int64(ut), nil
 	case int16:
@@ -93,8 +117,18 @@ func (vars *ClientVars) GetInt64(key string) (int64, error) {
 	case uint32:
 		return int64(ut), nil
 	default:
-		return 0, fmt.Errorf("workflow var %s is %s not int64: %w", key, reflect.TypeOf(xt).Name(), ErrVarNotFound)
+		return 0, fmt.Errorf("workflow var %s is %s not int64: %w", key, reflect.TypeOf(val).Name(), ErrVarNotFound)
 	}
+}
+
+// GetInt64s validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetInt64s(key string) ([]int64, error) {
+	v, err := get[[]int64](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
 }
 
 // GetBool validates that a key has an underlying value in the map[int]interface{} vars
@@ -107,14 +141,39 @@ func (vars *ClientVars) GetBool(key string) (bool, error) {
 	return v, nil
 }
 
+// GetBools validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetBools(key string) ([]bool, error) {
+	v, err := get[[]bool](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
+}
+
 // GetFloat64 validates that a key has an underlying value in the map[int]interface{} vars
 // and safely returns the result.
 func (vars *ClientVars) GetFloat64(key string) (float64, error) {
 	return get[float64](vars, key)
 }
 
+// GetFloat64s validates that a key has an underlying value in the map[string]interface{} vars
+// and safely returns the result.
+func (vars *ClientVars) GetFloat64s(key string) ([]float64, error) {
+	v, err := get[[]float64](vars, key)
+	if err != nil {
+		return nil, fmt.Errorf("getStrings: %w", err)
+	}
+	return v, nil
+}
+
 // SetString sets a string value for the specified key in the Vars map.
 func (vars *ClientVars) SetString(key string, value string) {
+	vars.vals[key] = value
+}
+
+// SetStrings sets a string value for the specified key in the Vars map.
+func (vars *ClientVars) SetStrings(key string, value []string) {
 	vars.vals[key] = value
 }
 
@@ -123,13 +182,28 @@ func (vars *ClientVars) SetInt64(key string, value int64) {
 	vars.vals[key] = value
 }
 
+// SetInt64s sets an int64 value for the specified key in the Vars map.
+func (vars *ClientVars) SetInt64s(key string, value []int64) {
+	vars.vals[key] = value
+}
+
 // SetFloat64 sets a float64 value for the specified key in the Vars map.
 func (vars *ClientVars) SetFloat64(key string, value float64) {
 	vars.vals[key] = value
 }
 
+// SetFloat64s sets a float64 value for the specified key in the Vars map.
+func (vars *ClientVars) SetFloat64s(key string, value []float64) {
+	vars.vals[key] = value
+}
+
 // SetBool sets a boolean value for the specified key in the Vars map.
 func (vars *ClientVars) SetBool(key string, value bool) {
+	vars.vals[key] = value
+}
+
+// SetBools sets a boolean value for the specified key in the Vars map.
+func (vars *ClientVars) SetBools(key string, value []bool) {
 	vars.vals[key] = value
 }
 
@@ -184,6 +258,62 @@ func GetStruct[T any](vars *ClientVars, key string) (*T, error) {
 		return nil, fmt.Errorf("workflow var %s is %s not map[string]interface{}: %w", key, reflect.TypeOf(k).Name(), ErrVarNotFound)
 	}
 	return t, nil
+}
+
+// GetNestedFloat64 accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedFloat64(pathKey string) (float64, error) {
+	return GetNestedVal[float64](vars.expr, pathKey, vars.vals)
+}
+
+// GetNestedInt64 accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedInt64(pathKey string) (int64, error) {
+	return GetNestedVal[int64](vars.expr, pathKey, vars.vals)
+}
+
+// GetNestedString accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedString(pathKey string) (string, error) {
+	return GetNestedVal[string](vars.expr, pathKey, vars.vals)
+}
+
+// GetNestedBool accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedBool(pathKey string) (bool, error) {
+	return GetNestedVal[bool](vars.expr, pathKey, vars.vals)
+}
+
+// GetNestedMap accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedMap(pathKey string) (map[string]any, error) {
+	return GetNestedVal[map[string]any](vars.expr, pathKey, vars.vals)
+}
+
+// GetNestedSlice accepts a dot delimited pathKey to traverse a nested data structure and
+// retrieve the value in the field at the end of the pathKey. The path key can also traverse
+// into a specific element of a slice with the sliceField[index] notation
+func (vars *ClientVars) GetNestedSlice(pathKey string) ([]any, error) {
+	return GetNestedVal[[]any](vars.expr, pathKey, vars.vals)
+}
+
+// GetJson returns a json formatted string for the complex data keyed by key
+func (vars *ClientVars) GetJson(key string) (string, error) {
+	jsonStr, err := GetJson(vars.vals, key)
+	if err != nil {
+		return "", fmt.Errorf("get json from vars with key %s: %w", key, err)
+	}
+	return jsonStr, nil
+}
+
+// SetJson parses the supplied json string into a map[string]any or []any
+func (vars *ClientVars) SetJson(key, jsonObj string) error {
+	return SetJson(key, jsonObj, vars.vals)
 }
 
 // SetStruct marshals a struct into a SHAR variable.

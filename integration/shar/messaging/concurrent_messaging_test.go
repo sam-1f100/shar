@@ -24,7 +24,8 @@ func TestConcurrentMessaging(t *testing.T) {
 
 	handlers := &testConcurrentMessagingHandlerDef{finished: make(chan struct{}), test: t}
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -50,10 +51,8 @@ func TestConcurrentMessaging(t *testing.T) {
 	require.NoError(t, err)
 
 	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
 
 	handlers.instComplete = make(map[string]struct{})
 	n := 200

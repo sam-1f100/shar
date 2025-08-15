@@ -1,60 +1,60 @@
 syntax = "proto3";
 option go_package = "gitlab.com/shar-workflow/shar/model";
-
+package shar;
 
 //import "google/protobuf/timestamp.proto";
 //import "google/protobuf/duration.proto";
 //import "google/protobu f/any.proto";
 
 service Shar {
-  rpc StoreWorkflow (StoreWorkflowRequest) returns (StoreWorkflowResponse);
-  rpc CancelProcessInstance (CancelProcessInstanceRequest) returns (CancelProcessInstanceResponse);
-  rpc LaunchProcess (LaunchWorkflowRequest) returns (LaunchWorkflowResponse);
-  rpc ListWorkflows (ListWorkflowsRequest) returns (ListWorkflowsResponse);
-  rpc ListExecutionProcesses (ListExecutionProcessesRequest) returns (ListExecutionProcessesResponse);
-  rpc ListExecution (ListExecutionRequest) returns (ListExecutionResponse);
-  rpc SendMessage (SendMessageRequest) returns (SendMessageResponse);
-  rpc CompleteManualTask (CompleteManualTaskRequest) returns (CompleteManualTaskResponse);
-  rpc CompleteServiceTask (CompleteServiceTaskRequest) returns (CompleteServiceTaskResponse);
+  rpc StoreWorkflow (StoreWorkflowRequest) returns (StoreWorkflowResponse); // StoreWorkflow persists the bpmn model into shar
+  rpc CancelProcessInstance (CancelProcessInstanceRequest) returns (CancelProcessInstanceResponse); // CancelProcessInstance cancels the process instance given the process instance id
+  rpc LaunchProcess (LaunchWorkflowRequest) returns (LaunchWorkflowResponse);// LaunchProcess launches a new instance of the given process id with the given vars and headers
+  rpc ListWorkflows (ListWorkflowsRequest) returns (ListWorkflowsResponse); // ListWorkflows lists all bpmn workflows that have been stored in SHAR
+  rpc ListExecutionProcesses (ListExecutionProcessesRequest) returns (ListExecutionProcessesResponse); // ListExecutionProcesses lists all process instance ids associated with the given execution id
+  rpc ListExecution (ListExecutionRequest) returns (ListExecutionResponse); // ListExecution lists all currently running executions in SHAR for the given workflow name
+  rpc SendMessage (SendMessageRequest) returns (SendMessageResponse); // SendMessage will send a message for a given message name and correlation id. If correlation id is not supplied, it will look for a process id that is startable by message name and launch it.
+  rpc CompleteManualTask (CompleteManualTaskRequest) returns (CompleteManualTaskResponse); // CompleteManualTask completes a manual task for a given tracking id with the supplied vars
+  rpc CompleteServiceTask (CompleteServiceTaskRequest) returns (CompleteServiceTaskResponse); // CompleteServiceTask completes a service task for a given tracking id with the supplied vars
 
-  rpc ListUserTasks (ListUserTasksRequest) returns (ListUserTasksResponse);
-  rpc OpenUserTask (OpenUserTaskRequest) returns (OpenUserTaskResponse);
-  rpc SaveUserTask (SaveUserTaskRequest) returns (SaveUserTaskResponse);
-  rpc AbandonUserTask (AbandonUserTaskRequest) returns (AbandonUserTaskResponse);
-  rpc CompleteUserTask (CompleteUserTaskRequest) returns (CompleteUserTaskResponse);
+  rpc ListUserTasks (ListUserTasksRequest) returns (ListUserTasksResponse); // ListUserTasks lists user tasks for the given owner and group
+  rpc OpenUserTask (OpenUserTaskRequest) returns (OpenUserTaskResponse); // OpenUserTask opens a user task
+  rpc SaveUserTask (SaveUserTaskRequest) returns (SaveUserTaskResponse); // SaveUserTask saves a user task with the given vars
+  rpc AbandonUserTask (AbandonUserTaskRequest) returns (AbandonUserTaskResponse); // AbandonUserTask
+  rpc CompleteUserTask (CompleteUserTaskRequest) returns (CompleteUserTaskResponse); // CompleteUserTask completes the user task with the provided id
 
-  rpc GetUserTask (GetUserTaskRequest) returns (GetUserTaskResponse);
-  rpc HandleWorkflowError (HandleWorkflowErrorRequest) returns (HandleWorkflowErrorResponse);
-  rpc HandleWorkflowFatalError (HandleWorkflowFatalErrorRequest) returns (HandleWorkflowFatalErrorResponse);
-  rpc CompleteSendMessageTask (CompleteSendMessageRequest) returns (CompleteSendMessageResponse);
-  rpc GetWorkflowVersions (GetWorkflowVersionsRequest) returns (GetWorkflowVersionsResponse);
-  rpc GetWorkflow (GetWorkflowRequest) returns (GetWorkflowResponse);
-  rpc GetProcessInstanceStatus (GetProcessInstanceStatusRequest) returns (GetProcessInstanceStatusResponse);
-  rpc GetProcessHistory (GetProcessHistoryRequest) returns (GetProcessHistoryResponse);
-  rpc GetVersionInfo (GetVersionInfoRequest) returns (GetVersionInfoResponse);
-  rpc RegisterTask (RegisterTaskRequest) returns (RegisterTaskResponse);
-  rpc GetTaskSpec (GetTaskSpecRequest) returns (GetTaskSpecResponse);
-  rpc DeprecateServiceTask (DeprecateServiceTaskRequest) returns (DeprecateServiceTaskResponse);
-  rpc GetTaskSpecVersions (GetTaskSpecVersionsRequest) returns (GetTaskSpecVersionsResponse);
-  rpc GetTaskSpecUsage (GetTaskSpecUsageRequest) returns (GetTaskSpecUsageResponse);
-  rpc ListTaskSpecUIDs (ListTaskSpecUIDsRequest) returns (ListTaskSpecUIDsResponse);
-  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
-  rpc Log(LogRequest) returns (LogResponse);
-  rpc GetJob (GetJobRequest) returns (GetJobResponse);
-  rpc ResolveWorkflow (ResolveWorkflowRequest) returns (ResolveWorkflowResponse);
-  rpc RetryActivity (RetryActivityRequest) returns (RetryActivityResponse);
-  rpc DisableWorkflow (DisableWorkflowRequest) returns (DisableWorkflowResponse);
-  rpc EnableWorkflow (EnableWorkflowRequest) returns (EnableWorkflowResponse);
+  rpc GetUserTask (GetUserTaskRequest) returns (GetUserTaskResponse); // GetUserTask retrieves the user task with the given owner and tracking id
+  rpc HandleWorkflowError (HandleWorkflowErrorRequest) returns (HandleWorkflowErrorResponse); // HandleWorkflowError invokes bpmn error paths for a given task
+  rpc HandleWorkflowFatalError (HandleWorkflowFatalErrorRequest) returns (HandleWorkflowFatalErrorResponse); // HandleWorkflowFatalError triggers fatal error handling mechanisms for service tasks
+  rpc CompleteSendMessageTask (CompleteSendMessageRequest) returns (CompleteSendMessageResponse); // CompleteSendMessageTask accepts message send completion events from the client
+  rpc GetWorkflowVersions (GetWorkflowVersionsRequest) returns (GetWorkflowVersionsResponse); // GetWorkflowVersions retrieves workflow versions for the supplied bpmn workflow name
+  rpc GetWorkflow (GetWorkflowRequest) returns (GetWorkflowResponse); // GetWorkflow gets a workflow given its uuid
+  rpc GetProcessInstanceStatus (GetProcessInstanceStatusRequest) returns (GetProcessInstanceStatusResponse); // GetProcessInstanceStatus retrieves the currently executing element of the given process instance id
+  rpc GetProcessHistory (GetProcessHistoryRequest) returns (GetProcessHistoryResponse); // GetProcessHistory retrieves the element execution history of the given process instance id
+  rpc GetVersionInfo (GetVersionInfoRequest) returns (GetVersionInfoResponse); // GetVersionInfo gets version info of the server and minimum compatible client version
+  rpc RegisterTask (RegisterTaskRequest) returns (RegisterTaskResponse); // RegisterTask validates and register a service task specification
+  rpc GetTaskSpec (GetTaskSpecRequest) returns (GetTaskSpecResponse); // GetTaskSpec retrieves a task spec given the service task uid
+  rpc DeprecateServiceTask (DeprecateServiceTaskRequest) returns (DeprecateServiceTaskResponse); // DeprecateServiceTask deprecates a service task for the provided name given it is not part of an executing workflow/process instance
+  rpc GetTaskSpecVersions (GetTaskSpecVersionsRequest) returns (GetTaskSpecVersionsResponse); // GetTaskSpecVersions gets the versions of a service task of the given name
+  rpc GetTaskSpecUsage (GetTaskSpecUsageRequest) returns (GetTaskSpecUsageResponse); // GetTaskSpecUsage returns the process ids (and their workflow names) that reference the given service task uids
+  rpc ListTaskSpecUIDs (ListTaskSpecUIDsRequest) returns (ListTaskSpecUIDsResponse); // ListTaskSpecUIDs lists (optionally including deprecated) service tasks defined in SHAR
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse); // Heartbeat receives pings from SHAR clients for use with client telemetry metrics
+  rpc Log(LogRequest) returns (LogResponse); // Log publishes a message to the log subject
+  rpc GetJob (GetJobRequest) returns (GetJobResponse); // GetJob retreives a job by the provided job id
+  rpc ResolveWorkflow (ResolveWorkflowRequest) returns (ResolveWorkflowResponse); // ResolveWorkflow populates service task uids into the given processes service task elements
+  rpc RetryActivity (RetryActivityRequest) returns (RetryActivityResponse); // RetryActivity will retry a fatally errored service task of the provided process instance id with the given element id and vars. If the optional priorElementId is provided, the process will be retried from that element
+  rpc DisableWorkflow (DisableWorkflowRequest) returns (DisableWorkflowResponse); // DisableWorkflow will disable a workflow of the given name and prevent its processes from being launched
+  rpc EnableWorkflow (EnableWorkflowRequest) returns (EnableWorkflowResponse); // EnableWorkflow will re-enable the workflow of the given name
   rpc PauseServiceTask (PauseServiceTaskRequest) returns (PauseServiceTaskResponse);
   rpc ResumeServiceTask (ResumeServiceTaskRequest) returns (ResumeServiceTaskResponse);
 }
 
 message StoreWorkflowRequest {
-  Workflow workflow = 1;
+  Workflow workflow = 1; // Workflow describes the bpmn processes
 }
 
 message StoreWorkflowResponse {
-  string WorkflowId = 1;
+  string WorkflowId = 1; // WorkflowId the id of the workflow
 }
 
 message CancelProcessInstanceResponse {
@@ -230,6 +230,8 @@ message Element {
   optional string version = 20; // Version - provides version information about a resource such as a task.
   optional DefaultTaskRetry retryBehaviour = 21; // RetryBehaviour - the style and type of retry associated with a service task.
   bool isForCompensation = 23; // IsForCompensation - this element is used for compensation activities.
+  map<string, string> withinGateways = 24; // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
+  optional string serviceTaskSetName = 25; // serviceTaskSetName is the unique identifier for a particular service task set
 }
 
 enum ThreadingType {
@@ -327,13 +329,14 @@ message WorkflowState {
   string workflowName = 17; // WorkflowName - name of this workflow to avoid lookups.
   string processId = 18; // ProcessId - id of this process to avoid lookups.
   string processInstanceId = 19; // ProcessInstanceId - the unique ID for the process instance.
-  map<string,SatisfiesGateway> satisfiesGatewayExpectation = 20; // SatisfiesGatewayExpectation - a list of gateways, and pathway covered that satisfy their expectations.
-  map<string,GatewayExpectations> gatewayExpectations = 21; // GatewayExpectations - a list of dynamic gateway expectations set during traversing from a divergent gateway with a reciprocal.
+  map<string,TraversedGatewayPath> traversedGatewayPaths = 20; // traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway
+  map<string,GatewayPaths> gatewayInstancePaths = 21; // gatewayInstancePaths - each entry is keyed by a gateway instance id and the value are all paths for the gateway instance
   string traceParent = 23; // TraceContext holds an OTEL trace context.
   Compensation compensation = 24; // Compensation holds compensation state parameters.
   string elementName = 25; // ElementName - the human readable name of this element
   string previousActivity = 26; // PreviousActivity - the ID of the last activity
   string previousElement = 27; // PreviousElement - the ID of the last element.
+  bool isCompensable = 28; // IsCompensable - Can this state's activity be compensated
 }
 
 message Compensation {
@@ -374,36 +377,21 @@ enum ProcessHistoryType {
 
 message ProcessHistoryEntry {
   ProcessHistoryType itemType = 1;
-  optional string workflowId = 2;
-  optional string executionId = 3;
-  optional string elementId = 4;
-  optional string elementName = 15;
-  optional string processInstanceId = 5;
-  optional CancellationState cancellationState = 6;
-  bytes vars = 7;
-  optional WorkflowTimer timer = 8;
-  optional Error error = 9;
-  int64 unixTimeNano = 10;
-  optional string execute = 11;
-  repeated string id = 12;
-  bool compensating = 14;
-  string processId = 16;
-  map<string,SatisfiesGateway> satisfiesGatewayExpectation = 17; // SatisfiesGatewayExpectation - a list of gateways, and pathway covered that satisfy their expectations.
-  map<string,GatewayExpectations> gatewayExpectations = 18; // GatewayExpectations - a list of dynamic gateway expectations set during traversing from a divergent gateway with a reciprocal.
-  string workflowName = 19;
-  string previousActivity = 20; // PreviousActivity - the ID of the last activity
-  string previousElement = 21; // PreviousElement - the ID of the last element.
+  WorkflowState workflowState = 2;
+  bool compensating = 3;
 }
 
 message ProcessHistory {
   repeated ProcessHistoryEntry item = 1;
 }
 
-message SatisfiesGateway {
-  repeated string instanceTracking = 1; // instanceTracking - a list of paths that satisfy the gateway.
+message TraversedGatewayPath {
+  string convergentGatewayElementId = 1; // convergentGatewayElementId is the gateway elementId this path will eventually arrive at
+  string gatewayInstanceId = 2; // gatewayInstanceId for the gateway this path belongs to
+  string pathId = 3; // pathId is the unique id of this particular path and is the flowId from bpmn
 }
 
-message GatewayExpectations {
+message GatewayPaths {
   repeated string expectedPaths = 1; // ExpectedPaths - a list of paths that compose a gatew's expectaions
 }
 
@@ -768,6 +756,7 @@ message TaskMetadata {
   string description = 5; // Description - a long description of the task. valid-value: arbitrary string
   repeated string labels = 6; // Labels - a list of searchable tags for the task. valid-value: arbitrary string
   map<string,string> extensionData = 8; // ExtensionData - a map of values that can be used by third party tools. valid-value: arbitrary string
+  optional string serviceTaskSetName = 9; // ServiceTaskSetName - the name of the service this task belongs to. Allows a way to group multiple tasks together under the same service name if they are all related to the same service.
 }
 
 message TaskParameters {
@@ -788,6 +777,7 @@ message TaskBehaviour {
   bool mock = 3; // Mock this task as it has no concrete implementation. valid-value: boolean
   bool deprecated = 4; // Deprecated task.  Workflows can not be executed that include this task. valid-value: boolean
   TaskMockBehaviours mockBehaviour = 5; // MockBehaviour lists behaviours exhibited by the task when mocked.
+  bool global = 6; // Global indicates that this task should be available across namespaces.
 }
 
 message TaskMockBehaviours {
@@ -834,7 +824,7 @@ message Parameter {
   string name = 1; // Name of the parameter. valid-value: arbitrary string
   string short = 2; // Short description of the parameter. valid-value: arbitrary string
   string description = 3; // Description - a long description of the parameter. valid-value: arbitrary string
-  string type = 4; // Type of the parameter. valid-value: "string", "int", "float", "bool"
+  string type = 4; // Type of the parameter. valid-value: "string", "int", "float", "bool", "complex"
   optional string customTypeExtension = 5; // Subtype describing the use of the type.  valid-value: eg. "IPAddress"
   bool collection = 6; // Collection specifies the parameter is an array. valid-value: bool
   optional string group = 7; // Group declares this parameter as part of a named parameter group. valid-value: parameter group name.
@@ -999,7 +989,10 @@ message GetProcessHeadersResponse {
 }
 
 message RetryActivityRequest {
-  WorkflowState workflowState = 1;
+  string processInstanceId = 1;
+  string elementId = 2;
+  bytes vars = 3;
+  string priorElementId = 4;
 }
 
 message RetryActivityResponse {
@@ -1052,4 +1045,8 @@ message TaskState {
   string id = 1;
   bytes vars = 2;
   string owner = 3;
+}
+
+message TestMessage {
+  string workflowNumber = 1;
 }

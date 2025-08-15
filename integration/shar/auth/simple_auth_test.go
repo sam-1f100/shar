@@ -33,13 +33,12 @@ const (
 )
 
 func TestSimpleAuthZ(t *testing.T) {
+	ctx := context.Background()
 	t.Parallel()
-	tst := support.NewIntegrationT(t, testAuthZFn, testAuthNFn, false, nil, nil)
-	tst.Setup()
-	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(ctx, t)
+	defer span.End()
 	ctx = header.Set(ctx, "JWT", testUserSimpleWorkflowJWT)
 	// Dial shar
 	ns := ksuid.New().String()
@@ -62,14 +61,14 @@ func TestSimpleAuthZ(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 	require.NoError(t, err)
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
@@ -77,14 +76,10 @@ func TestSimpleAuthZ(t *testing.T) {
 
 func TestNoAuthN(t *testing.T) {
 	t.Parallel()
-	tst := support.NewIntegrationT(t, testAuthZFn, testAuthNFn, false, func() (bool, string) {
-		return !support.IsSharContainerised(), "authN test not runnable with containerised Shar"
-	}, nil)
-	tst.Setup()
-	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	ctx = header.Set(ctx, "JWT", randomUserJWT)
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
@@ -97,19 +92,15 @@ func TestNoAuthN(t *testing.T) {
 
 func TestSimpleNoAuthZ(t *testing.T) {
 	t.Parallel()
-	tst := support.NewIntegrationT(t, testAuthZFn, testAuthNFn, false, func() (bool, string) {
-		return !support.IsSharContainerised(), "authZ test not runnable with containerised Shar"
-	}, nil)
-	// tst.WithTrace = true
-	tst.Setup()
-	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 	ctx = header.Set(ctx, "JWT", testUserReadOnlyJWT)
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
+	// Create a starting context
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 

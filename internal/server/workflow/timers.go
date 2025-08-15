@@ -4,20 +4,21 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"strconv"
-	"strings"
-	"time"
 )
 
 func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, closer chan struct{}, concurrency int) error {
@@ -30,7 +31,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 		FilterSubject: subject,
 	}
 
-	consumer, err := js.CreateOrUpdateConsumer(sCtx, natsobject.WORKFLOW_STREAM, consumerCfg)
+	consumer, err := js.CreateOrUpdateConsumer(sCtx, "WORKFLOW", consumerCfg)
 	if err != nil {
 		return fmt.Errorf("get consumer for %s: %w", durable, err)
 	}
@@ -56,7 +57,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 				}
 				for m := range msg.Messages() {
 					//				log.Debug("Process:"+traceName, slog.String("subject", msg[0].Subject))
-					embargoA := m.Headers().Get("embargo")
+					embargoA := m.Headers().Get(internal.EmbargoNatsHeader)
 					if embargoA == "" {
 						embargoA = "0"
 					}
@@ -120,13 +121,14 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 							}
 							continue
 						}
-						wf, err := s.operations.GetWorkflow(ctx, pi.WorkflowId)
+						wf, err := s.workflowOperations.GetWorkflow(ctx, pi.WorkflowId)
 						if err != nil {
 							log.Error("get workflow", "error", err)
 							continue
 						}
 						activityID := common.TrackingID(state.Id).ID()
-						_, err = s.operations.GetProcessHistoryItem(ctx, state.ProcessInstanceId, activityID, model.ProcessHistoryType_activityExecute)
+						ns := subj.GetNS(ctx)
+						_, err = s.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, activityID, model.ProcessHistoryType_activityExecute)
 						if errors2.Is(err, jetstream.ErrKeyNotFound) {
 							if err := m.Ack(); err != nil {
 								log.Error("ack message after state not found", "error", err)

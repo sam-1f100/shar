@@ -2,9 +2,10 @@ package simple
 
 import (
 	"fmt"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
+
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 )
 
 var tst *support.Integration

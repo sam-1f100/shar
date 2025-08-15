@@ -9,7 +9,9 @@ streams:
         - WORKFLOW.System.Task.Resume
         - WORKFLOW.System.Process.Pause
         - WORKFLOW.System.Process.Error
-        - WORKFLOW.*.System.Process.FatalError
+        - WORKFLOW.System.History.Archive
+        - WORKFLOW.*.System.ProcessInstance.Create
+        - WORKFLOW.*.System.Process.FatalError.*
         - WORKFLOW.*.State.Job.Abort.*
         - WORKFLOW.*.State.Job.Complete.*
         - WORKFLOW.*.State.Activity.Abort
@@ -23,16 +25,18 @@ streams:
         - WORKFLOW.*.State.Job.Execute.ManualTask
         - WORKFLOW.*.State.Job.Execute.SendMessage.>
         - WORKFLOW.*.State.Job.Execute.ServiceTask.>
+        - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.*
         - WORKFLOW.*.State.Job.Execute.Gateway
+        - WORKFLOW.*.State.Job.Await.Gateway
         - WORKFLOW.*.State.Job.Execute.Timer
         - WORKFLOW.*.State.Job.Execute.UserTask
-        - WORKFLOW.*.State.Job.Retry
+        - WORKFLOW.*.State.Activity.Retry
         - WORKFLOW.*.State.Log.*
         - WORKFLOW.*.Message
         - WORKFLOW.*.State.Process.Complete
         - WORKFLOW.*.State.Process.Compensate
         - WORKFLOW.*.State.Process.Execute
-        - WORKFLOW.*.State.Process.Terminated
+        - WORKFLOW.*.State.Process.Terminated.*
         - WORKFLOW.*.Timers.WorkflowExecute
         - WORKFLOW.*.State.Traversal.Complete
         - WORKFLOW.*.State.Traversal.Execute
@@ -92,7 +96,7 @@ streams:
           description: Process terminate processing queue
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.State.Process.Terminated
+          filter_subject: WORKFLOW.*.State.Process.Terminated.*
           max_ack_pending: 65535
       - nats-config:
           durable_name: ProcessCompensateConsumer
@@ -109,11 +113,11 @@ streams:
           filter_subject: WORKFLOW.*.State.Job.Complete.*
           max_ack_pending: 65535
       - nats-config:
-          durable_name: JobRetryConsumer
+          durable_name: ActivityRetryConsumer
           description: Job retry processing queue
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.State.Job.Retry
+          filter_subject: WORKFLOW.*.State.Activity.Retry
           max_ack_pending: 65535
       - nats-config:
           durable_name: ActivityConsumer
@@ -134,7 +138,7 @@ streams:
           description: Tracking queue for sequential processing
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.>
+          filter_subject: WORKFLOW.*.State.>
           max_ack_pending: 1
       - nats-config:
           durable_name: GatewayExecuteConsumer
@@ -196,7 +200,7 @@ streams:
           description: Tracking queue for process fatal errors
           ack_policy: 0
           ack_wait: 30s
-          filter_subject: WORKFLOW.*.System.Process.FatalError
+          filter_subject: WORKFLOW.*.System.Process.FatalError.*
           max_ack_pending: 65535
 buckets:
   - nats-config:
@@ -215,6 +219,7 @@ buckets:
   - nats-config:
       bucket: WORKFLOW_GATEWAY
       description: ""
+      history: 5
   - nats-config:
       bucket: WORKFLOW_GENLCK
       description: ""
@@ -226,7 +231,7 @@ buckets:
       bucket: WORKFLOW_EXECUTION
       description: ""
   - nats-config:
-      bucket: WORKFLOW_TRACKING
+      bucket: WORKFLOW_TELEM
       description: ""
   - nats-config:
       bucket: WORKFLOW_OWNERID

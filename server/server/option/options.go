@@ -1,12 +1,12 @@
 package option
 
 import (
+	"log/slog"
+
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/authn"
 	"gitlab.com/shar-workflow/shar/common/authz"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
-	"log/slog"
 )
 
 // ServerOptions contains settings that control various aspects of shar operation and behaviour
@@ -20,10 +20,29 @@ type ServerOptions struct {
 	SharVersion             *version2.Version
 	NatsUrl                 string
 	GrpcPort                int
-	TelemetryConfig         telemetry.Config
 	ShowSplash              bool
 	JetStreamDomain         string
 	NatsConnOptions         []nats.Option
+	HistoryStore            BackingStore
+	HistoryStoreConnection  string
+}
+
+// BackingStore represents a storage type.
+type BackingStore int
+
+const (
+	// NatsKV - Use nats key value store.
+	NatsKV BackingStore = iota
+	// Postgres - Use postgres table store.
+	Postgres
+)
+
+// StoreType converts a string to a backing store type.
+func StoreType(t string) BackingStore {
+	if t == "postgres" {
+		return Postgres
+	}
+	return NatsKV
 }
 
 // Option represents a SHAR server option
@@ -136,30 +155,17 @@ func (o grpcPortOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.GrpcPort = o.value
 }
 
-// WithTelemetryEndpoint specifies a handler function for API authorization.
-func WithTelemetryEndpoint(endpoint string) telemetryEndpointOption { //nolint
-	return telemetryEndpointOption{endpoint: endpoint}
+// WithNoSplash specifies not to show a splash screen on the SHAR server startup.
+// Enabling this option will hide the splash screen.
+func WithNoSplash() showNoSplashOption {
+	return showNoSplashOption{showSplash: false}
 }
 
-type telemetryEndpointOption struct {
-	endpoint string
-}
-
-func (o telemetryEndpointOption) Configure(serverOptions *ServerOptions) {
-	serverOptions.TelemetryConfig = telemetry.Config{Enabled: o.endpoint != "", Endpoint: o.endpoint}
-}
-
-// WithShowSplash specifies whether to show a splash screen on the SHAR server startup.
-// Enabling this option will make the splash screen be displayed.
-func WithShowSplash() showSplashOption {
-	return showSplashOption{showSplash: true}
-}
-
-type showSplashOption struct {
+type showNoSplashOption struct {
 	showSplash bool
 }
 
-func (o showSplashOption) Configure(serverOptions *ServerOptions) {
+func (o showNoSplashOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.ShowSplash = o.showSplash
 }
 
@@ -172,4 +178,19 @@ type jetStreamDomainOption struct{ value string }
 
 func (o jetStreamDomainOption) Configure(serverOptions *ServerOptions) {
 	serverOptions.JetStreamDomain = o.value
+}
+
+type historyStoreOption struct {
+	store            BackingStore
+	connectionString string
+}
+
+func (o historyStoreOption) Configure(serverOptions *ServerOptions) {
+	serverOptions.HistoryStore = o.store
+	serverOptions.HistoryStoreConnection = o.connectionString
+}
+
+// WithHistoryStore specifies an alternative history store
+func WithHistoryStore(kv BackingStore, connectionString string) Option { //nolint:ireturn
+	return historyStoreOption{kv, connectionString}
 }

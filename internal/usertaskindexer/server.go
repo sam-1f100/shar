@@ -111,13 +111,13 @@ func (idx *UserTaskIndexer) indexFunc(kvName string, entry jetstream.KeyValueEnt
 	for _, g := range state.Groups {
 		idxKeys = append(idxKeys, []byte(ns+"\u001CG\u001C"+g+"\u001C"+entry.Key()))
 	}
-	fmt.Println("INDEXED:", idxKeys)
 	return idxKeys
 }
 
 // Start initializes and starts all indexers for user tasks.
 func (idx *UserTaskIndexer) Start(ctx context.Context) error {
 	idx.watcherMx.Lock()
+
 	for k, v := range idx.indexer {
 		if err := v.Start(); err != nil {
 			slog.ErrorContext(ctx, "start indexer", "kv", k, "error", err)

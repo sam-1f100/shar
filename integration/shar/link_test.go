@@ -21,7 +21,8 @@ func TestLink(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -50,14 +51,13 @@ func TestLink(t *testing.T) {
 	err = cl.RegisterProcessComplete("Process_0e9etnb", d.processEnd)
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0e9etnb"})
 	require.NoError(t, err)
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	assert.True(t, d.hitEnd)
 	assert.True(t, d.hitResponse)

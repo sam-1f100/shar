@@ -23,6 +23,11 @@ func ValidateTaskSpec(td *model.TaskSpec) error {
 	if err := validVersion(td.Metadata.Version); err != nil {
 		return fmt.Errorf("task version is not valid: %w", err)
 	}
+	if td.Metadata.ServiceTaskSetName != nil {
+		if err := validTaskSetName(*td.Metadata.ServiceTaskSetName); err != nil {
+			return fmt.Errorf("validate task set name: %w", err)
+		}
+	}
 
 	// Behaviour
 	if td.Behaviour == nil {
@@ -65,41 +70,70 @@ func ValidateTaskSpec(td *model.TaskSpec) error {
 		}
 	}
 
+	parameterRetrievers := []paramsRetriever{inputParamsRetriever{}, outputParamsRetriever{}}
+
 	// Parameters
-	if td.Parameters != nil && td.Parameters.Input != nil {
-		for _, v := range td.Parameters.Input {
-			if v.ValidateExpr != "" {
-				ex := strings.TrimPrefix(v.ValidateExpr, "=")
-				if _, err := expr.Compile(ex); err != nil {
-					return fmt.Errorf("%s has a bad validation expression: %w", v.Name, err)
+	if td.Parameters != nil {
+		parameterErrs := make([]string, 0, len(td.Parameters.Input)+len(td.Parameters.Output))
+		for _, parameterRetriever := range parameterRetrievers {
+			params := parameterRetriever.retrieve(td.Parameters)
+			for _, v := range params {
+				if v.ValidateExpr != "" {
+					ex := strings.TrimPrefix(v.ValidateExpr, "=")
+					if _, err := expr.Compile(ex); err != nil {
+						parameterErrs = append(parameterErrs, fmt.Sprintf("%s has a bad validation expression: %s", v.Name, err.Error()))
+					}
 				}
-			}
-			if err := validExpName(v.Name); err != nil {
-				return fmt.Errorf("input name '%s'is not valid: %w", v.Name, err)
-			}
-			if v.Example == "" {
-				if td.Behaviour.Mock {
-					return fmt.Errorf("task is placeholder, but no example was given: %w", ErrServiceMockValue)
+				if err := validExpName(v.Name); err != nil {
+					parameterErrs = append(parameterErrs, fmt.Sprintf("input name '%s'is not valid: %s", v.Name, err.Error()))
 				}
-			} else {
-				ex := strings.TrimPrefix(v.Example, "=")
-				if _, err := expr.Compile(ex); err != nil {
-					return fmt.Errorf("example value for '%s'is not valid: %w", v.Name, err)
+				if v.Example == "" {
+					if td.Behaviour.Mock {
+						parameterErrs = append(parameterErrs, fmt.Sprintf("task is placeholder, but no example was given: %s", ErrServiceMockValue.Error()))
+					}
+				} else {
+					ex := strings.TrimPrefix(v.Example, "=")
+					if _, err := expr.Compile(ex); err != nil {
+						parameterErrs = append(parameterErrs, fmt.Sprintf("example value for '%s' is not valid: %s", v.Name, err.Error()))
+					}
 				}
 			}
 		}
+		if len(parameterErrs) > 0 {
+			return fmt.Errorf("parameter validation:%s", strings.Join(parameterErrs, ","))
+		}
+
 	}
 
 	return nil
+}
+
+type paramsRetriever interface {
+	retrieve(taskParams *model.TaskParameters) []*model.Parameter
+}
+type inputParamsRetriever struct{}
+
+func (ir inputParamsRetriever) retrieve(taskParams *model.TaskParameters) []*model.Parameter {
+	return taskParams.Input
+}
+
+type outputParamsRetriever struct{}
+
+func (ir outputParamsRetriever) retrieve(taskParams *model.TaskParameters) []*model.Parameter {
+	return taskParams.Output
 }
 
 func validVersion(version string) error {
 	return nil
 }
 
+func validTaskSetName(name string) error {
+	return validName(name)
+}
+
 func validName(name string) error {
 	if !validNATSName(name) {
-		return fmt.Errorf("bad name: %w", ErrServiceTaskNatsName)
+		return fmt.Errorf("bad name: %w", ErrNatsName)
 	}
 	return nil
 }
@@ -118,5 +152,5 @@ func validExpName(name string) error {
 }
 
 func validNATSName(name string) bool {
-	return !strings.ContainsAny(name, ". ")
+	return !strings.ContainsAny(name, ". *>")
 }

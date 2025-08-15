@@ -4,6 +4,9 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"strings"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/expression"
@@ -16,8 +19,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"golang.org/x/exp/maps"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"strings"
 )
 
 const (

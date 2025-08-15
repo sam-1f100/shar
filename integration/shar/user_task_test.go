@@ -10,7 +10,6 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"os"
 	"sync"
 	"testing"
@@ -21,7 +20,8 @@ func TestUserTask(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -29,9 +29,6 @@ func TestUserTask(t *testing.T) {
 	if err := cl.Dial(ctx, tst.NatsURL); err != nil {
 		require.NoError(t, err)
 	}
-
-	sub := tracer.Trace(tst.NatsURL)
-	defer sub.Close()
 
 	d := &testUserTaskHandlerDef{finished: make(chan struct{}), t: t}
 	d.finalVars = model.NewVars()
@@ -52,6 +49,11 @@ func TestUserTask(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("TestUserTasks", d.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("OrderId", 68)
@@ -59,12 +61,6 @@ func TestUserTask(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	time.Sleep(200 * time.Millisecond)
 
@@ -123,7 +119,8 @@ func TestUserTaskNoOpen(t *testing.T) {
 	t.Parallel()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -131,9 +128,6 @@ func TestUserTaskNoOpen(t *testing.T) {
 	if err := cl.Dial(ctx, tst.NatsURL); err != nil {
 		require.NoError(t, err)
 	}
-
-	sub := tracer.Trace(tst.NatsURL)
-	defer sub.Close()
 
 	d := &testUserTaskHandlerDef{finished: make(chan struct{}), t: t}
 	d.finalVars = model.NewVars()
@@ -154,6 +148,11 @@ func TestUserTaskNoOpen(t *testing.T) {
 
 	err = cl.RegisterProcessComplete("TestUserTasks", d.processEnd)
 	require.NoError(t, err)
+
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("OrderId", 68)
@@ -161,12 +160,6 @@ func TestUserTaskNoOpen(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
-
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 
 	time.Sleep(200 * time.Millisecond)
 

@@ -12,14 +12,19 @@ import (
 type MessageType uint8
 
 const (
-	MessageTypeError   MessageType = iota // MessageTypeError - an error linter message.
-	MessageTypeWarning                    // MessageTypeWarning - a warning linter message.
-	MessageTypeInfo                       // MessageTypeInfo -
+	// MessageTypeError - an error linter message.
+	MessageTypeError MessageType = iota
+	// MessageTypeWarning - a warning linter message.
+	MessageTypeWarning
+	// MessageTypeInfo -
+	MessageTypeInfo
 )
 
 var (
-	ErrMissingEndEvent       = errors2.New("missing end event")       // ErrMissingEndEvent indicates that a procewss terminates without an end event.
-	ErrMissingOpeningGateway = errors2.New("missing opening gateway") // ErrMissingOpeningGateway indicates that a gateway is being closed and no corresponding open exists.
+	// ErrMissingEndEvent indicates that a procewss terminates without an end event.
+	ErrMissingEndEvent = errors2.New("missing end event")
+	// ErrMissingOpeningGateway indicates that a gateway is being closed and no corresponding open exists.
+	ErrMissingOpeningGateway = errors2.New("missing opening gateway")
 )
 
 // Message - a linter finding
@@ -77,14 +82,14 @@ func linkEventRules(msgs *[]Message, process *model.Process) {
 			throw[e.Execute] = e.Id
 		}
 	}
-	for k, v := range throw {
-		if _, ok := catch[k]; !ok {
-			*msgs = append(*msgs, Message{Type: MessageTypeError, Text: fmt.Sprintf("No link catch for throw %s in %s in %s", k, v, process.Id)})
+	for linkName, throwEventId := range throw {
+		if _, ok := catch[linkName]; !ok {
+			*msgs = append(*msgs, Message{Type: MessageTypeError, Text: fmt.Sprintf("No link catch for throw %s in %s in %s", linkName, throwEventId, process.Id)})
 		}
 	}
-	for k, v := range catch {
-		if _, ok := throw[k]; !ok {
-			*msgs = append(*msgs, Message{Type: MessageTypeWarning, Text: fmt.Sprintf("No link throw for catch %s in %s in %s", k, v, process.Id)})
+	for linkName, catchEventId := range catch {
+		if _, ok := throw[linkName]; !ok {
+			*msgs = append(*msgs, Message{Type: MessageTypeWarning, Text: fmt.Sprintf("No link throw for catch %s in %s in %s", linkName, catchEventId, process.Id)})
 		}
 	}
 }

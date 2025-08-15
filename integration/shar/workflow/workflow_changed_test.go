@@ -23,7 +23,8 @@ func TestWorkflowChanged(t *testing.T) {
 	defer tst.Teardown()
 
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()

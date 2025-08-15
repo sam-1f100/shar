@@ -21,7 +21,8 @@ import (
 func TestSimpleProcessStatus(t *testing.T) {
 	t.Parallel()
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -44,10 +45,8 @@ func TestSimpleProcessStatus(t *testing.T) {
 	require.NoError(t, err)
 
 	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
 
 	// Launch the workflow
 	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
@@ -79,7 +78,7 @@ func (d *testSimpleProcessStatsHandlerDef) integrationSimple(ctx context.Context
 
 	slog.Info("###", "processHistory", processHistory)
 	assert.True(d.t, slices.IndexFunc(processHistory, func(entry *model.ProcessHistoryEntry) bool {
-		return *entry.Execute == "SimpleProcess"
+		return *entry.WorkflowState.Execute == "SimpleProcess"
 	}) >= 0, "expected process instance status to be svc task SimpleProcess")
 
 	fmt.Println("Hi")

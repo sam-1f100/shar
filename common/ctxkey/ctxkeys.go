@@ -22,3 +22,6 @@ var SharNamespace = sharContextKey("SHAR_NAMESPACE")
 
 // Traceparent - the context key used to hold the active namespace.
 var Traceparent = sharContextKey("traceparent")
+
+// Service - the context key for the currently executing service
+var Service = sharContextKey("SERVICE")

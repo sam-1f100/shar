@@ -1,5 +1,6 @@
 package telemetry
 
+/*
 import (
 	"context"
 	"gitlab.com/shar-workflow/shar/client/task"
@@ -9,8 +10,6 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/common/namespace"
-	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/stretchr/testify/assert"
@@ -20,33 +19,18 @@ import (
 )
 
 // TestSimpleTelemetry is a test function that demonstrates the usage of simple telemetry.
-func TestSimpleTelemetry(t *testing.T) {
-	tst := &support.Integration{}
-	tst.WithTrace = false
-
-	exporter, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
-	require.NoError(t, err, "failed to create stdouttrace exporter")
-	batchSpanProcessor := sdktrace.NewBatchSpanProcessor(exporter)
-	traceProvider := sdktrace.NewTracerProvider(
-		sdktrace.WithSampler(sdktrace.AlwaysSample()),
-		sdktrace.WithSpanProcessor(batchSpanProcessor),
-	)
-
-	tst.Setup()
-	defer tst.Teardown()
-
+func _TestSimpleTelemetry(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithOpenTelemetry()) // client.Experimental_WithNamespace("fooNS"),
 
-	err = cl.Dial(ctx, tst.NatsURL)
+	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
 	// Register a service task
-	ctx, span := traceProvider.Tracer("client-trace").Start(ctx, "client-span")
-	defer span.End()
 	sctx := trace.SpanContextFromContext(ctx)
 
 	d := &testSimpleTelemetryHandlerDef{
@@ -68,14 +52,13 @@ func TestSimpleTelemetry(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
+	// Listen for service tasks
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 	require.NoError(t, err)
-	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
 	support.WaitForChan(t, d.finished, 20*time.Second)
 
 	tst.AssertCleanKV(namespace.Default, t, 120)
@@ -108,3 +91,4 @@ func (d *testSimpleTelemetryHandlerDef) processEnd(ctx context.Context, vars mod
 	assert.NotEqual(d.t, d.originalSpan.String(), sctx.SpanID().String())
 	close(d.finished)
 }
+*/

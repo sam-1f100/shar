@@ -2,25 +2,31 @@ package api
 
 import (
 	"fmt"
+	"log/slog"
+
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
+	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"log/slog"
 )
 
 // Endpoints provides API Endpoints for SHAR
 type Endpoints struct {
-	operations workflow.Ops
-	auth       Auth
-	Listener   *Listener
+	operations         workflow.Ops
+	auth               Auth
+	Listener           *Listener
+	historyOperations  store.WorkflowHistoryOperations
+	workflowOperations *workflow.WorkflowOperations
 }
 
 // NewEndpoints creates a new instance of the Endpoints of the SHAR API server
-func NewEndpoints(operations workflow.Ops, auth Auth, listener *Listener) *Endpoints {
+func NewEndpoints(operations workflow.Ops, historyOperations store.WorkflowHistoryOperations, workflowOperations *workflow.WorkflowOperations, auth Auth, listener *Listener) *Endpoints {
 	ss := &Endpoints{
-		auth:       auth,
-		operations: operations,
-		Listener:   listener,
+		auth:               auth,
+		operations:         operations,
+		Listener:           listener,
+		historyOperations:  historyOperations,
+		workflowOperations: workflowOperations,
 	}
 	return ss
 }
@@ -41,7 +47,7 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointFn(s.Listener, "APIHandleWorkflowFatalError", messages.APIHandleWorkflowFatalError, func() *model.HandleWorkflowFatalErrorRequest { return &model.HandleWorkflowFatalErrorRequest{} }, s.handleWorkflowFatalError)
 	RegisterEndpointFn(s.Listener, "APICompleteSendMessageTask", messages.APICompleteSendMessageTask, func() *model.CompleteSendMessageRequest { return &model.CompleteSendMessageRequest{} }, s.completeSendMessageTask)
 	RegisterEndpointFn(s.Listener, "APIGetWorkflow", messages.APIGetWorkflow, func() *model.GetWorkflowRequest { return &model.GetWorkflowRequest{} }, s.getWorkflow)
-	RegisterEndpointFn(s.Listener, "APIGetProcessHistory", messages.APIGetVersionInfo, func() *model.GetVersionInfoRequest { return &model.GetVersionInfoRequest{} }, s.versionInfo)
+	RegisterEndpointFn(s.Listener, "APIGetVersionInfo", messages.APIGetVersionInfo, func() *model.GetVersionInfoRequest { return &model.GetVersionInfoRequest{} }, s.versionInfo)
 	RegisterEndpointFn(s.Listener, "APIRegisterTask", messages.APIRegisterTask, func() *model.RegisterTaskRequest { return &model.RegisterTaskRequest{} }, s.registerTask)
 	RegisterEndpointFn(s.Listener, "APIGetTaskSpec", messages.APIGetTaskSpec, func() *model.GetTaskSpecRequest { return &model.GetTaskSpecRequest{} }, s.getTaskSpec)
 	RegisterEndpointFn(s.Listener, "APIDeprecateServiceTask", messages.APIDeprecateServiceTask, func() *model.DeprecateServiceTaskRequest { return &model.DeprecateServiceTaskRequest{} }, s.deprecateServiceTask)

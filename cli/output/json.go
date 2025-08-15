@@ -2,6 +2,7 @@ package output
 
 import (
 	"encoding/json"
+
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -60,23 +61,23 @@ func (c *Json) OutputExecutionStatus(executionID string, processes map[string][]
 		}
 		for i, st := range sts {
 			if i == 0 {
-				pio.ProcessId = st.ProcessId
-				pio.WorkflowName = st.WorkflowName
-				pio.ProcessInstanceId = *st.ProcessInstanceId
-				pio.WorkflowId = *st.WorkflowId
-				pio.ExecutionId = *st.ExecutionId
+				pio.ProcessId = st.WorkflowState.ProcessId
+				pio.WorkflowName = st.WorkflowState.WorkflowName
+				pio.ProcessInstanceId = st.WorkflowState.ProcessInstanceId
+				pio.WorkflowId = st.WorkflowState.WorkflowId
+				pio.ExecutionId = st.WorkflowState.ExecutionId
 			}
 			pio.State[i] = ProcessStatusListOutput{
 				ItemType:          model.ProcessHistoryType.String(st.ItemType),
-				ElementId:         *st.ElementId,
-				ElementName:       *st.ElementName,
-				CancellationState: model.CancellationState.String(*st.CancellationState),
-				UnixTimeNano:      st.UnixTimeNano,
-				Execute:           *st.Execute,
-				Id:                st.Id,
+				ElementId:         st.WorkflowState.ElementId,
+				ElementName:       st.WorkflowState.ElementName,
+				CancellationState: model.CancellationState.String(st.WorkflowState.State),
+				UnixTimeNano:      st.WorkflowState.UnixTimeNano,
+				Execute:           *st.WorkflowState.Execute,
+				Id:                st.WorkflowState.Id,
 				Compensating:      st.Compensating,
-				PreviousActivity:  st.PreviousActivity,
-				PreviousElement:   st.PreviousElement,
+				PreviousActivity:  st.WorkflowState.PreviousActivity,
+				PreviousElement:   st.WorkflowState.PreviousElement,
 			}
 		}
 		rs = append(rs, pio)
@@ -122,4 +123,21 @@ func (c *Json) OutputServiceTasks(res []*model.TaskSpec) {
 		Tasks: res,
 	}
 	c.outJson(ret)
+}
+
+// OutputServiceTaskUsageReport returns a CLI service task usage report response in json format
+func (c *Json) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
+	c.outJson(ServiceTaskUsageReportOutput{
+		UsageReport: res,
+	})
+}
+
+// OutputDumpProcessInstance outputs a process instance's history
+func (c *Json) OutputDumpProcessInstance(history []*model.ProcessHistoryEntry) {
+	c.outJson(history)
+}
+
+// OutputDumpExecutionHistory outputs an execution's history
+func (c *Json) OutputDumpExecutionHistory(history []*model.ProcessHistoryEntry) {
+	c.outJson(history)
 }

@@ -3,12 +3,14 @@ package tracer
 import (
 	"context"
 	"fmt"
+	"regexp"
+
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
+	"golang.org/x/exp/slices"
 	"google.golang.org/protobuf/proto"
-	"regexp"
 )
 
 // OpenTrace represents a running trace.
@@ -42,11 +44,28 @@ func Trace(natsURL string) *OpenTrace {
 			if err := dc.Decode(ctx, d.Vars); err != nil {
 				vrs = "[error]"
 			} else {
-				vrs = "["
+				vrs += "["
+				ordered := make([][]string, len(dc.Vals))
+				c := 0
 				for k, v := range dc.Vals {
-					vrs = vrs + "\"" + k + "\": " + fmt.Sprintf("%+v", v) + ", "
+					row := make([]string, 2)
+					row[0] = k
+					row[1] = fmt.Sprintf("%+v", v)
+					ordered[c] = row
+					c++
 				}
-				vrs = vrs + "]"
+				slices.SortFunc(ordered, func(i []string, j []string) int {
+					if i[0] < j[0] {
+						return -1
+					} else if i[0] > j[0] {
+						return 1
+					}
+					return 0
+				})
+				for _, row := range ordered {
+					vrs = vrs + "\"" + row[0] + "\": " + row[1] + ","
+				}
+				vrs += "]"
 			}
 			fmt.Println(msg.Subject, d.State, last4(d.ExecutionId), "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, d.ElementId, vrs)
 		} else {

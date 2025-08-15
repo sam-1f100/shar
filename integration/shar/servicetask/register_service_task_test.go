@@ -15,7 +15,8 @@ import (
 
 func TestRegisterNil(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
@@ -28,9 +29,30 @@ func TestRegisterNil(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestParameterValidation(t *testing.T) {
+	// Create a starting context
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+
+	// Dial shar
+	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))
+	err := cl.Dial(ctx, tst.NatsURL)
+	require.NoError(t, err)
+
+	// Register a service task
+
+	_, err = integration_support.RegisterTaskYamlFile(ctx, cl, "./svc_task_validation_test.yaml", nil)
+
+	assert.ErrorContains(t, err, "example value for 'inBadStringVar' is not valid")
+	assert.ErrorContains(t, err, "example value for 'in2BadStringVar' is not valid")
+	assert.ErrorContains(t, err, "example value for 'outBadStringVar' is not valid")
+	assert.ErrorContains(t, err, "example value for 'out2BadStringVar' is not valid")
+}
+
 func TestReinstatementOfOldServiceTaskVersion(t *testing.T) {
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10))

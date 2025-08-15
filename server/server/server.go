@@ -3,26 +3,27 @@ package server
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/go-version"
-	"github.com/nats-io/nats.go"
-	"gitlab.com/shar-workflow/shar/internal/server/workflow"
-	"gitlab.com/shar-workflow/shar/server/server/option"
-	natz "gitlab.com/shar-workflow/shar/server/services/natz"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/trace"
-	"go.opentelemetry.io/otel/trace/noop"
 	"log/slog"
 	"net"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/hashicorp/go-version"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/internal/server/workflow"
+	"gitlab.com/shar-workflow/shar/internal/store"
+	"gitlab.com/shar-workflow/shar/server/server/option"
+	natz "gitlab.com/shar-workflow/shar/server/services/natz"
+
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/api"
 	"gitlab.com/shar-workflow/shar/server/health"
@@ -38,12 +39,15 @@ type Server struct {
 	endpoints     *api.Endpoints
 	engine        *workflow.Engine
 	serverOptions *option.ServerOptions
-	tr            trace.Tracer
 }
 
 // New creates a new SHAR server.
 // Leave the exporter nil if telemetry is not required
 func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (*Server, error) {
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
+	if err := global_telemetry.Setup(ctx, "shar-server"); err != nil {
+		panic(err)
+	}
 	currentVer, err := version.NewVersion(version2.Version)
 	if err != nil {
 		panic(err)
@@ -58,6 +62,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		ShowSplash:              true,
 		ApiAuthorizer:           noopAuthZ,
 		ApiAuthenticator:        noopAuthN,
+		HistoryStore:            option.NatsKV,
 	}
 
 	for _, i := range options {
@@ -69,21 +74,32 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		return nil, fmt.Errorf("create natsService: %w", err)
 	}
 
-	workflowOperations, err := workflow.NewOperations(natsService, natsConnConfig)
+	exprEngine := &expression.ExprEngine{}
+	taskOperations := workflow.NewTaskOperations(natsService)
+	wfOperations, err := workflow.NewWorkflowOperations(natsService, taskOperations, exprEngine)
+	if err != nil {
+		return nil, fmt.Errorf("create wfOperations: %w", err)
+	}
+	// Get history operations store.
+	historyOperations, err := getRuntimeStores(ctx, defaultServerOptions, natsService)
+	if err != nil {
+		return nil, fmt.Errorf("connect history operations store: %w", err)
+	}
+	operations, err := workflow.NewOperations(natsService, natsConnConfig, exprEngine, historyOperations, wfOperations, taskOperations, global_telemetry.Get(ctx).TracerProvider)
 	if err != nil {
 		return nil, fmt.Errorf("create workflow Operations: %w", err)
 	}
 
-	engine, err := workflow.New(natsService, workflowOperations, defaultServerOptions)
+	engine, err := workflow.NewEngine(natsService, operations, historyOperations, wfOperations, defaultServerOptions)
 	if err != nil {
 		slog.Error("create workflow engine", slog.String("error", err.Error()))
 		return nil, fmt.Errorf("create workflow engine: %w", err)
 	}
 
-	listener := api.NewListener(natsConnConfig, defaultServerOptions)
+	listener := api.NewListener(natsConnConfig, global_telemetry.Get(ctx).TracerProvider, defaultServerOptions)
 
-	auth := api.NewSharAuth(defaultServerOptions.ApiAuthorizer, defaultServerOptions.ApiAuthenticator, workflowOperations)
-	endpoints := api.NewEndpoints(workflowOperations, auth, listener)
+	auth := api.NewSharAuth(defaultServerOptions.ApiAuthorizer, defaultServerOptions.ApiAuthenticator, operations, wfOperations)
+	endpoints := api.NewEndpoints(operations, historyOperations, wfOperations, auth, listener)
 
 	if err != nil {
 		return nil, fmt.Errorf("create api: %w", err)
@@ -104,6 +120,24 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	return s, nil
 }
 
+func getRuntimeStores(ctx context.Context, config *option.ServerOptions, natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: ireturn
+	var historyStore store.WorkflowHistoryOperations
+	switch config.HistoryStore {
+	case option.NatsKV:
+		historyStore = store.NewNatsHistory(natsService)
+	case option.Postgres:
+		conn, err := pgxpool.New(ctx, config.HistoryStoreConnection)
+		if err != nil {
+			return nil, fmt.Errorf("connect to history store: %w", err)
+		}
+		historyStore = store.NewPGHistory(natsService.Conn, conn)
+	default:
+		panic("unknown history store")
+	}
+
+	return historyStore, nil
+}
+
 // The following variables are set by -ldflags at build time.
 var (
 	VersionTag string
@@ -113,9 +147,6 @@ var (
 
 // Listen starts the GRPC server for both serving requests, and the GRPC health endpoint.
 func (s *Server) Listen() error {
-	// Set up telemetry for the server
-	setupTelemetry(s)
-
 	// Capture errors and cancel signals
 	errs := make(chan error)
 
@@ -149,7 +180,9 @@ func (s *Server) Listen() error {
 		s.healthService.SetStatus(grpcHealth.HealthCheckResponse_NOT_SERVING)
 	}
 
-	if err := s.engine.Start(context.Background()); err != nil {
+	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-server")
+
+	if err := s.engine.Start(ctx); err != nil {
 		panic(fmt.Errorf("start SHAR engine: %w", err))
 	}
 
@@ -175,36 +208,13 @@ func (s *Server) Listen() error {
 	return nil
 }
 
-func setupTelemetry(s *Server) {
-	traceName := "shar"
-	switch s.serverOptions.TelemetryConfig.Endpoint {
-	case "console":
-		exporter, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
-		if err != nil {
-			err := fmt.Errorf("create stdouttrace exporter: %w", err)
-			slog.Error(err.Error())
-			otel.SetTracerProvider(noop.NewTracerProvider())
-			goto setProvider
-		}
-		batchSpanProcessor := sdktrace.NewBatchSpanProcessor(exporter)
-		tp := sdktrace.NewTracerProvider(
-			sdktrace.WithSampler(sdktrace.AlwaysSample()),
-			sdktrace.WithSpanProcessor(batchSpanProcessor),
-		)
-		otel.SetTracerProvider(tp)
-	default:
-		otel.SetTracerProvider(noop.NewTracerProvider())
-	}
-setProvider:
-	s.tr = otel.GetTracerProvider().Tracer(traceName, trace.WithInstrumentationVersion(version2.Version))
-}
-
 // Shutdown gracefully shuts down the GRPC server, and requests that
 func (s *Server) Shutdown() {
 	s.healthService.SetStatus(grpcHealth.HealthCheckResponse_NOT_SERVING)
 
 	s.engine.Shutdown()
 	s.endpoints.Listener.Shutdown()
+
 	if s.serverOptions.HealthServiceEnabled {
 		s.grpcServer.GracefulStop()
 		slog.Info("shar grpc health stopped")
@@ -319,8 +329,6 @@ func (s *Server) details() {
 		{"Panic Recovery         ", s.serverOptions.PanicRecovery},
 		{"AllowOrphanServiceTasks", s.serverOptions.AllowOrphanServiceTasks},
 		{"Grpc Port              ", s.serverOptions.GrpcPort},
-		{"Telemetry Enabled      ", s.serverOptions.TelemetryConfig.Enabled},
-		{"Telemetry Endpoint     ", s.serverOptions.TelemetryConfig.Endpoint},
 	}, table.RowConfig{AutoMerge: false})
 	t.AppendSeparator()
 	t.Render()

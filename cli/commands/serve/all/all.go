@@ -1,11 +1,8 @@
 package all
 
 import (
-	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/zen-shar/flag"
 	"gitlab.com/shar-workflow/shar/zen-shar/server"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -34,7 +31,6 @@ func run(cmd *cobra.Command, args []string) error {
 	if flag.Value.Server != "" {
 		opts = append(opts, server.WithNatsServerAddress(flag.Value.Server))
 	}
-	setupLogging()
 	ss, _, err := server.GetServers(flag.Value.Concurrency, nil, nil, opts...)
 
 	if err != nil {
@@ -59,22 +55,4 @@ func init() {
 	Cmd.PersistentFlags().StringVarP(&flag.Value.Server, flag.Server, flag.ServerShort, "", "sets the address of a NATS server")
 	Cmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "info", "sets the logging level")
 	Cmd.PersistentFlags().IntVarP(&flag.Value.Concurrency, flag.Concurrency, flag.ConcurrencyShort, 10, "sets the concurrent level of the shar listeners")
-}
-
-func setupLogging() {
-	var lev slog.Level
-	var addSource bool
-	switch flag.Value.LogLevel {
-	case "debug":
-		lev = slog.LevelDebug
-		addSource = true
-	case "warn":
-		lev = slog.LevelWarn
-	case "error":
-		lev = slog.LevelError
-	default:
-		lev = slog.LevelInfo
-	}
-	hndler := common.NewTextHandler(lev, addSource)
-	logx.SetDefault("zen-shar", hndler)
 }

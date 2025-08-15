@@ -24,7 +24,8 @@ func TestConcurrentMessaging2(t *testing.T) {
 
 	handlers := &testConcurrentMessaging2HandlerDef{finished: make(chan struct{}), test: t}
 	// Create a starting context
-	ctx := context.Background()
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
 
 	ns := ksuid.New().String()
 	// Dial shar
@@ -49,11 +50,10 @@ func TestConcurrentMessaging2(t *testing.T) {
 	require.NoError(t, err)
 	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
 	require.NoError(t, err)
+
 	// Listen for service tasks
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
 
 	handlers.instComplete = make(map[string]struct{})
 	n := 100
