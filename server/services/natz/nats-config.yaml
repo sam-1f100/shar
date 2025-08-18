@@ -25,7 +25,7 @@ streams:
         - WORKFLOW.*.State.Job.Execute.ManualTask
         - WORKFLOW.*.State.Job.Execute.SendMessage.>
         - WORKFLOW.*.State.Job.Execute.ServiceTask.>
-        - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.*
+        - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.>
         - WORKFLOW.*.State.Job.Execute.Gateway
         - WORKFLOW.*.State.Job.Await.Gateway
         - WORKFLOW.*.State.Job.Execute.Timer
@@ -187,7 +187,9 @@ streams:
           description: Mock task consumer
           ack_policy: 0
           ack_wait: 1s
-          filter_subject: WORKFLOW.*.State.Job.Execute.ServiceTask.*.Mock
+          filter_subjects:
+            - WORKFLOW.*.State.Job.Execute.ServiceTask.*.Mock
+            - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.*.Mock
           max_ack_pending: 65535
       - nats-config:
           durable_name: UndeliveredMsgConsumer
