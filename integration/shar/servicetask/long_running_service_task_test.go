@@ -3,17 +3,19 @@ package intTest
 import (
 	"context"
 	"fmt"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"os"
-	"sync"
-	"testing"
-	"time"
 )
 
 const pidVarName = "pId"
@@ -73,7 +75,7 @@ func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, svcTaskConsume
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
 
-	stream, err := js.Stream(ctx, "WORKFLOW")
+	stream, err := js.Stream(ctx, natsobject.WORKFLOW_STREAM)
 	require.NoError(t, err)
 	consumer, err := stream.Consumer(ctx, svcTaskConsumerName)
 	require.NoError(t, err)
@@ -82,7 +84,7 @@ func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, svcTaskConsume
 	conf := info.Config
 	conf.AckWait = svcTaskConsumerAckTimeout
 
-	_, err = js.UpdateConsumer(ctx, "WORKFLOW", conf)
+	_, err = js.UpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, conf)
 	require.NoError(t, err)
 }
 

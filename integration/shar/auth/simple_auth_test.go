@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/golang-jwt/jwt"
 	"github.com/segmentio/ksuid"
@@ -159,7 +160,6 @@ func testAuthZFn(ctx context.Context, request *model.ApiAuthorizationRequest) (*
 		}
 		wf[spl[0]] = sub
 	}
-
 	return &model.ApiAuthorizationResponse{Authorized: APIauth(request.Function, wf[request.WorkflowName])}, nil
 }
 

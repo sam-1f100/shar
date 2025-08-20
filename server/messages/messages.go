@@ -327,6 +327,10 @@ const (
 	APIDisableWorkflow = "WORKFLOW.Api.APIDisableWorkflow"
 	// APIEnableWorkflow is the enable workflow API message subject.
 	APIEnableWorkflow = "WORKFLOW.Api.APIEnableWorkflow"
+	// APIPauseServiceTask is the pause service task API message subject.
+	APIPauseServiceTask = "WORKFLOW.Api.APIPauseServiceTask"
+	// APIResumeServiceTask is the resume service task API message subject.
+	APIResumeServiceTask = "WORKFLOW.Api.APIResumeServiceTask"
 	// APIGetVersionInfo is the get server version information API message subject.
 	APIGetVersionInfo = "WORKFLOW.API.GetVersionInfo"
 	// APIGetTaskSpecUsage is the get task spec usage API message subject.
