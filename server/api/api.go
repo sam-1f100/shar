@@ -70,6 +70,8 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointFn(s.Listener, "APIEnableWorkflow", messages.APIEnableWorkflow, func() *model.EnableWorkflowRequest { return &model.EnableWorkflowRequest{} }, s.enableWorkflow)
 	RegisterEndpointFn(s.Listener, "ApiSaveUserTask", messages.ApiSaveUserTask, func() *model.SaveUserTaskRequest { return &model.SaveUserTaskRequest{} }, s.saveUsertask)
 	RegisterEndpointFn(s.Listener, "APIOpenUserTask", messages.APIOpenUserTask, func() *model.OpenUserTaskRequest { return &model.OpenUserTaskRequest{} }, s.openUsertask)
+	RegisterEndpointFn(s.Listener, "APIPauseServiceTask", messages.APIPauseServiceTask, func() *model.PauseServiceTaskRequest { return &model.PauseServiceTaskRequest{} }, s.pauseServiceTask)
+	RegisterEndpointFn(s.Listener, "APIResumeServiceTask", messages.APIResumeServiceTask, func() *model.ResumeServiceTaskRequest { return &model.ResumeServiceTaskRequest{} }, s.resumeServiceTask)
 
 	RegisterEndpointStreamingFn(s.Listener, "APIGetWorkflowVersions", messages.APIGetWorkflowVersions, func() *model.GetWorkflowVersionsRequest { return &model.GetWorkflowVersionsRequest{} }, s.getWorkflowVersions)
 	RegisterEndpointStreamingFn(s.Listener, "APIGetProcessInstanceStatus", messages.APIGetProcessInstanceStatus, func() *model.GetProcessInstanceStatusRequest { return &model.GetProcessInstanceStatusRequest{} }, s.getProcessInstanceStatus)

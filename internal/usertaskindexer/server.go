@@ -4,16 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/common/indexer"
-	"gitlab.com/shar-workflow/shar/common/middleware"
-	"gitlab.com/shar-workflow/shar/model"
-	"google.golang.org/protobuf/proto"
 	"log/slog"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common/indexer"
+	"gitlab.com/shar-workflow/shar/common/middleware"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/model"
+	"google.golang.org/protobuf/proto"
 )
 
 // UserTaskIndexer is responsible for indexing and querying user tasks within a JetStream context.
@@ -66,7 +68,7 @@ func New(nc *nats.Conn, options IndexOptions) (*UserTaskIndexer, error) {
 	cfg := jetstream.ConsumerConfig{FilterSubject: userTaskOps}
 
 	ctx := context.Background()
-	consumer, err := js.CreateConsumer(ctx, "WORKFLOW", cfg)
+	consumer, err := js.CreateConsumer(ctx, natsobject.WORKFLOW_STREAM, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create consumer: %w", err)
 	}
@@ -142,7 +144,7 @@ func (idx *UserTaskIndexer) Start(ctx context.Context) error {
 		if len(s) < 2 {
 			continue
 		}
-		if s[1] == "WORKFLOW" && s[2] == "USERTASK" {
+		if s[1] == natsobject.WORKFLOW_STREAM && s[2] == "USERTASK" {
 			kv, err := idx.js.KeyValue(ctx, name)
 			if err != nil {
 				return fmt.Errorf("get kv store: %w", err)

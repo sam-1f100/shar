@@ -78,6 +78,8 @@ type Ops interface {
 	ListUserTasks(ctx context.Context, owner string, group string, res chan<- *model.ListUserTasksResponse, errs chan<- error)
 	SaveUserTask(ctx context.Context, id string, v []byte, overwrite bool) error
 	OpenUserTask(ctx context.Context, id string, owner string) ([]byte, error)
+	PauseServiceTask(ctx context.Context, uid string) error
+	ResumeServiceTask(ctx context.Context, uid string) error
 }
 
 // Operations provides methods for executing and managing workflow processes.
