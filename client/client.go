@@ -20,6 +20,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/internal"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"go.opentelemetry.io/otel/sdk/resource"
 	"go.opentelemetry.io/otel/trace"
 
@@ -607,11 +608,10 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
-	const workflowStreamName = "WORKFLOW"
 	for taskUid, subject := range tasks {
 		cName := task.ServiceTaskConsumerName(c.ns, taskUid)
 		c.logger.DebugContext(ctx, "listening for tasks", "subject", cName)
-		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
+		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
 		}
@@ -620,7 +620,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}
@@ -629,7 +629,7 @@ func (c *Client) listen(ctx context.Context) error {
 	for serviceTaskSetName := range c.listenTaskSets {
 		cName := task.ServiceTaskSetConsumerName(c.ns, serviceTaskSetName)
 		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", cName)
-		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
+		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
 		}
@@ -640,7 +640,7 @@ func (c *Client) listen(ctx context.Context) error {
 
 		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "*")
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task set consumer: %w", err)
 		}
@@ -707,7 +707,7 @@ func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messa
 		MaxAckPending: 65535,
 	}
 
-	consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
+	consumer, err := c.js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, cfg)
 	if err != nil {
 		return fmt.Errorf("starting message handler: %w", err)
 	}

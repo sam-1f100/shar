@@ -15,6 +15,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/internal"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
@@ -119,8 +120,7 @@ func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model
 		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
 	}
 
-	const stream = "WORKFLOW"
-	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, stream, jxCfg); err != nil {
+	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jxCfg); err != nil {
 		return fmt.Errorf("add service task consumer: %w", err)
 	}
 	return nil
@@ -132,7 +132,7 @@ func serviceTaskConsumerNameFrom(ns string, uid string) string {
 
 // PauseServiceTask pause the svc task identified by uid
 func (s *TaskOperations) PauseServiceTask(ctx context.Context, uid string) error {
-	st, err := s.natsService.Js.Stream(ctx, "WORKFLOW")
+	st, err := s.natsService.Js.Stream(ctx, natsobject.WORKFLOW_STREAM)
 	if err != nil {
 		return fmt.Errorf("failed to get stream for pause svc task: %w", err)
 	}
@@ -150,7 +150,7 @@ func (s *TaskOperations) PauseServiceTask(ctx context.Context, uid string) error
 
 // ResumeServiceTask pause the svc task identified by uid
 func (s *TaskOperations) ResumeServiceTask(ctx context.Context, uid string) error {
-	st, err := s.natsService.Js.Stream(ctx, "WORKFLOW")
+	st, err := s.natsService.Js.Stream(ctx, natsobject.WORKFLOW_STREAM)
 	if err != nil {
 		return fmt.Errorf("failed to get stream for resume svc task: %w", err)
 	}

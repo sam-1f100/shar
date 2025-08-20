@@ -204,7 +204,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 }
 
 func (s *Engine) getNextPlanStep(ctx context.Context, id common.TrackingID) (int, int, *model.ProcessHistoryEntry, error) {
-	consumer, err := s.natsService.Js.Consumer(ctx, "WORKFLOW", consumerPrefix+id.ID())
+	consumer, err := s.natsService.Js.Consumer(ctx, natsobject.WORKFLOW_STREAM, consumerPrefix+id.ID())
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("get compensation consumer: %w", err)
 	}
