@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
@@ -53,7 +54,7 @@ func TestSimple(t *testing.T) {
 	require.NoError(t, err)
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
-	cons, err := js.Consumer(ctx, "WORKFLOW", "ServiceTask_"+ns+"_"+taskId)
+	cons, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTask_"+ns+"_"+taskId)
 	require.NoError(t, err)
 	cif, err := cons.Info(ctx)
 	require.NoError(t, err)

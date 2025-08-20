@@ -38,6 +38,8 @@
 | RetryActivity | RetryActivityRequest | RetryActivityResponse |  RetryActivity will retry a fatally errored service task of the provided process instance id with the given element id and vars. If the optional priorElementId is provided, the process will be retried from that element |
 | DisableWorkflow | DisableWorkflowRequest | DisableWorkflowResponse |  DisableWorkflow will disable a workflow of the given name and prevent its processes from being launched |
 | EnableWorkflow | EnableWorkflowRequest | EnableWorkflowResponse |  EnableWorkflow will re-enable the workflow of the given name |
+| PauseServiceTask | PauseServiceTaskRequest | PauseServiceTaskResponse |  |
+| ResumeServiceTask | ResumeServiceTaskRequest | ResumeServiceTaskResponse |  |
 ### StoreWorkflowRequest
 
 | name | type | description | validation |
@@ -856,6 +858,24 @@
 |------|------|-------------|------------|
 | workflowName | string |  |   |
 ### EnableWorkflowResponse
+
+| name | type | description | validation |
+|------|------|-------------|------------|
+### PauseServiceTaskRequest
+
+| name | type | description | validation |
+|------|------|-------------|------------|
+| uid | string |  |   |
+### PauseServiceTaskResponse
+
+| name | type | description | validation |
+|------|------|-------------|------------|
+### ResumeServiceTaskRequest
+
+| name | type | description | validation |
+|------|------|-------------|------------|
+| uid | string |  |   |
+### ResumeServiceTaskResponse
 
 | name | type | description | validation |
 |------|------|-------------|------------|

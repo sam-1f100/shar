@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/go-version"
 	"github.com/vmihailenco/msgpack/v5"
@@ -608,4 +609,48 @@ func (s *Endpoints) enableWorkflow(ctx context.Context, req *model.EnableWorkflo
 	}
 
 	return &model.EnableWorkflowResponse{}, nil
+}
+
+func (s *Endpoints) pauseServiceTask(ctx context.Context, req *model.PauseServiceTaskRequest) (*model.PauseServiceTaskResponse, error) {
+	authCtx, err := s.auth.authForNonWorkflow(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed auth: %w", err)
+	}
+
+	err = s.operations.PauseServiceTask(authCtx, req.Uid)
+	if err != nil {
+		return nil, fmt.Errorf("failed to pause svc task: %w", err)
+	}
+
+	err = s.operations.PublishMsg(authCtx, messages.WorkflowSystemTaskPause, &model.TaskPaused{
+		Timestamp: time.Now().UnixMilli(),
+		TaskUid:   req.Uid,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to publish task paused notification: %w", err)
+	}
+
+	return &model.PauseServiceTaskResponse{}, nil
+}
+
+func (s *Endpoints) resumeServiceTask(ctx context.Context, req *model.ResumeServiceTaskRequest) (*model.ResumeServiceTaskResponse, error) {
+	authCtx, err := s.auth.authForNonWorkflow(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed auth: %w", err)
+	}
+
+	err = s.operations.ResumeServiceTask(authCtx, req.Uid)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resume svc task: %w", err)
+	}
+
+	err = s.operations.PublishMsg(authCtx, messages.WorkflowSystemTaskResume, &model.TaskResumed{
+		Timestamp: time.Now().UnixMilli(),
+		TaskUid:   req.Uid,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to publish task resumed notification: %w", err)
+	}
+
+	return &model.ResumeServiceTaskResponse{}, nil
 }

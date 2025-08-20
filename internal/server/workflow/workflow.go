@@ -5,6 +5,10 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
@@ -14,6 +18,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
@@ -21,9 +26,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	maps2 "golang.org/x/exp/maps"
 	"google.golang.org/protobuf/proto"
-	"slices"
-	"strings"
-	"time"
 )
 
 // WorkflowOperations is a place to hang operations related to the Workflow model off of
@@ -365,7 +367,7 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 65536,
 		}
-		if _, err := wfo.natsService.Js.CreateOrUpdateConsumer(ctx, "WORKFLOW", jxCfg); err != nil {
+		if _, err := wfo.natsService.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jxCfg); err != nil {
 			return fmt.Errorf("add service task consumer: %w", err)
 		}
 	}
