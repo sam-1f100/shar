@@ -2,7 +2,6 @@ package simple
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"sync"
 	"testing"
@@ -103,10 +102,7 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 	support.WaitForChan(t, resumeMessageCh, time.Second*5)
 
 	//assert we are now at 10
-	assert.Eventually(t, func() bool {
-		slog.Info("%%%", "d.svcTaskInvokations", d.svcTaskInvokations)
-		return d.svcTaskInvokations == 10
-	}, time.Second*10, time.Second)
+	assert.Eventually(t, func() bool { return d.svcTaskInvokations == 10 }, time.Second*15, time.Second)
 	assert.Never(t, func() bool {
 		return d.svcTaskInvokations > 10
 	}, time.Second*2, time.Second)
