@@ -2,15 +2,17 @@ package simple
 
 import (
 	"context"
+	"log/slog"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"os"
-	"sync"
-	"testing"
-	"time"
 
 	"github.com/segmentio/ksuid"
 
@@ -102,6 +104,7 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 
 	//assert we are now at 10
 	assert.Eventually(t, func() bool {
+		slog.Info("%%%", "d.svcTaskInvokations", d.svcTaskInvokations)
 		return d.svcTaskInvokations == 10
 	}, time.Second*10, time.Second)
 	assert.Never(t, func() bool {
