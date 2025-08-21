@@ -144,6 +144,12 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
 func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt) error {
+	//TODO there's no point in having PublishOptions,
+	//they ultimately just set headers on the nats message, why don't we just do this
+	//instead of making things more complicated with PublishOptions
+	//x c.headers isn't even used.
+	//c.ID only appears to be set here
+
 	c := &PublishOptions{}
 	for _, i := range opts {
 		i.Apply(c)
@@ -154,11 +160,7 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 	msg.Header.Set(internal.EmbargoNatsHeader, strconv.Itoa(c.Embargo))
 	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
 	msg.Header.Set("Type", "*model.WorkflowState")
-	if c.headers != nil {
-		for k, v := range c.headers {
-			msg.Header.Set(k, v)
-		}
-	}
+
 	b, err := proto.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("marshal proto during publish workflow state: %w", err)
