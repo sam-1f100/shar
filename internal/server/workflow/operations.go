@@ -5,6 +5,9 @@ import (
 	_ "embed"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
@@ -27,8 +30,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"time"
 )
 
 // Ops is the interface for the Operations struct
@@ -1461,7 +1462,7 @@ func (s *Operations) ListExecutableProcesses(ctx context.Context, wch chan<- *mo
 }
 
 // startJob launches a user/service task
-func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte, opts ...natz.PublishOpt) error {
+func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte) error {
 	job.Execute = &el.Execute
 	// el.Version is only used for versioned tasks such as service tasks
 	if el.Version != nil {
@@ -1533,7 +1534,7 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 	ns := subj.GetNS(ctx)
 	// Single instance launch
 	if el.Iteration == nil {
-		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
+		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job); err != nil {
 			return fmt.Errorf("start job failed to publish: %w", err)
 		}
 		if err := s.historyOperations.Record(ctx, ns, job, model.ProcessHistoryType_jobExecute); err != nil {

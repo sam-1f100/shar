@@ -3,7 +3,6 @@ package natz
 // PublishOptions represents all options that are changeable when publishing workflow state
 type PublishOptions struct {
 	Embargo int
-	ID      string
 }
 
 // PublishOpt represents an option that can be used when publishing a workflow state

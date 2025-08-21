@@ -147,7 +147,6 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 	//TODO there's no point in having PublishOptions,
 	//they ultimately just set headers on the nats message, why don't we just do this
 	//instead of making things more complicated with PublishOptions
-	//x c.headers isn't even used.
 	//c.ID only appears to be set here
 
 	c := &PublishOptions{}
@@ -183,13 +182,11 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 
 	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
 	defer cancel()
-	if c.ID == "" {
-		c.ID = ksuid.New().String()
-	}
 
-	if _, err := ns.TxJS.PublishMsg(pubCtx, msg, jetstream.WithMsgID(c.ID)); err != nil {
+	natsMsgId := ksuid.New().String()
+	if _, err := ns.TxJS.PublishMsg(pubCtx, msg, jetstream.WithMsgID(natsMsgId)); err != nil {
 		log := logx.FromContext(ctx)
-		log.Error("publish message", "error", err, slog.String("nats.msg.id", c.ID), slog.Any("state", state), slog.String("subject", msg.Subject))
+		log.Error("publish message", "error", err, slog.String("nats.msg.id", natsMsgId), slog.Any("state", state), slog.String("subject", msg.Subject))
 		return fmt.Errorf("publish workflow state message: %w", err)
 	}
 
