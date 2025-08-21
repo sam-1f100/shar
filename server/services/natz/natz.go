@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
-	"strconv"
 	"sync"
 	"time"
 
@@ -22,7 +21,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
-	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"go.opentelemetry.io/otel/trace"
@@ -143,20 +141,15 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
-func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...PublishOpt) error {
-	//TODO there's no point in having PublishOptions,
-	//they ultimately just set headers on the nats message, why don't we just do this
-	//instead of making things more complicated with PublishOptions
-	//c.ID only appears to be set here
+func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...Header) error {
+	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
 
-	c := &PublishOptions{}
-	for _, i := range opts {
-		i.Apply(c)
+	for _, header := range headers {
+		msg.Header.Set(header.Key, header.Value)
 	}
+
 	state.UnixTimeNano = time.Now().UnixNano()
 
-	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
-	msg.Header.Set(internal.EmbargoNatsHeader, strconv.Itoa(c.Embargo))
 	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
 	msg.Header.Set("Type", "*model.WorkflowState")
 

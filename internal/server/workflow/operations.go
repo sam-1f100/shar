@@ -54,7 +54,7 @@ type Ops interface {
 	DeleteJob(ctx context.Context, trackingID string) error
 	ListExecutions(ctx context.Context, workflowName string, wch chan<- *model.ListExecutionItem, errs chan<- error)
 	ListExecutionProcesses(ctx context.Context, id string) ([]string, error)
-	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error
+	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.Header) error
 	SignalFatalErrorTeardown(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	SignalFatalErrorPause(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error
@@ -965,7 +965,7 @@ func (s *Operations) ListExecutionProcesses(ctx context.Context, id string) ([]s
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
-func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error {
+func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.Header) error {
 	if err := s.natsService.PublishWorkflowState(ctx, stateName, state, opts...); err != nil {
 		return fmt.Errorf("publish workflow state: %w", err)
 	}
