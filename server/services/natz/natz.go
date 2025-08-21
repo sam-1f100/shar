@@ -148,19 +148,14 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 		msg.Header.Set(header.Key, header.Value)
 	}
 
-	state.UnixTimeNano = time.Now().UnixNano()
-
-	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
 	msg.Header.Set("Type", "*model.WorkflowState")
 
+	state.UnixTimeNano = time.Now().UnixNano()
 	b, err := proto.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("marshal proto during publish workflow state: %w", err)
 	}
 	msg.Data = b
-	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
-		return fmt.Errorf("add header to published workflow state: %w", err)
-	}
 
 	wrappedMessage := common.NewNatsMsgWrapper(msg)
 	for _, i := range ns.sendMiddleware {
@@ -168,10 +163,14 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 			return fmt.Errorf("apply middleware %ns: %w", reflect.TypeOf(i), err)
 		}
 	}
-
 	if !trace.SpanContextFromContext(ctx).IsValid() {
 		msg.Header.Set("traceparent", state.TraceParent)
 	}
+
+	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
+		return fmt.Errorf("add header to published workflow state: %w", err)
+	}
+	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
 
 	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
 	defer cancel()
