@@ -61,7 +61,7 @@ func (s *natsHistoryStore) Delete(ctx context.Context, ns string, processInstanc
 				msg.Header.Add("traceparent", telemetry.NewTraceParent(spCtx.TraceID(), spCtx.SpanID()))
 			}
 			msg.Data = item.Value()
-			if err := s.natsSvc.Conn.PublishMsg(msg); err != nil {
+			if _, err := s.natsSvc.TxJS.PublishMsg(ctx, msg); err != nil {
 				return fmt.Errorf("publish workflow history archive item: %w", err)
 			}
 		}
