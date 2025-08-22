@@ -223,7 +223,7 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 		}
 		msg.Data = b
 		msg.Header.Set(header.SharNamespace, ns)
-		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
+		if _, err := s.natsService.TxJS.PublishMsg(ctx, msg); err != nil {
 			return nil, fmt.Errorf("send %s system message: %w", subj, err)
 		}
 		return v, nil
