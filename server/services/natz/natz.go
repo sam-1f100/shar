@@ -167,19 +167,8 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 		msg.Header.Set("traceparent", state.TraceParent)
 	}
 
-	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
-		return fmt.Errorf("add header to published workflow state: %w", err)
-	}
-	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
-
-	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
-	defer cancel()
-
-	natsMsgId := ksuid.New().String()
-	if _, err := ns.TxJS.PublishMsg(pubCtx, msg, jetstream.WithMsgID(natsMsgId)); err != nil {
-		log := logx.FromContext(ctx)
-		log.Error("publish message", "error", err, slog.String("nats.msg.id", natsMsgId), slog.Any("state", state), slog.String("subject", msg.Subject))
-		return fmt.Errorf("publish workflow state message: %w", err)
+	if err = ns.publish(ctx, msg); err != nil {
+		return fmt.Errorf("publish message: %w", err)
 	}
 
 	return nil
@@ -194,16 +183,26 @@ func (ns *NatsService) PublishMsg(ctx context.Context, subject string, sharMsg p
 		return fmt.Errorf("marshal message for publishing: %w", err)
 	}
 	msg.Data = b
+
+	if err = ns.publish(ctx, msg); err != nil {
+		return fmt.Errorf("publish message: %w", err)
+	}
+	return nil
+}
+
+func (ns *NatsService) publish(ctx context.Context, msg *nats.Msg) error {
 	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
-		return fmt.Errorf("add header to published message: %w", err)
+		return fmt.Errorf("add ctx headers to published message: %w", err)
 	}
 	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
+
 	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
 	defer cancel()
+
 	id := ksuid.New().String()
 	if _, err := ns.TxJS.PublishMsg(ctx, msg, jetstream.WithMsgID(id)); err != nil {
 		log := logx.FromContext(pubCtx)
-		log.Error("publish message", "error", err, slog.String("nats.msg.id", id), slog.Any("msg", sharMsg), slog.String("subject", msg.Subject))
+		log.Error("publish message", "error", err, slog.String("nats.msg.id", id), slog.Any("msg", msg), slog.String("subject", msg.Subject))
 		return fmt.Errorf("publish message: %w", err)
 	}
 	return nil
