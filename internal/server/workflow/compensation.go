@@ -41,7 +41,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		return fmt.Errorf("get history items to compensate: %w", err)
 	}
 
-	err = s.publishCompensationPlan(forCompensation, planSubject, ns)
+	err = s.publishCompensationPlan(ctx, forCompensation, planSubject, ns)
 	if err != nil {
 		return fmt.Errorf("publish compensation plan: %w", err)
 	}
@@ -53,7 +53,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	return nil
 }
 
-func (s *Engine) publishCompensationPlan(forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string) error {
+func (s *Engine) publishCompensationPlan(ctx context.Context, forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string) error {
 	length := len(forCompensation)
 	for i, v := range forCompensation {
 		msg := nats.NewMsg(planSubject)
@@ -65,7 +65,7 @@ func (s *Engine) publishCompensationPlan(forCompensation []*model.ProcessHistory
 		if err != nil {
 			return fmt.Errorf("marshal process history entry: %w", err)
 		}
-		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
+		if _, err := s.natsService.TxJS.PublishMsg(ctx, msg); err != nil {
 			return fmt.Errorf("publish compensation plan entry: %w", err)
 		}
 	}
