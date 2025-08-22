@@ -34,6 +34,7 @@ import (
 )
 
 // NatsConn is the trimmed down NATS Connection interface that only encompasses the methods used by SHAR
+// Why do we need this?
 type NatsConn interface {
 	QueueSubscribe(subj string, queue string, cb nats.MsgHandler) (*nats.Subscription, error)
 	Publish(subj string, bytes []byte) error
@@ -619,14 +620,15 @@ func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstrea
 }
 
 // PublishObj publishes a proto message to a subject.
-func PublishObj(ctx context.Context, conn NatsConn, subject string, prot proto.Message, middlewareFn func(*nats.Msg) error) error {
+func PublishObj(_ context.Context, conn NatsConn, subject string, prot proto.Message, middlewareFn func(*nats.Msg) error) error {
 	msg := nats.NewMsg(subject)
 	b, err := proto.Marshal(prot)
-	msg.Header.Add("Type", reflect.TypeOf(prot).String())
 	if err != nil {
 		return fmt.Errorf("serialize proto: %w", err)
 	}
 	msg.Data = b
+
+	msg.Header.Add("Type", reflect.TypeOf(prot).String())
 	if middlewareFn != nil {
 		if err := middlewareFn(msg); err != nil {
 			return fmt.Errorf("middleware: %w", err)

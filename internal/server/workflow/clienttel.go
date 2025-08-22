@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
@@ -15,8 +18,6 @@ import (
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"time"
 )
 
 func (s *Engine) processTelemetryTimer(ctx context.Context) error {
@@ -75,7 +76,7 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 				}
 				telMsg = nats.NewMsg(messages.WorkflowTelemetryClientCount)
 				telMsg.Data = b
-				if err := s.natsService.Conn.PublishMsg(telMsg); err != nil {
+				if _, err := s.natsService.TxJS.PublishMsg(ctx, telMsg); err != nil {
 					slog.Error("publish client telemetry", "error", err)
 				}
 			continueLoop:
