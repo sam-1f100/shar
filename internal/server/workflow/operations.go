@@ -1186,7 +1186,8 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	if err != nil {
 		return nil, fmt.Errorf("save process instance: %w", err)
 	}
-	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi, nil); err != nil {
+
+	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
 	}
 	err = common.UpdateObj(ctx, nsKVs.WfExecution, executionId, wfi, func(v *model.Execution) (*model.Execution, error) {
@@ -1368,7 +1369,7 @@ func (s *Operations) Heartbeat(ctx context.Context, req *model.HeartbeatRequest)
 
 // Log publishes LogRequest to WorkflowTelemetry Logs subject
 func (s *Operations) Log(ctx context.Context, req *model.LogRequest) error {
-	if err := common.PublishObj(ctx, s.natsService.Conn, messages.WorkflowTelemetryLog, req, nil); err != nil {
+	if err := common.PublishObj(ctx, s.natsService.Conn, messages.WorkflowTelemetryLog, req); err != nil {
 		return fmt.Errorf("publish object: %w", err)
 	}
 	return nil

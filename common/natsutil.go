@@ -620,20 +620,24 @@ func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstrea
 }
 
 // PublishObj publishes a proto message to a subject.
-func PublishObj(_ context.Context, conn NatsConn, subject string, prot proto.Message, middlewareFn func(*nats.Msg) error) error {
+func PublishObj(_ context.Context, conn NatsConn, subject string, prot proto.Message) error {
 	msg := nats.NewMsg(subject)
+
+	//TODO can we somehow generalise how
+	// msg.Data is constructed and set and how
+	// msg.Headers are constructed and set???
+	// the call to txJs.PublishMsg(ctx, msg) is trivial but we maybe
+	// should be doing this in one way that is called with different
+	// ways to set Data dn Headers as appropriate to the clients.
+
 	b, err := proto.Marshal(prot)
 	if err != nil {
 		return fmt.Errorf("serialize proto: %w", err)
 	}
-	msg.Data = b
 
 	msg.Header.Add("Type", reflect.TypeOf(prot).String())
-	if middlewareFn != nil {
-		if err := middlewareFn(msg); err != nil {
-			return fmt.Errorf("middleware: %w", err)
-		}
-	}
+	msg.Data = b
+
 	if err = conn.PublishMsg(msg); err != nil {
 		return fmt.Errorf("publish message: %w", err)
 	}

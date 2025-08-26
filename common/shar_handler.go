@@ -3,13 +3,14 @@ package common
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"os"
+
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"log/slog"
-	"os"
 )
 
 var hostName string
@@ -26,7 +27,7 @@ type NatsLogPublisher struct {
 
 // Publish writes a LogRequest to a Nats subject
 func (nlp *NatsLogPublisher) Publish(ctx context.Context, lr *model.LogRequest) error {
-	if err := PublishObj(ctx, nlp.Conn, messages.WorkflowTelemetryLog, lr, nil); err != nil {
+	if err := PublishObj(ctx, nlp.Conn, messages.WorkflowTelemetryLog, lr); err != nil {
 		return fmt.Errorf("publish object: %w", err)
 	}
 	return nil

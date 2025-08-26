@@ -4,27 +4,18 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"log/slog"
-	"reflect"
 	"sync"
 	"time"
 
 	"github.com/goccy/go-yaml"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/header"
-	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
-	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
-	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/protobuf/proto"
 )
 
 // NatsConfig holds the current nats configuration for SHAR.
@@ -138,74 +129,6 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 		sendMiddleware: []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
 	}, nil
 
-}
-
-// PublishWorkflowState publishes a SHAR state object to a given subject
-func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...Header) error {
-	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
-
-	for _, header := range headers {
-		msg.Header.Set(header.Key, header.Value)
-	}
-
-	msg.Header.Set("Type", "*model.WorkflowState")
-
-	state.UnixTimeNano = time.Now().UnixNano()
-	b, err := proto.Marshal(state)
-	if err != nil {
-		return fmt.Errorf("marshal proto during publish workflow state: %w", err)
-	}
-	msg.Data = b
-
-	wrappedMessage := common.NewNatsMsgWrapper(msg)
-	for _, i := range ns.sendMiddleware {
-		if err := i(ctx, wrappedMessage); err != nil {
-			return fmt.Errorf("apply middleware %ns: %w", reflect.TypeOf(i), err)
-		}
-	}
-	if !trace.SpanContextFromContext(ctx).IsValid() {
-		msg.Header.Set("traceparent", state.TraceParent)
-	}
-
-	if err = ns.publish(ctx, msg); err != nil {
-		return fmt.Errorf("publish message: %w", err)
-	}
-
-	return nil
-}
-
-// PublishMsg publishes a workflow message.
-func (ns *NatsService) PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error {
-	//TODO should this be in natsService???
-	msg := nats.NewMsg(subject)
-	b, err := proto.Marshal(sharMsg)
-	if err != nil {
-		return fmt.Errorf("marshal message for publishing: %w", err)
-	}
-	msg.Data = b
-
-	if err = ns.publish(ctx, msg); err != nil {
-		return fmt.Errorf("publish message: %w", err)
-	}
-	return nil
-}
-
-func (ns *NatsService) publish(ctx context.Context, msg *nats.Msg) error {
-	if err := header.FromCtxToMsgHeader(ctx, &msg.Header); err != nil {
-		return fmt.Errorf("add ctx headers to published message: %w", err)
-	}
-	msg.Header.Set(header.SharNamespace, subj.GetNS(ctx))
-
-	pubCtx, cancel := context.WithTimeout(ctx, ns.publishTimeout)
-	defer cancel()
-
-	id := ksuid.New().String()
-	if _, err := ns.TxJS.PublishMsg(ctx, msg, jetstream.WithMsgID(id)); err != nil {
-		log := logx.FromContext(pubCtx)
-		log.Error("publish message", "error", err, slog.String("nats.msg.id", id), slog.Any("msg", msg), slog.String("subject", msg.Subject))
-		return fmt.Errorf("publish message: %w", err)
-	}
-	return nil
 }
 
 // KvsFor retrieves the shar KVs for a given namespace. If they do not exist for a namespace,
