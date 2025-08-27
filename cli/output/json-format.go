@@ -9,6 +9,16 @@ type WorkflowListOutput struct {
 	Workflow []*model.ListWorkflowResponse
 }
 
+// WorkflowGetVersions is the output format for workflow get versions.
+type WorkflowGetVersions struct {
+	Versions []*model.WorkflowVersion
+}
+
+// WorkflowVersion is the output format for workflow
+type WorkflowVersion struct {
+	Workflow *model.Workflow
+}
+
 // StartWorkflowResult is the output format for starting a workflow.
 type StartWorkflowResult struct {
 	ExecutionID string

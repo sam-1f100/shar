@@ -32,6 +32,21 @@ func (c *Json) OutputWorkflow(res []*model.ListWorkflowResponse) {
 	})
 }
 
+//TODO can we refactor outJson to accept map[string]any and delete all of the wrapper structs
+
+// OutputWorkflowVersions returns a CLI response
+func (c *Json) OutputWorkflowVersions(res []*model.WorkflowVersion) {
+	c.outJson(WorkflowGetVersions{
+		Versions: res,
+	})
+}
+
+func (c *Json) OutputWorkflowVersion(workflow *model.Workflow) {
+	c.outJson(WorkflowVersion{
+		Workflow: workflow,
+	})
+}
+
 // OutputListExecution returns a CLI response
 func (c *Json) OutputListExecution(res []*model.ListExecutionItem) {
 	c.outJson(ListExecutionOutput{
@@ -138,6 +153,18 @@ func (c *Json) OutputServiceTasks(res []*model.TaskSpec) {
 func (c *Json) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
 	c.outJson(ServiceTaskUsageReportOutput{
 		UsageReport: res,
+	})
+}
+
+func (c *Json) OutputServiceTaskVersion(taskSpec *model.TaskSpec) {
+	c.outJson(map[string]any{
+		"taskSpec": taskSpec,
+	})
+}
+
+func (c *Json) OutputServiceTaskVersions(taskVersions []string) {
+	c.outJson(map[string]any{
+		"taskVersions": taskVersions,
 	})
 }
 

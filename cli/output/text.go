@@ -179,3 +179,10 @@ func (c *Text) OutputDumpProcessInstance(history []*model.ProcessHistoryEntry) {
 func (c *Text) OutputMsg(_ map[string]any) {
 	//TODO implement
 }
+
+// TODO can we just impl these with %v format modifier??? They are just structs.
+func (c *Text) OutputWorkflowVersion(workflow *model.Workflow)                   {}
+func (c *Text) OutputWorkflowVersions(workflowVersions []*model.WorkflowVersion) {}
+
+func (c *Text) OutputServiceTaskVersion(taskSpec *model.TaskSpec) {}
+func (c *Text) OutputServiceTaskVersions(versions []string)       {}
