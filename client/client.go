@@ -17,13 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/shar-workflow/shar/common/header"
-	"gitlab.com/shar-workflow/shar/internal"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
-	"go.opentelemetry.io/otel/sdk/resource"
-	"go.opentelemetry.io/otel/trace"
-
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -35,6 +28,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/cache"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
@@ -44,12 +38,17 @@ import (
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	"gitlab.com/shar-workflow/shar/internal"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"go.opentelemetry.io/otel/sdk/resource"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -661,24 +660,16 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 	}
 }
 
-type messageSpec[Msg proto.Message] struct {
-	messageDescription string
-	filterSubject      string
-	maxConcurrency     int
-	createMessageFn    func() Msg
-	handleMessageFn    func(ctx context.Context, m Msg)
-}
-
 func (c *Client) listenProcessTerminate(ctx context.Context) error {
 	for processId, processTerminatedFnDef := range c.proCompleteTasks {
-		messageSpec := messageSpec[*model.WorkflowState]{
-			messageDescription: "process complete",
-			filterSubject:      subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
-			maxConcurrency:     4,
-			createMessageFn: func() *model.WorkflowState {
+		messageSpec := common.MessageSpec[*model.WorkflowState]{
+			MessageDescription: "process complete",
+			FilterSubject:      subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
+			MaxConcurrency:     4,
+			CreateMessageFn: func() *model.WorkflowState {
 				return &model.WorkflowState{}
 			},
-			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+			HandleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
 
 				v := model.NewVars()
 				if err := v.Decode(ctx, wfState.Vars); err != nil {
@@ -689,95 +680,54 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 
 			},
 		}
-		err := handle(ctx, c, messageSpec)
+		dependencies := common.HandlerDependencies{
+			Js:                  c.js,
+			Closer:              c.closer,
+			Logger:              c.logger,
+			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+		}
+		err := common.Handle(ctx, dependencies, messageSpec)
 		if err != nil {
-			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.MessageDescription, err)
 		}
 	}
 	return nil
 }
 
-func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messageSpec[Msg]) error {
-	cfg := jetstream.ConsumerConfig{
-		Description:   "ephemeral consumer for " + messageSpec.messageDescription,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       30 * time.Second,
-		DeliverPolicy: jetstream.DeliverNewPolicy,
-		FilterSubject: messageSpec.filterSubject,
-		MaxAckPending: 65535,
-	}
-
-	consumer, err := c.js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, cfg)
-	if err != nil {
-		return fmt.Errorf("starting message handler: %w", err)
-	}
-
-	messagesContext, err := consumer.Messages(jetstream.PullMaxMessages(1))
-	if err != nil {
-		return fmt.Errorf("getting messages context: %w", err)
-	}
-
-	sem := make(chan struct{}, messageSpec.maxConcurrency)
-	go func() {
-		for {
-			select {
-			case <-c.closer:
-				messagesContext.Stop()
-				return
-			default:
-				sem <- struct{}{}
-				go func() {
-					defer func() { <-sem }()
-					msg, err := messagesContext.Next()
-					if err != nil {
-						if err.Error() != "nats: messages iterator closed" {
-							c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
-						}
-						return
-					}
-					defer func() {
-						err = msg.Ack()
-						if err != nil {
-							c.logger.ErrorContext(ctx, "acking "+messageSpec.messageDescription+" msg", "error", err)
-						}
-					}()
-
-					message := messageSpec.createMessageFn()
-					if err := proto.Unmarshal(msg.Data(), message); err != nil {
-						c.logger.ErrorContext(ctx, "proto unmarshal error", "error", err)
-						return
-					}
-
-					ctx = context.WithValue(ctx, ctxkey.Service, c.otelServiceName)
-					for _, i := range c.ReceiveMiddleware {
-						var err error
-						if ctx, err = i(ctx, msg); err != nil {
-							global_telemetry.DefaultLogger(ctx, true).Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
-							continue
-						}
-					}
-					messageSpec.handleMessageFn(ctx, message)
-				}()
+func defaultPreProcessMessageFn(client *Client) func(ctx context.Context, msg jetstream.Msg) context.Context {
+	return func(ctx context.Context, msg jetstream.Msg) context.Context {
+		ctx = context.WithValue(ctx, ctxkey.Service, client.otelServiceName)
+		for _, middlewareFn := range client.ReceiveMiddleware {
+			var err error
+			if ctx, err = middlewareFn(ctx, msg); err != nil {
+				global_telemetry.DefaultLogger(ctx, true).Error("process middleware", "error", err, "middleware", reflect.TypeOf(middlewareFn).Name())
+				continue
 			}
 		}
-	}()
-	return nil
+		return ctx
+	}
 }
 
 func (c *Client) listenFatalError(ctx context.Context) error {
 	for processId, fatalErrorMessageHandlerFn := range c.fatalErrorListeners {
-		messageSpec := messageSpec[*model.FatalError]{
-			messageDescription: "fatal error",
-			filterSubject:      subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
-			maxConcurrency:     4,
-			createMessageFn: func() *model.FatalError {
+		messageSpec := common.MessageSpec[*model.FatalError]{
+			MessageDescription: "fatal error",
+			FilterSubject:      subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
+			MaxConcurrency:     4,
+			CreateMessageFn: func() *model.FatalError {
 				return &model.FatalError{}
 			},
-			handleMessageFn: fatalErrorMessageHandlerFn,
+			HandleMessageFn: fatalErrorMessageHandlerFn,
 		}
-		err := handle(ctx, c, messageSpec)
+		dependencies := common.HandlerDependencies{
+			Js:                  c.js,
+			Closer:              c.closer,
+			Logger:              c.logger,
+			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+		}
+		err := common.Handle(ctx, dependencies, messageSpec)
 		if err != nil {
-			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.MessageDescription, err)
 		}
 	}
 	return nil
