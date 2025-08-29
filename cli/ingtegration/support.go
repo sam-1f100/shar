@@ -28,7 +28,6 @@ func ExecTst[rt any](t *testing.T, tst *integ.Integration, line string) (rt, err
 		return *ty, fmt.Errorf("execute test function: %w", err)
 	}
 	ret := r.Out.String()
-	slog.Info("####", "ret", ret)
 	if err := json.Unmarshal([]byte(ret), ty); err != nil {
 		return *ty, fmt.Errorf("marshal json: %w", err)
 	}
