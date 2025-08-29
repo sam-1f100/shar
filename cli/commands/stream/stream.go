@@ -78,9 +78,10 @@ func run(cmd *cobra.Command, args []string) error {
 				}
 
 				output.Current.OutputMsg(map[string]any{
-					"Subject": msg.Subject(),
-					"Payload": state,
-					"Vars":    vars,
+					"Subject":                msg.Subject(),
+					"Payload":                state,
+					"Vars":                   vars,
+					"WorkflowStateTimestamp": format(state.UnixTimeNano),
 				})
 			}
 
@@ -98,6 +99,11 @@ func run(cmd *cobra.Command, args []string) error {
 	slog.Info("closing shar stream")
 
 	return nil
+}
+
+func format(timestampNano int64) string {
+	t := time.Unix(0, timestampNano)
+	return t.Format(time.RFC3339)
 }
 
 func initJetStream() jetstream.JetStream { //nolint:ireturn
