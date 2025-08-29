@@ -74,7 +74,7 @@ func run(cmd *cobra.Command, args []string) error {
 
 				vars := make(map[string]any)
 				if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
-					return fmt.Errorf("decode vars: %w", err)
+					slog.Error("decode vars", "err", err)
 				}
 
 				output.Current.OutputMsg(map[string]any{
