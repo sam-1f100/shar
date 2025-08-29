@@ -174,3 +174,8 @@ func (c *Text) OutputDumpProcessInstance(history []*model.ProcessHistoryEntry) {
 		panic(err)
 	}
 }
+
+// OutputMsg outputs the msg in text format
+func (c *Text) OutputMsg(_ map[string]any) {
+	//TODO implement
+}

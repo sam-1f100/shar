@@ -1,16 +1,18 @@
 package commands
 
 import (
+	"os"
+
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/cli/commands/bpmn"
 	"gitlab.com/shar-workflow/shar/cli/commands/execution"
 	"gitlab.com/shar-workflow/shar/cli/commands/message"
 	processinstance "gitlab.com/shar-workflow/shar/cli/commands/process-instance"
 	"gitlab.com/shar-workflow/shar/cli/commands/servicetask"
+	"gitlab.com/shar-workflow/shar/cli/commands/stream"
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
-	"os"
 
 	"github.com/spf13/cobra"
 )
@@ -45,6 +47,7 @@ func init() {
 	/*RootCmd.AddCommand(usertask.Cmd)*/
 	RootCmd.AddCommand(servicetask.Cmd)
 	RootCmd.AddCommand(processinstance.Cmd)
+	RootCmd.AddCommand(stream.Cmd)
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Server, flag.Server, flag.ServerShort, nats.DefaultURL, "sets the address of a NATS server")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "error", "sets the logging level for the CLI")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, "default", "sets the SHAR namespace for CLI operations")

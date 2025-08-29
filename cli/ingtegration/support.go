@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/cli/commands"
-	integ "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"strings"
 	"testing"
+
+	"gitlab.com/shar-workflow/shar/cli/commands"
+	integ "gitlab.com/shar-workflow/shar/internal/integration-support"
 )
 
 // Result contains the streams to output CLI execution.
