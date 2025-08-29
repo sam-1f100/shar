@@ -54,7 +54,7 @@ func run(cmd *cobra.Command, args []string) error {
 		FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
 		MaxConcurrency:     1,
 
-		ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(30 * time.Minute)},
+		ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
 		HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
 			state := &model.WorkflowState{}
 			if err := proto.Unmarshal(msg.Data(), state); err != nil {
@@ -142,4 +142,5 @@ func init() {
 
 	usage := fmt.Sprintf("a comma separate list of field/value pairs in the format 'fieldName1=value1,fieldName2=value2'. Valid field names are ['%s']", strings.Join(validFieldNames, "','"))
 	Cmd.PersistentFlags().VarP(&flag.Value.FilterFields, flag.Filter, flag.FilterShort, usage)
+	Cmd.PersistentFlags().DurationVarP(&flag.Value.Ago, "ago", "a", time.Minute*30, "specify how long ago to start streaming from")
 }

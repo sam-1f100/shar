@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 )
 
 const (
@@ -51,6 +52,7 @@ type Set struct {
 	Json           bool
 	Namespace      string
 	FilterFields   FilterFields
+	Ago            time.Duration
 }
 
 // Value contains the values of the SHAR CLI flags.
