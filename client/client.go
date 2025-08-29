@@ -662,14 +662,16 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 
 func (c *Client) listenProcessTerminate(ctx context.Context) error {
 	for processId, processTerminatedFnDef := range c.proCompleteTasks {
-		messageSpec := common.MessageSpec[*model.WorkflowState]{
-			MessageDescription: "process complete",
-			FilterSubject:      subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
-			MaxConcurrency:     4,
-			CreateMessageFn: func() *model.WorkflowState {
-				return &model.WorkflowState{}
-			},
-			HandleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+		messageSpec := common.MessageSpec{
+			MessageDescription:  "process complete",
+			FilterSubject:       subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
+			MaxConcurrency:      4,
+			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+			HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
+				wfState := &model.WorkflowState{}
+				if err := proto.Unmarshal(msg.Data(), wfState); err != nil {
+					return fmt.Errorf("proto unmarshal error: %w", err)
+				}
 
 				v := model.NewVars()
 				if err := v.Decode(ctx, wfState.Vars); err != nil {
@@ -678,13 +680,13 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 				fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
 				fn(ctx, v, wfState.Error, wfState.State)
 
+				return nil
 			},
 		}
 		dependencies := common.HandlerDependencies{
-			Js:                  c.js,
-			Closer:              c.closer,
-			Logger:              c.logger,
-			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+			Js:     c.js,
+			Closer: c.closer,
+			Logger: c.logger,
 		}
 		err := common.Handle(ctx, dependencies, messageSpec)
 		if err != nil {
@@ -710,20 +712,18 @@ func defaultPreProcessMessageFn(client *Client) func(ctx context.Context, msg je
 
 func (c *Client) listenFatalError(ctx context.Context) error {
 	for processId, fatalErrorMessageHandlerFn := range c.fatalErrorListeners {
-		messageSpec := common.MessageSpec[*model.FatalError]{
-			MessageDescription: "fatal error",
-			FilterSubject:      subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
-			MaxConcurrency:     4,
-			CreateMessageFn: func() *model.FatalError {
-				return &model.FatalError{}
-			},
-			HandleMessageFn: fatalErrorMessageHandlerFn,
-		}
-		dependencies := common.HandlerDependencies{
-			Js:                  c.js,
-			Closer:              c.closer,
-			Logger:              c.logger,
+		messageSpec := common.MessageSpec{
+			MessageDescription:  "fatal error",
+			FilterSubject:       subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
+			MaxConcurrency:      4,
 			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+			HandleMsgFn:         fatalErrorMessageHandlerFn,
+		}
+
+		dependencies := common.HandlerDependencies{
+			Js:     c.js,
+			Closer: c.closer,
+			Logger: c.logger,
 		}
 		err := common.Handle(ctx, dependencies, messageSpec)
 		if err != nil {
@@ -1074,7 +1074,7 @@ func (c *Client) RegisterProcessComplete(processId string, fn task2.ProcessTermi
 }
 
 // RegisterFatalErrorListener registers a fatal err callback fn
-func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener func(ctx context.Context, fatalError *model.FatalError)) {
+func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener task2.FatalErrorListenerFn) {
 	c.fatalErrorListeners[processId] = fatalErrListener
 }
 

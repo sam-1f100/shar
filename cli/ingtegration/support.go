@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/cli/commands"
-	integ "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"log/slog"
 	"strings"
 	"testing"
+
+	"gitlab.com/shar-workflow/shar/cli/commands"
+	integ "gitlab.com/shar-workflow/shar/internal/integration-support"
 )
 
 // Result contains the streams to output CLI execution.
@@ -26,6 +28,7 @@ func ExecTst[rt any](t *testing.T, tst *integ.Integration, line string) (rt, err
 		return *ty, fmt.Errorf("execute test function: %w", err)
 	}
 	ret := r.Out.String()
+	slog.Info("####", "ret", ret)
 	if err := json.Unmarshal([]byte(ret), ty); err != nil {
 		return *ty, fmt.Errorf("marshal json: %w", err)
 	}
