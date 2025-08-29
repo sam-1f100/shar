@@ -23,6 +23,7 @@ type Method interface {
 	OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport)
 	OutputDumpProcessInstance(history []*model.ProcessHistoryEntry)
 	OutputDumpExecutionHistory(history []*model.ProcessHistoryEntry)
+	OutputMsg(map[string]any)
 }
 
 // Current is the currently selected output method.

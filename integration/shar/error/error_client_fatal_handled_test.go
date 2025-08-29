@@ -10,10 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
@@ -206,8 +208,14 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 	}
 
 	processID := "SimpleProcess"
-	cl.RegisterFatalErrorListener(processID, func(ctx context.Context, fatalError *model.FatalError) {
+	cl.RegisterFatalErrorListener(processID, func(ctx context.Context, msg jetstream.Msg) error {
+		fatalError := &model.FatalError{}
+		if err := proto.Unmarshal(msg.Data(), fatalError); err != nil {
+			return fmt.Errorf("proto unmarshal error: %w", err)
+		}
+
 		d.fatalErr <- fatalError
+		return nil
 	})
 
 	// Listen for service tasks
@@ -708,8 +716,13 @@ func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHand
 	})
 	require.NoError(fatalErrHandlerDef.test, err)
 
-	cl.RegisterFatalErrorListener(processId, func(ctx context.Context, fatalError *model.FatalError) {
+	cl.RegisterFatalErrorListener(processId, func(ctx context.Context, msg jetstream.Msg) error {
+		fatalError := &model.FatalError{}
+		if err := proto.Unmarshal(msg.Data(), fatalError); err != nil {
+			return fmt.Errorf("proto unmarshal error: %w", err)
+		}
 		fatalErrHandlerDef.fatalErr <- fatalError
+		return nil
 	})
 
 	// Load BPMN workflow
