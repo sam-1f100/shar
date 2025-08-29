@@ -3,11 +3,12 @@ package full
 import (
 	"context"
 	"fmt"
+	"testing"
+	"time"
+
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/cli/output"
 	"golang.org/x/exp/slices"
-	"testing"
-	"time"
 )
 
 func TestExample(t *testing.T) {

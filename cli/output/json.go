@@ -99,14 +99,23 @@ func (c *Json) OutputCancelledProcessInstance(id string) {
 	})
 }
 
-func (c *Json) outJson(js interface{}) {
+func (c *Json) outJson(js any) {
 	op, err := json.Marshal(&js)
 	if err != nil {
 		panic(err)
 	}
-	if _, err := Stream.Write(op); err != nil {
+	c.out(op)
+}
+
+func (c *Json) outJsonIndent(js any) {
+	jsonBytes, err := json.MarshalIndent(js, "", "  ")
+	if err != nil {
 		panic(err)
 	}
+	c.out(jsonBytes)
+}
+
+func (c *Json) out(op []byte) {
 	c.Cmd.Println(string(op) + "\n")
 }
 
@@ -140,4 +149,9 @@ func (c *Json) OutputDumpProcessInstance(history []*model.ProcessHistoryEntry) {
 // OutputDumpExecutionHistory outputs an execution's history
 func (c *Json) OutputDumpExecutionHistory(history []*model.ProcessHistoryEntry) {
 	c.outJson(history)
+}
+
+// OutputMsg outputs the content in json format
+func (c *Json) OutputMsg(content map[string]any) {
+	c.outJsonIndent(content)
 }

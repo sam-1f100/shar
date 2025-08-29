@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/model"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -46,7 +47,7 @@ type ProcessTerminateFn func(ctx context.Context, vars model.Vars, wfError *mode
 type SenderFn func(ctx context.Context, client MessageClient, vars model.Vars) error
 
 // FatalErrorListenerFn is the signature of fatal error listener functions
-type FatalErrorListenerFn func(ctx context.Context, fatalError *model.FatalError)
+type FatalErrorListenerFn func(ctx context.Context, msg jetstream.Msg) error
 
 // ExecutionType defines the style of execution required for a function e.g. Strongly Typed, or vars Map[string]interface
 type ExecutionType int
