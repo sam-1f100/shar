@@ -28,7 +28,8 @@ func TestSimple(t *testing.T) {
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns), client.WithOTELService("simple-test", "1.0.0"))
 
-	err := cl.Dial(ctx, tst.NatsURL)
+	//err := cl.Dial(ctx, tst.NatsURL)
+	err := cl.Dial(ctx, "nats://localhost:4222")
 	require.NoError(t, err)
 
 	// Register a service task
@@ -53,6 +54,8 @@ func TestSimple(t *testing.T) {
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 	require.NoError(t, err)
+
+	time.Sleep(3600 * time.Second)
 
 	support.WaitForChan(t, d.finished, 20*time.Second)
 	tst.AssertCleanKV(ns, t, 60*time.Second)

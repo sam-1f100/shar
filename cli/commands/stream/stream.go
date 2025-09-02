@@ -6,11 +6,11 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"reflect"
-	"strings"
 	"syscall"
 	"time"
 
+	"github.com/expr-lang/expr"
+	"github.com/expr-lang/expr/ast"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/spf13/cobra"
@@ -61,17 +61,12 @@ func run(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("unmarshaling workflow state: %w", err)
 			}
 
-			filterFields := flag.Value.FilterFields
+			filterMatches, err := matches(state, flag.Value.Filter)
+			if err != nil {
+				return fmt.Errorf("filtering: %w", err)
+			}
 
-			if !filterFields.Enabled() ||
-				(filterFields.Enabled() && ((state.ProcessId != "" && state.ProcessId == filterFields.ProcessId) ||
-					(state.ProcessInstanceId != "" && state.ProcessInstanceId == filterFields.ProcessInstanceId) ||
-					(state.ExecutionId != "" && state.ExecutionId == filterFields.ExecutionId) ||
-					(state.WorkflowId != "" && state.WorkflowId == filterFields.WorkflowId) ||
-					(state.ElementId != "" && state.ElementId == filterFields.ElementId) ||
-					//(filterFields.UnixTimeNano != 0 && state.UnixTimeNano > filterFields.UnixTimeNano) ||
-					(state.ElementType != "" && state.ElementType == filterFields.ElementType))) {
-
+			if filterMatches {
 				vars := make(map[string]any)
 				if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
 					slog.Error("decode vars", "err", err)
@@ -99,6 +94,43 @@ func run(cmd *cobra.Command, args []string) error {
 	slog.Info("closing shar stream")
 
 	return nil
+}
+
+type PascalCasingPatcher struct {
+}
+
+func (pcp PascalCasingPatcher) Visit(node *ast.Node) {
+	slog.Info("###", "(*node).String()", (*node).String())
+
+	if n, ok := (*node).(*ast.IdentifierNode); ok {
+		slog.Info("%%%", "n.Value", n.Value, "n.Location()", n.Location(), "n.String()", n.String(), "n.Type()", fmt.Sprintf("%v", n.Type()), "n.Nature()", fmt.Sprintf("%v", n.Nature()))
+
+		ast.Patch(node, n)
+	}
+}
+
+func matches(payload proto.Message, filter string) (bool, error) {
+	if filter == "" {
+		return true, nil
+	}
+
+	//TODO can we compile once rather than per message? make use of golang once???
+	program, err := expr.Compile(filter, expr.Env(payload), expr.Patch(PascalCasingPatcher{}))
+	if err != nil {
+		return false, fmt.Errorf("compile filter expression %s: %w", filter, err)
+	}
+
+	result, err := expr.Run(program, payload)
+	if err != nil {
+		return false, fmt.Errorf("run filter expression %s: %w", filter, err)
+	}
+
+	b, ok := result.(bool)
+	if !ok {
+		return false, fmt.Errorf("cast filter expression result to bool %s: %w", result, err)
+	}
+
+	return b, nil
 }
 
 func format(timestampNano int64) string {
@@ -131,16 +163,7 @@ func Execute() {
 }
 
 func init() {
-	f := flag.FilterFields{}
-	filterFieldType := reflect.TypeOf(f)
-
-	var validFieldNames = make([]string, 0, filterFieldType.NumField())
-	for i := 0; i < filterFieldType.NumField(); i++ {
-		field := filterFieldType.Field(i)
-		validFieldNames = append(validFieldNames, field.Name)
-	}
-
-	usage := fmt.Sprintf("a comma separate list of field/value pairs in the format 'fieldName1=value1,fieldName2=value2'. Valid field names are ['%s']", strings.Join(validFieldNames, "','"))
-	Cmd.PersistentFlags().VarP(&flag.Value.FilterFields, flag.Filter, flag.FilterShort, usage)
+	usage := `an expr expression to filter against fields in a message. If a message has fields called Foo and Bar, a valid expression could be Foo == "fooVal" && Bar == "barVal"`
+	Cmd.PersistentFlags().StringVarP(&flag.Value.Filter, flag.Filter, flag.FilterShort, "", usage)
 	Cmd.PersistentFlags().DurationVarP(&flag.Value.Ago, "ago", "a", time.Minute*30, "specify how long ago to start streaming from")
 }
