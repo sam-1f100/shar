@@ -99,10 +99,10 @@ func run(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-type PascalCasingPatcher struct {
+type pascalCasingPatcher struct {
 }
 
-func (pcp PascalCasingPatcher) Visit(node *ast.Node) {
+func (pcp pascalCasingPatcher) Visit(node *ast.Node) {
 	//PascalCase fields that are referenced. foo becomes Foo
 	if n, ok := (*node).(*ast.IdentifierNode); ok {
 		pascalPatchedIdentifier := &ast.IdentifierNode{Value: strings.ToUpper(n.Value[:1]) + n.Value[1:]}
@@ -126,7 +126,7 @@ func matches(payload proto.Message, filter string) (bool, error) {
 	}
 
 	//TODO can we compile once rather than per message? make use of golang once???
-	program, err := expr.Compile(filter, expr.Env(payload), expr.Patch(PascalCasingPatcher{}))
+	program, err := expr.Compile(filter, expr.Env(payload), expr.Patch(pascalCasingPatcher{}))
 	if err != nil {
 		return false, fmt.Errorf("compile filter expression %s: %w", filter, err)
 	}
