@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -56,6 +57,8 @@ func run(cmd *cobra.Command, args []string) error {
 
 		ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
 		HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
+			//TODO switch on subject (or type) here
+
 			state := &model.WorkflowState{}
 			if err := proto.Unmarshal(msg.Data(), state); err != nil {
 				return fmt.Errorf("unmarshaling workflow state: %w", err)
@@ -100,12 +103,20 @@ type PascalCasingPatcher struct {
 }
 
 func (pcp PascalCasingPatcher) Visit(node *ast.Node) {
-	slog.Info("###", "(*node).String()", (*node).String())
-
+	//PascalCase fields that are referenced. foo becomes Foo
 	if n, ok := (*node).(*ast.IdentifierNode); ok {
-		slog.Info("%%%", "n.Value", n.Value, "n.Location()", n.Location(), "n.String()", n.String(), "n.Type()", fmt.Sprintf("%v", n.Type()), "n.Nature()", fmt.Sprintf("%v", n.Nature()))
+		pascalPatchedIdentifier := &ast.IdentifierNode{Value: strings.ToUpper(n.Value[:1]) + n.Value[1:]}
+		ast.Patch(node, pascalPatchedIdentifier)
+	}
 
-		ast.Patch(node, n)
+	//and any fields part of a . separated path traversing into a model.
+	//foo.bar.foobar becomes Foo.Bar.Foobar
+	if mn, ok := (*node).(*ast.MemberNode); ok {
+		if pSn, isStringNode := mn.Property.(*ast.StringNode); isStringNode {
+			pSn.Value = strings.ToUpper(pSn.Value[:1]) + pSn.Value[1:]
+			mn.Property = pSn
+			ast.Patch(node, mn)
+		}
 	}
 }
 
