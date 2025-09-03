@@ -12,6 +12,7 @@ import (
 
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/ast"
+	"github.com/expr-lang/expr/vm"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/spf13/cobra"
@@ -50,6 +51,8 @@ func run(cmd *cobra.Command, args []string) error {
 		Logger: slog.Default(),
 	}
 
+	programCache := map[string]*vm.Program{}
+
 	messageSpec := common.MessageSpec{
 		MessageDescription: "shar WorkflowState message stream",
 		FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
@@ -64,7 +67,7 @@ func run(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("unmarshaling workflow state: %w", err)
 			}
 
-			filterMatches, err := matches(state, flag.Value.Filter)
+			filterMatches, err := matches(state, flag.Value.Filter, programCache)
 			if err != nil {
 				return fmt.Errorf("filtering: %w", err)
 			}
@@ -120,15 +123,30 @@ func (pcp pascalCasingPatcher) Visit(node *ast.Node) {
 	}
 }
 
-func matches(payload proto.Message, filter string) (bool, error) {
+func compileProgram(filterExpression string, payload proto.Message, programCache map[string]*vm.Program) (*vm.Program, error) {
+	protoMsgFullName := string(payload.ProtoReflect().Descriptor().FullName())
+	program, ok := programCache[protoMsgFullName]
+	if !ok {
+		p, err := expr.Compile(filterExpression, expr.Env(payload), expr.Patch(pascalCasingPatcher{}))
+		if err != nil {
+			return nil, fmt.Errorf("compile filter expression %s: %w", filterExpression, err)
+		}
+		programCache[protoMsgFullName] = p
+
+		return p, nil
+	} else {
+		return program, nil
+	}
+}
+
+func matches(payload proto.Message, filter string, cache map[string]*vm.Program) (bool, error) {
 	if filter == "" {
 		return true, nil
 	}
 
-	//TODO can we compile once rather than per message? make use of golang once???
-	program, err := expr.Compile(filter, expr.Env(payload), expr.Patch(pascalCasingPatcher{}))
+	program, err := compileProgram(filter, payload, cache)
 	if err != nil {
-		return false, fmt.Errorf("compile filter expression %s: %w", filter, err)
+		return false, fmt.Errorf("get filter expression program %s: %w", filter, err)
 	}
 
 	result, err := expr.Run(program, payload)
