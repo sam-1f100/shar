@@ -174,7 +174,7 @@ func Execute() {
 }
 
 func init() {
-	usage := `an expr expression to filter against fields in a message. If a message has fields called Foo and Bar, a valid expression could be Foo == "fooVal" && Bar == "barVal"`
+	usage := `an expr expression to filter against fields in a message. If a message has fields called foo nested.bar, a valid expression could be foo == "fooVal" && nested.bar == "barVal"`
 	Cmd.PersistentFlags().StringVarP(&flag.Value.Filter, flag.Filter, flag.FilterShort, "", usage)
 	Cmd.PersistentFlags().DurationVarP(&flag.Value.Ago, "ago", "a", time.Minute*30, "specify how long ago to start streaming from")
 }
