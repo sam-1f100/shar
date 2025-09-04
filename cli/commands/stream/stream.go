@@ -60,9 +60,21 @@ func run(cmd *cobra.Command, args []string) error {
 
 		ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
 		HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
-			//TODO switch on subject (or type) here
+			//TODO switch on type header here
+			//we probably want to be storing the protoreflect fullname in the header so we
+			//can dynamically de-serialise the msg into the struct we want
+			//on the publish side, set this as the "Type" header
+			//wfStateFullName := state.ProtoReflect().Descriptor().FullName()
 
+			//wfStateFullName := "shar.WorkflowState" //get this out of header
+			//slog.Info("%%%", "wfStateFullName", wfStateFullName)
+			//messageType, err2 := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(wfStateFullName))
+			//if err2 != nil {
+			//	return fmt.Errorf("looking up msg type: %w", err2)
+			//}
+			//state := messageType.New().Interface()
 			state := &model.WorkflowState{}
+
 			if err := proto.Unmarshal(msg.Data(), state); err != nil {
 				return fmt.Errorf("unmarshaling workflow state: %w", err)
 			}
@@ -73,6 +85,16 @@ func run(cmd *cobra.Command, args []string) error {
 			}
 
 			if filterMatches {
+				//TODO - might want to separate anything type specific to a function
+				// with signature func fieldsFor(payload proto.Message) map[string]any
+				// we can define the fieldsFor funcs in a map keyed by the Type header
+				// this function would just print out the Subject and payload by default
+
+				//wfState, ok := state.(*model.WorkflowState)
+				//if !ok {
+				//	slog.Info("workflow state is not a workflow state")
+				//}
+
 				vars := make(map[string]any)
 				if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
 					slog.Error("decode vars", "err", err)
@@ -140,7 +162,7 @@ func compileProgram(filterExpression string, payload proto.Message, programCache
 }
 
 func matches(payload proto.Message, filter string, cache map[string]*vm.Program) (bool, error) {
-	if filter == "" {
+	if filter == "" || payload == nil {
 		return true, nil
 	}
 
