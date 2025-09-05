@@ -256,6 +256,6 @@ func init() {
 	Cmd.PersistentFlags().DurationVarP(&flag.Value.Ago, "ago", "a", time.Minute*30, "specify how long ago to start streaming from")
 
 	enabledTypes := &flag.Value.EnabledStreamTypes
-	enabledTypes.Set(flag.STATE)
+	_ = enabledTypes.Set(flag.STATE)
 	Cmd.PersistentFlags().VarP(enabledTypes, "type", "t", "specify additional streams to listen on as a comma separated list. Valid values are '"+strings.Join([]string{flag.STATE, flag.API, flag.SYSTEM}, "', '")+"'")
 }

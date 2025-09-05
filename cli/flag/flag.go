@@ -44,27 +44,34 @@ const (
 )
 
 const (
-	STATE  = "state"
-	API    = "api"
+	// STATE workflow state stream type
+	STATE = "state"
+	// API stream type
+	API = "api"
+	// SYSTEM stream type
 	SYSTEM = "system"
 )
 
 var validEnabledStreams = map[string]struct{}{STATE: {}, API: {}, SYSTEM: {}}
 
+// EnabledStreamTypes stores what types of stream are viewable
 type EnabledStreamTypes struct {
 	enabled map[string]struct{}
 }
 
+// APIEnabled is the API stream type enabled
 func (est *EnabledStreamTypes) APIEnabled() bool {
 	_, ok := est.enabled[API]
 	return ok
 }
 
+// StateEnabled is the STATE stream type enabled
 func (est *EnabledStreamTypes) StateEnabled() bool {
 	_, ok := est.enabled[STATE]
 	return ok
 }
 
+// Set a pflagValue
 func (est *EnabledStreamTypes) Set(value string) error {
 	est.enabled = map[string]struct{}{}
 
@@ -90,6 +97,7 @@ func (est *EnabledStreamTypes) String() string {
 	return strings.Join(maps.Keys(est.enabled), ",")
 }
 
+// Type of a pflag value
 func (est *EnabledStreamTypes) Type() string {
 	return "EnabledStreamTypes"
 }
