@@ -45,83 +45,120 @@ func run(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 	closer := make(chan struct{})
 
-	handlerDependencies := common.HandlerDependencies{
-		Js:     initJetStream(),
-		Closer: closer,
-		Logger: slog.Default(),
+	jetStream, natsConn := initJetStreamNatsConn()
+
+	var sub *nats.Subscription
+	var err error
+	if flag.Value.EnabledStreamTypes.APIEnabled() {
+		sub, err = streamApiRequests(natsConn)
+		if err != nil {
+			panic(err)
+		}
 	}
 
-	programCache := map[string]*vm.Program{}
+	if flag.Value.EnabledStreamTypes.StateEnabled() {
 
-	messageSpec := common.MessageSpec{
-		MessageDescription: "shar WorkflowState message stream",
-		FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
-		MaxConcurrency:     1,
+		handlerDependencies := common.HandlerDependencies{
+			Js:     jetStream,
+			Closer: closer,
+			Logger: slog.Default(),
+		}
 
-		ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
-		HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
-			//TODO switch on type header here
-			//we probably want to be storing the protoreflect fullname in the header so we
-			//can dynamically de-serialise the msg into the struct we want
-			//on the publish side, set this as the "Type" header
-			//wfStateFullName := state.ProtoReflect().Descriptor().FullName()
+		programCache := map[string]*vm.Program{}
 
-			//wfStateFullName := "shar.WorkflowState" //get this out of header
-			//slog.Info("%%%", "wfStateFullName", wfStateFullName)
-			//messageType, err2 := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(wfStateFullName))
-			//if err2 != nil {
-			//	return fmt.Errorf("looking up msg type: %w", err2)
-			//}
-			//state := messageType.New().Interface()
-			state := &model.WorkflowState{}
+		messageSpec := common.MessageSpec{
+			MessageDescription: "shar WorkflowState message stream",
+			FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
+			MaxConcurrency:     1,
 
-			if err := proto.Unmarshal(msg.Data(), state); err != nil {
-				return fmt.Errorf("unmarshaling workflow state: %w", err)
-			}
+			ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
+			HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
 
-			filterMatches, err := matches(state, flag.Value.Filter, programCache)
-			if err != nil {
-				return fmt.Errorf("filtering: %w", err)
-			}
+				//TODO we probably want to be storing the protoreflect fullname in the header so we
+				//can dynamically de-serialise the msg into the struct we want
+				//on the publish side, set this as the "Type" header
+				//wfStateFullName := state.ProtoReflect().Descriptor().FullName()
 
-			if filterMatches {
-				//TODO - might want to separate anything type specific to a function
-				// with signature func fieldsFor(payload proto.Message) map[string]any
-				// we can define the fieldsFor funcs in a map keyed by the Type header
-				// this function would just print out the Subject and payload by default
-
-				//wfState, ok := state.(*model.WorkflowState)
-				//if !ok {
-				//	slog.Info("workflow state is not a workflow state")
+				//wfStateFullName := "shar.WorkflowState" //get this out of header
+				//slog.Info("%%%", "wfStateFullName", wfStateFullName)
+				//messageType, err2 := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(wfStateFullName))
+				//if err2 != nil {
+				//	return fmt.Errorf("looking up msg type: %w", err2)
 				//}
+				//state := messageType.New().Interface()
+				state := &model.WorkflowState{}
 
-				vars := make(map[string]any)
-				if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
-					slog.Error("decode vars", "err", err)
+				if err := proto.Unmarshal(msg.Data(), state); err != nil {
+					return fmt.Errorf("unmarshaling workflow state: %w", err)
 				}
 
-				output.Current.OutputMsg(map[string]any{
-					"Subject":                msg.Subject(),
-					"Payload":                state,
-					"Vars":                   vars,
-					"WorkflowStateTimestamp": format(state.UnixTimeNano),
-				})
-			}
+				filterMatches, err := matches(state, flag.Value.Filter, programCache)
+				if err != nil {
+					return fmt.Errorf("filtering: %w", err)
+				}
 
-			return nil
-		},
-	}
+				if filterMatches {
+					//TODO - might want to separate anything type specific to a function
+					// with signature func fieldsFor(payload proto.Message) map[string]any
+					// we can define the fieldsFor funcs in a map keyed by the Type header
+					// this function would just print out the Subject and payload by default
 
-	if err := common.Handle(ctx, handlerDependencies, messageSpec); err != nil {
-		panic(err)
+					//wfState, ok := state.(*model.WorkflowState)
+					//if !ok {
+					//	slog.Info("workflow state is not a workflow state")
+					//}
+
+					vars := make(map[string]any)
+					if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
+						slog.Error("decode vars", "err", err)
+					}
+
+					output.Current.OutputMsg(map[string]any{
+						"Subject":                msg.Subject(),
+						"Payload":                state,
+						"Vars":                   vars,
+						"WorkflowStateTimestamp": format(state.UnixTimeNano),
+					})
+				}
+
+				return nil
+			},
+		}
+
+		if err := common.Handle(ctx, handlerDependencies, messageSpec); err != nil {
+			panic(err)
+		}
 	}
 
 	<-sig
+	if sub != nil {
+		err := sub.Drain()
+		if err != nil {
+			slog.Error("draining subscription", "err", err)
+		}
+	}
+
 	close(closer)
 
 	slog.Info("closing shar stream")
 
 	return nil
+}
+
+func streamApiRequests(conn *nats.Conn) (*nats.Subscription, error) {
+	sub, err := conn.Subscribe("WORKFLOW.Api.>", func(msg *nats.Msg) {
+		//TODO add ability to de-serialise based on Type header here
+
+		output.Current.OutputMsg(map[string]any{
+			"Subject": msg.Subject,
+		})
+	})
+
+	if err != nil {
+		return nil, fmt.Errorf("subscribing to API subjects: %w", err)
+	}
+
+	return sub, nil
 }
 
 type pascalCasingPatcher struct {
@@ -189,7 +226,7 @@ func format(timestampNano int64) string {
 	return t.Format(time.RFC3339)
 }
 
-func initJetStream() jetstream.JetStream { //nolint:ireturn
+func initJetStreamNatsConn() (jetstream.JetStream, *nats.Conn) { //nolint:ireturn
 
 	natsConn, err := nats.Connect(flag.Value.Server)
 	if err != nil {
@@ -201,7 +238,7 @@ func initJetStream() jetstream.JetStream { //nolint:ireturn
 		panic(err)
 	}
 
-	return jetStream
+	return jetStream, natsConn
 }
 
 // Execute adds all child commands to the root command and sets flag appropriately.
@@ -217,4 +254,8 @@ func init() {
 	usage := `an expr expression to filter against fields in a message. If a message has fields called foo nested.bar, a valid expression could be foo == "fooVal" && nested.bar == "barVal"`
 	Cmd.PersistentFlags().StringVarP(&flag.Value.Filter, flag.Filter, flag.FilterShort, "", usage)
 	Cmd.PersistentFlags().DurationVarP(&flag.Value.Ago, "ago", "a", time.Minute*30, "specify how long ago to start streaming from")
+
+	enabledTypes := &flag.Value.EnabledStreamTypes
+	enabledTypes.Set(flag.STATE)
+	Cmd.PersistentFlags().VarP(enabledTypes, "type", "t", "specify additional streams to listen on as a comma separated list. Valid values are '"+strings.Join([]string{flag.STATE, flag.API, flag.SYSTEM}, "', '")+"'")
 }

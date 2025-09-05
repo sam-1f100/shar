@@ -1,7 +1,11 @@
 package flag
 
 import (
+	"fmt"
+	"strings"
 	"time"
+
+	"golang.org/x/exp/maps"
 )
 
 const (
@@ -39,17 +43,69 @@ const (
 	FilterShort = "f"
 )
 
+const (
+	STATE  = "state"
+	API    = "api"
+	SYSTEM = "system"
+)
+
+var validEnabledStreams = map[string]struct{}{STATE: {}, API: {}, SYSTEM: {}}
+
+type EnabledStreamTypes struct {
+	enabled map[string]struct{}
+}
+
+func (est *EnabledStreamTypes) APIEnabled() bool {
+	_, ok := est.enabled[API]
+	return ok
+}
+
+func (est *EnabledStreamTypes) StateEnabled() bool {
+	_, ok := est.enabled[STATE]
+	return ok
+}
+
+func (est *EnabledStreamTypes) Set(value string) error {
+	est.enabled = map[string]struct{}{}
+
+	streamsToEnable := strings.Split(value, ",")
+
+	var invalidStreams []string
+	for _, streamToEnable := range streamsToEnable {
+		_, ok := validEnabledStreams[streamToEnable]
+		if !ok {
+			invalidStreams = append(invalidStreams, streamToEnable)
+		} else {
+			est.enabled[streamToEnable] = struct{}{}
+		}
+	}
+	if len(invalidStreams) > 0 {
+		return fmt.Errorf("invalid streams to enable: '%v'", strings.Join(invalidStreams, "','"))
+	}
+
+	return nil
+}
+
+func (est *EnabledStreamTypes) String() string {
+	return strings.Join(maps.Keys(est.enabled), ",")
+}
+
+func (est *EnabledStreamTypes) Type() string {
+	return "EnabledStreamTypes"
+}
+
 // Set is the set of flags associated with the CLI.
 type Set struct {
-	Server         string
-	LogLevel       string
-	CorrelationKey string
-	DebugTrace     bool
-	Vars           []string
-	Json           bool
-	Namespace      string
-	Filter         string
-	Ago            time.Duration
+	Server             string
+	LogLevel           string
+	CorrelationKey     string
+	DebugTrace         bool
+	Vars               []string
+	Json               bool
+	Namespace          string
+	Filter             string
+	Ago                time.Duration
+	EnabledStreamTypes EnabledStreamTypes
 }
 
 // Value contains the values of the SHAR CLI flags.
