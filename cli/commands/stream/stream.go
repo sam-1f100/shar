@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"reflect"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/expr-lang/expr"
+	"github.com/expr-lang/expr/ast"
+	"github.com/expr-lang/expr/vm"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/spf13/cobra"
@@ -21,6 +23,8 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 var sig = make(chan os.Signal, 1)
@@ -43,57 +47,114 @@ func run(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 	closer := make(chan struct{})
 
-	handlerDependencies := common.HandlerDependencies{
-		Js:     initJetStream(),
-		Closer: closer,
-		Logger: slog.Default(),
+	jetStream, natsConn := initJetStreamNatsConn()
+
+	var sub *nats.Subscription
+	var err error
+	if flag.Value.EnabledStreamTypes.APIEnabled() {
+		sub, err = streamApiRequests(natsConn)
+		if err != nil {
+			panic(err)
+		}
 	}
 
-	messageSpec := common.MessageSpec{
-		MessageDescription: "shar WorkflowState message stream",
-		FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
-		MaxConcurrency:     1,
+	if flag.Value.EnabledStreamTypes.StateEnabled() {
+		const workflowStateProtoFullName = "shar.WorkflowState"
 
-		ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
-		HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
-			state := &model.WorkflowState{}
-			if err := proto.Unmarshal(msg.Data(), state); err != nil {
-				return fmt.Errorf("unmarshaling workflow state: %w", err)
-			}
+		typeSpecificVarFns := map[string]func(proto.Message) map[string]any{
+			workflowStateProtoFullName: func(payload proto.Message) map[string]any {
+				wfState, ok := payload.(*model.WorkflowState)
+				if !ok {
+					slog.Error("workflow payload is not a workflow payload")
+					return map[string]any{}
+				}
 
-			filterFields := flag.Value.FilterFields
-
-			if !filterFields.Enabled() ||
-				(filterFields.Enabled() && ((state.ProcessId != "" && state.ProcessId == filterFields.ProcessId) ||
-					(state.ProcessInstanceId != "" && state.ProcessInstanceId == filterFields.ProcessInstanceId) ||
-					(state.ExecutionId != "" && state.ExecutionId == filterFields.ExecutionId) ||
-					(state.WorkflowId != "" && state.WorkflowId == filterFields.WorkflowId) ||
-					(state.ElementId != "" && state.ElementId == filterFields.ElementId) ||
-					//(filterFields.UnixTimeNano != 0 && state.UnixTimeNano > filterFields.UnixTimeNano) ||
-					(state.ElementType != "" && state.ElementType == filterFields.ElementType))) {
-
-				vars := make(map[string]any)
-				if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
+				var vars map[string]any
+				if err := msgpack.Unmarshal(wfState.Vars, &vars); err != nil {
 					slog.Error("decode vars", "err", err)
 				}
 
-				output.Current.OutputMsg(map[string]any{
-					"Subject":                msg.Subject(),
-					"Payload":                state,
+				return map[string]any{
 					"Vars":                   vars,
-					"WorkflowStateTimestamp": format(state.UnixTimeNano),
-				})
-			}
+					"WorkflowStateTimestamp": format(wfState.UnixTimeNano),
+				}
+			},
+		}
 
-			return nil
-		},
-	}
+		handlerDependencies := common.HandlerDependencies{
+			Js:     jetStream,
+			Closer: closer,
+			Logger: slog.Default(),
+		}
 
-	if err := common.Handle(ctx, handlerDependencies, messageSpec); err != nil {
-		panic(err)
+		programCache := map[string]*vm.Program{}
+
+		messageSpec := common.MessageSpec{
+			MessageDescription: "shar WorkflowState message stream",
+			FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
+			MaxConcurrency:     1,
+
+			ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
+			HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
+
+				//TODO we probably want to be storing the protoreflect fullname in the header so we
+				//can dynamically de-serialise the msg into the struct we want
+				//on the publish side, set this as the "Type" header
+
+				//protoMessageFullName := payload.ProtoReflect().Descriptor().FullName()
+				protoMessageFullName := workflowStateProtoFullName //get this out of header after publish changes
+				messageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(protoMessageFullName))
+				if err != nil {
+					slog.Error("looking up msg type", "err", err)
+				}
+				payload := messageType.New().Interface()
+
+				if err := proto.Unmarshal(msg.Data(), payload); err != nil {
+					return fmt.Errorf("unmarshaling payload: %w", err)
+				}
+
+				filterMatches, err := matches(payload, flag.Value.Filter, programCache)
+				if err != nil {
+					return fmt.Errorf("filtering: %w", err)
+				}
+
+				if filterMatches {
+					var varsForType map[string]any
+					getVarsForType, ok := typeSpecificVarFns[protoMessageFullName]
+
+					if ok {
+						varsForType = getVarsForType(payload)
+					}
+
+					message := map[string]any{
+						"Subject": msg.Subject(),
+						"Payload": payload,
+					}
+
+					for varName, varValue := range varsForType {
+						message[varName] = varValue
+					}
+
+					output.Current.OutputMsg(message)
+				}
+
+				return nil
+			},
+		}
+
+		if err := common.Handle(ctx, handlerDependencies, messageSpec); err != nil {
+			panic(err)
+		}
 	}
 
 	<-sig
+	if sub != nil {
+		err := sub.Drain()
+		if err != nil {
+			slog.Error("draining subscription", "err", err)
+		}
+	}
+
 	close(closer)
 
 	slog.Info("closing shar stream")
@@ -101,12 +162,88 @@ func run(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+func streamApiRequests(conn *nats.Conn) (*nats.Subscription, error) {
+	sub, err := conn.Subscribe("WORKFLOW.Api.>", func(msg *nats.Msg) {
+		//TODO add ability to de-serialise based on Type header here
+
+		output.Current.OutputMsg(map[string]any{
+			"Subject": msg.Subject,
+		})
+	})
+
+	if err != nil {
+		return nil, fmt.Errorf("subscribing to API subjects: %w", err)
+	}
+
+	return sub, nil
+}
+
+type pascalCasingPatcher struct {
+}
+
+func (pcp pascalCasingPatcher) Visit(node *ast.Node) {
+	//PascalCase fields that are referenced. foo becomes Foo
+	if n, ok := (*node).(*ast.IdentifierNode); ok {
+		pascalPatchedIdentifier := &ast.IdentifierNode{Value: strings.ToUpper(n.Value[:1]) + n.Value[1:]}
+		ast.Patch(node, pascalPatchedIdentifier)
+	}
+
+	//and any fields part of a . separated path traversing into a model.
+	//foo.bar.foobar becomes Foo.Bar.Foobar
+	if mn, ok := (*node).(*ast.MemberNode); ok {
+		if pSn, isStringNode := mn.Property.(*ast.StringNode); isStringNode {
+			pSn.Value = strings.ToUpper(pSn.Value[:1]) + pSn.Value[1:]
+			mn.Property = pSn
+			ast.Patch(node, mn)
+		}
+	}
+}
+
+func compileProgram(filterExpression string, payload proto.Message, programCache map[string]*vm.Program) (*vm.Program, error) {
+	protoMsgFullName := string(payload.ProtoReflect().Descriptor().FullName())
+	program, ok := programCache[protoMsgFullName]
+	if !ok {
+		p, err := expr.Compile(filterExpression, expr.Env(payload), expr.Patch(pascalCasingPatcher{}))
+		if err != nil {
+			return nil, fmt.Errorf("compile filter expression %s: %w", filterExpression, err)
+		}
+		programCache[protoMsgFullName] = p
+
+		return p, nil
+	} else {
+		return program, nil
+	}
+}
+
+func matches(payload proto.Message, filter string, cache map[string]*vm.Program) (bool, error) {
+	if filter == "" || payload == nil {
+		return true, nil
+	}
+
+	program, err := compileProgram(filter, payload, cache)
+	if err != nil {
+		return false, fmt.Errorf("get filter expression program %s: %w", filter, err)
+	}
+
+	result, err := expr.Run(program, payload)
+	if err != nil {
+		return false, fmt.Errorf("run filter expression %s: %w", filter, err)
+	}
+
+	b, ok := result.(bool)
+	if !ok {
+		return false, fmt.Errorf("cast filter expression result to bool %s: %w", result, err)
+	}
+
+	return b, nil
+}
+
 func format(timestampNano int64) string {
 	t := time.Unix(0, timestampNano)
 	return t.Format(time.RFC3339)
 }
 
-func initJetStream() jetstream.JetStream { //nolint:ireturn
+func initJetStreamNatsConn() (jetstream.JetStream, *nats.Conn) { //nolint:ireturn
 
 	natsConn, err := nats.Connect(flag.Value.Server)
 	if err != nil {
@@ -118,7 +255,7 @@ func initJetStream() jetstream.JetStream { //nolint:ireturn
 		panic(err)
 	}
 
-	return jetStream
+	return jetStream, natsConn
 }
 
 // Execute adds all child commands to the root command and sets flag appropriately.
@@ -131,16 +268,11 @@ func Execute() {
 }
 
 func init() {
-	f := flag.FilterFields{}
-	filterFieldType := reflect.TypeOf(f)
-
-	var validFieldNames = make([]string, 0, filterFieldType.NumField())
-	for i := 0; i < filterFieldType.NumField(); i++ {
-		field := filterFieldType.Field(i)
-		validFieldNames = append(validFieldNames, field.Name)
-	}
-
-	usage := fmt.Sprintf("a comma separate list of field/value pairs in the format 'fieldName1=value1,fieldName2=value2'. Valid field names are ['%s']", strings.Join(validFieldNames, "','"))
-	Cmd.PersistentFlags().VarP(&flag.Value.FilterFields, flag.Filter, flag.FilterShort, usage)
+	usage := `an expr expression to filter against fields in a message. If a message has fields called foo nested.bar, a valid expression could be foo == "fooVal" && nested.bar == "barVal"`
+	Cmd.PersistentFlags().StringVarP(&flag.Value.Filter, flag.Filter, flag.FilterShort, "", usage)
 	Cmd.PersistentFlags().DurationVarP(&flag.Value.Ago, "ago", "a", time.Minute*30, "specify how long ago to start streaming from")
+
+	enabledTypes := &flag.Value.EnabledStreamTypes
+	_ = enabledTypes.Set(flag.STATE)
+	Cmd.PersistentFlags().VarP(enabledTypes, "type", "t", "specify additional streams to listen on as a comma separated list. Valid values are '"+strings.Join([]string{flag.STATE, flag.API, flag.SYSTEM}, "', '")+"'")
 }
