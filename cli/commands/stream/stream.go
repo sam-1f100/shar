@@ -23,6 +23,8 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 var sig = make(chan os.Signal, 1)
@@ -57,6 +59,27 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	if flag.Value.EnabledStreamTypes.StateEnabled() {
+		const workflowStateProtoFullName = "shar.WorkflowState"
+
+		typeSpecificVarFns := map[string]func(proto.Message) map[string]any{
+			workflowStateProtoFullName: func(payload proto.Message) map[string]any {
+				wfState, ok := payload.(*model.WorkflowState)
+				if !ok {
+					slog.Error("workflow payload is not a workflow payload")
+					return map[string]any{}
+				}
+
+				var vars map[string]any
+				if err := msgpack.Unmarshal(wfState.Vars, &vars); err != nil {
+					slog.Error("decode vars", "err", err)
+				}
+
+				return map[string]any{
+					"Vars":                   vars,
+					"WorkflowStateTimestamp": format(wfState.UnixTimeNano),
+				}
+			},
+		}
 
 		handlerDependencies := common.HandlerDependencies{
 			Js:     jetStream,
@@ -77,48 +100,42 @@ func run(cmd *cobra.Command, args []string) error {
 				//TODO we probably want to be storing the protoreflect fullname in the header so we
 				//can dynamically de-serialise the msg into the struct we want
 				//on the publish side, set this as the "Type" header
-				//wfStateFullName := state.ProtoReflect().Descriptor().FullName()
 
-				//wfStateFullName := "shar.WorkflowState" //get this out of header
-				//slog.Info("%%%", "wfStateFullName", wfStateFullName)
-				//messageType, err2 := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(wfStateFullName))
-				//if err2 != nil {
-				//	return fmt.Errorf("looking up msg type: %w", err2)
-				//}
-				//state := messageType.New().Interface()
-				state := &model.WorkflowState{}
+				//protoMessageFullName := payload.ProtoReflect().Descriptor().FullName()
+				protoMessageFullName := workflowStateProtoFullName //get this out of header after publish changes
+				messageType, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(protoMessageFullName))
+				if err != nil {
+					slog.Error("looking up msg type", "err", err)
+				}
+				payload := messageType.New().Interface()
 
-				if err := proto.Unmarshal(msg.Data(), state); err != nil {
-					return fmt.Errorf("unmarshaling workflow state: %w", err)
+				if err := proto.Unmarshal(msg.Data(), payload); err != nil {
+					return fmt.Errorf("unmarshaling payload: %w", err)
 				}
 
-				filterMatches, err := matches(state, flag.Value.Filter, programCache)
+				filterMatches, err := matches(payload, flag.Value.Filter, programCache)
 				if err != nil {
 					return fmt.Errorf("filtering: %w", err)
 				}
 
 				if filterMatches {
-					//TODO - might want to separate anything type specific to a function
-					// with signature func fieldsFor(payload proto.Message) map[string]any
-					// we can define the fieldsFor funcs in a map keyed by the Type header
-					// this function would just print out the Subject and payload by default
+					var varsForType map[string]any
+					getVarsForType, ok := typeSpecificVarFns[protoMessageFullName]
 
-					//wfState, ok := state.(*model.WorkflowState)
-					//if !ok {
-					//	slog.Info("workflow state is not a workflow state")
-					//}
-
-					vars := make(map[string]any)
-					if err := msgpack.Unmarshal(state.Vars, &vars); err != nil {
-						slog.Error("decode vars", "err", err)
+					if ok {
+						varsForType = getVarsForType(payload)
 					}
 
-					output.Current.OutputMsg(map[string]any{
-						"Subject":                msg.Subject(),
-						"Payload":                state,
-						"Vars":                   vars,
-						"WorkflowStateTimestamp": format(state.UnixTimeNano),
-					})
+					message := map[string]any{
+						"Subject": msg.Subject(),
+						"Payload": payload,
+					}
+
+					for varName, varValue := range varsForType {
+						message[varName] = varValue
+					}
+
+					output.Current.OutputMsg(message)
 				}
 
 				return nil
