@@ -19,10 +19,12 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// Serializer returns a byte array or error if unsuccessful
 type Serializer interface {
 	Serialize() ([]byte, error)
 }
 
+// ProtoSerializer returns a serializer for a proto message
 func ProtoSerializer(msg proto.Message) Serializer {
 	return &protoSerializer{proto: msg}
 }
@@ -31,10 +33,12 @@ type protoSerializer struct {
 	proto proto.Message
 }
 
+// Serialize is serializer implementation for proto messages
 func (p *protoSerializer) Serialize() ([]byte, error) {
 	return proto.Marshal(p.proto)
 }
 
+// ByteArraySerializer is pass through serializer
 func ByteArraySerializer(byteArray []byte) Serializer {
 	return &byteArraySerializer{byteArray}
 }
@@ -43,10 +47,12 @@ type byteArraySerializer struct {
 	bytes []byte
 }
 
+// Serialize is serializer implementation for byte arrays
 func (s *byteArraySerializer) Serialize() ([]byte, error) {
 	return s.bytes, nil
 }
 
+// MsgHeader defines a header on a nats message
 type MsgHeader interface {
 	Apply(ctx context.Context, msg *nats.Msg) error
 }
@@ -56,13 +62,14 @@ type addMessageHeader struct {
 	value string
 }
 
+// Apply MsgHeader implementation
 func (h addMessageHeader) Apply(_ context.Context, msg *nats.Msg) error {
 	msg.Header.Add(h.key, h.value)
 	return nil
 }
 
 func AddMessageHeader(key string, value string) MsgHeader {
-	return &addMessageHeader{key, value}
+	return addMessageHeader{key, value}
 }
 
 type setMessageHeader struct {
@@ -76,17 +83,20 @@ func (h setMessageHeader) Apply(ctx context.Context, msg *nats.Msg) error {
 }
 
 func SetMessageHeader(key string, value string) MsgHeader {
-	return &setMessageHeader{key, value}
+	return setMessageHeader{key, value}
 }
 
+// Publisher provides a standard way to publish messages to nats
 type Publisher struct {
 	natsSvc *NatsService
 }
 
+// NewPublish createsa a new Publisher
 func NewPublisher(natsSvc *NatsService) *Publisher {
 	return &Publisher{natsSvc: natsSvc}
 }
 
+// Publish publishes a nats message to the given subject with the headers and serializable payload
 func (p *Publisher) Publish(ctx context.Context, subject string, headers []MsgHeader, payloadSerializer Serializer) error {
 	msg := nats.NewMsg(subject)
 

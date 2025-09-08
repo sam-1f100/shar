@@ -169,8 +169,8 @@ func initNamespacedKvs(ctx context.Context, ns string, js jetstream.JetStream, s
 	kvs[namespace.PrefixWith(ns, messages.KvExecution)] = &nKvs.WfExecution
 	kvs[namespace.PrefixWith(ns, messages.KvTelemetry)] = &nKvs.WfTelemetry
 	kvs[namespace.PrefixWith(ns, messages.KvDefinition)] = &nKvs.Wf
-	kvs[namespace.PrefixWith(ns, messages.KvJob)] = &nKvs.Job
 	kvs[namespace.PrefixWith(ns, messages.KvVersion)] = &nKvs.WfVersion
+	kvs[namespace.PrefixWith(ns, messages.KvJob)] = &nKvs.Job
 	kvs[namespace.PrefixWith(ns, messages.KvUserTask)] = &nKvs.WfUserTasks
 	kvs[namespace.PrefixWith(ns, messages.KvOwnerID)] = &nKvs.OwnerID
 	kvs[namespace.PrefixWith(ns, messages.KvOwnerName)] = &nKvs.OwnerName

@@ -79,6 +79,9 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 				if _, err := s.natsService.TxJS.PublishMsg(ctx, telMsg); err != nil {
 					slog.Error("publish client telemetry", "error", err)
 				}
+
+				//s.publisher.Publish(ctx)
+
 			continueLoop:
 				if err := msg.NakWithDelay(time.Second * 1); err != nil {
 					slog.Warn("message nak: " + err.Error())
