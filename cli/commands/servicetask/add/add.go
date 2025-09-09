@@ -35,7 +35,6 @@ func run(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("load service task: %w", err)
 	}
-	//output.Current.OutputAddTaskResult(uid)
 	output.Current.Output(
 		map[string]any{
 			"ServiceTaskID": uid,

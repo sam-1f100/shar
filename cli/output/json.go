@@ -71,14 +71,6 @@ func (c *Json) Output(content any) {
 	c.outJsonIndent(content)
 }
 
-func (c *Json) outJson(js any) {
-	op, err := json.Marshal(&js)
-	if err != nil {
-		panic(err)
-	}
-	c.out(op)
-}
-
 func (c *Json) outJsonIndent(js any) {
 	jsonBytes, err := json.MarshalIndent(js, "", "  ")
 	if err != nil {
