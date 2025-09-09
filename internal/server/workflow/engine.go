@@ -113,6 +113,15 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processLaunch(ctx); err != nil {
 		return fmt.Errorf("start launch handler: %w", err)
 	}
+
+	if err := s.processExecutionComplete(ctx); err != nil {
+		return fmt.Errorf("start process complete handler: %w", err)
+	}
+
+	if err := s.processExecutionTerminated(ctx); err != nil {
+		return fmt.Errorf("start process complete handler: %w", err)
+	}
+
 	if err := s.processProcessComplete(ctx); err != nil {
 		return fmt.Errorf("start process complete handler: %w", err)
 	}
@@ -1067,17 +1076,71 @@ func (s *Engine) processProcessComplete(ctx context.Context) error {
 
 }
 
+func (s *Engine) processExecutionComplete(ctx context.Context) error {
+	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "executionComplete", s.closing, subj.NS(messages.WorkflowExecutionComplete, "*"), "ExecutionCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+		var state model.WorkflowState
+		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
+			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
+		}
+		_, err := s.operations.hasValidExecution(ctx, state.ExecutionId)
+		if errors2.Is(err, errors.ErrExecutionNotFound) {
+			log := logx.FromContext(ctx)
+			log.Log(ctx, slog.LevelDebug, "processExecutionComplete aborted due to a missing execution")
+			return true, err
+		} else if err != nil {
+			return false, err
+		}
+		if err := s.natsService.PublishWorkflowState(ctx, messages.WorkflowExecutionTerminated, &state); err != nil {
+			return false, fmt.Errorf("publish execution terminated: %w", err)
+		}
+		return true, nil
+	}, s.operations.SignalFatalErrorTeardown)
+	if err != nil {
+		return fmt.Errorf("start general abort processor: %w", err)
+	}
+	return nil
+
+}
+
+func (s *Engine) processExecutionTerminated(ctx context.Context) error {
+	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "executionTerminated", s.closing, subj.NS(messages.WorkflowExecutionTerminated, "*"), "ExecutionTerminatedConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+		var state model.WorkflowState
+		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
+			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
+		}
+		exec, err := s.operations.hasValidExecution(ctx, state.ExecutionId)
+		if errors2.Is(err, errors.ErrExecutionNotFound) {
+			log := logx.FromContext(ctx)
+			log.Log(ctx, slog.LevelDebug, "processExecutionComplete aborted due to a missing execution")
+			return true, err
+		} else if err != nil {
+			return false, err
+		}
+		pids := append(exec.ProcessInstanceId, exec.CompletedProcessInstanceId...)
+		for _, pid := range pids {
+			ns := subj.GetNS(ctx)
+			if err := s.historyOperations.Delete(ctx, ns, pid); err != nil {
+				if !errors2.Is(err, jetstream.ErrKeyNotFound) {
+					return false, fmt.Errorf("delete process history: %w", err)
+				}
+			}
+		}
+		if err := s.operations.deleteExecution(ctx, &state); err != nil {
+			return false, fmt.Errorf("delete execution: %w", err)
+		}
+		return true, nil
+	}, s.operations.SignalFatalErrorTeardown)
+	if err != nil {
+		return fmt.Errorf("start general abort processor: %w", err)
+	}
+	return nil
+}
+
 func (s *Engine) processProcessTerminate(ctx context.Context) error {
 	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "processTerminate", s.closing, subj.NS(messages.WorkflowProcessTerminated, "*")+".*", "ProcessTerminateConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
-		}
-		ns := subj.GetNS(ctx)
-		if err := s.historyOperations.Delete(ctx, ns, state.ProcessInstanceId); err != nil {
-			if !errors2.Is(err, jetstream.ErrKeyNotFound) {
-				return false, fmt.Errorf("delete process history: %w", err)
-			}
 		}
 		return true, nil
 	}, s.operations.SignalFatalErrorTeardown)

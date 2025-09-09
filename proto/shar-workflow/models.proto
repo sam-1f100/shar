@@ -426,7 +426,8 @@ message Execution {
   string executionId = 1; // executionId - The id of this particular BPMExecution
   string workflowId = 2; // WorkflowId - the workflow version ID that this instance is executing.
   string workflowName = 5; // WorkflowName - name of this workflow to avoid lookups.
-  repeated string processInstanceId = 6; // ProcessInstance - process instances berlonging to this execution.
+  repeated string processInstanceId = 6; // ProcessInstanceId - process instances belonging to this execution.
+  repeated string completedProcessInstanceId = 7; // CompletedProcessInstanceId - completed process instances belonging to this execution.
 }
 
 message ProcessInstance {

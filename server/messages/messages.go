@@ -83,8 +83,8 @@ const (
 	WorkflowExecutionComplete = "WORKFLOW.%s" + StateExecutionComplete
 	// WorkflowExecutionExecute is the state message subject for executing an execution instance.
 	WorkflowExecutionExecute = "WORKFLOW.%s" + StateExecutionExecute
-	// ExecutionTerminated is the state message subject for an execution instance terminating.
-	ExecutionTerminated = "WORKFLOW.%s.State.Execution.Terminated"
+	// WorkflowExecutionTerminated is the state message subject for an execution instance terminating.
+	WorkflowExecutionTerminated = "WORKFLOW.%s.State.Execution.Terminated"
 	// WorkflowJobAwaitMessageExecute is the state message subject for awaiting a message.
 	WorkflowJobAwaitMessageExecute = "WORKFLOW.%s" + StateJobExecute + "AwaitMessage"
 	// WorkflowJobAwaitMessageComplete is the state message subject for completing awaiting a message.
