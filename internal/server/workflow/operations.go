@@ -5,6 +5,9 @@ import (
 	_ "embed"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"time"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common"
@@ -27,8 +30,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"time"
 )
 
 // Ops is the interface for the Operations struct
@@ -714,9 +715,6 @@ func (s *Operations) xDestroyProcessInstance(ctx context.Context, state *model.W
 		tState.State = model.CancellationState_errored
 	}
 
-	if err := s.deleteExecution(ctx, tState); err != nil {
-		return fmt.Errorf("delete workflow state whilst destroying execution: %w", err)
-	}
 	return nil
 }
 
@@ -733,9 +731,6 @@ func (s *Operations) deleteExecution(ctx context.Context, state *model.WorkflowS
 
 	//TODO: Loop through all messages checking for process subscription and remove
 
-	if err := s.PublishWorkflowState(ctx, messages.ExecutionTerminated, state); err != nil {
-		return fmt.Errorf("send workflow terminate message: %w", err)
-	}
 	return nil
 }
 
@@ -1173,7 +1168,6 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	wfi, err := s.GetExecution(ctx, executionId)
 	//wf, err := s.GetWorkflow(ctx, workflowID)
 	if err != nil {
 		return nil, fmt.Errorf("get workflow: %w", err)
@@ -1188,14 +1182,48 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi, nil); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
 	}
-	err = common.UpdateObj(ctx, nsKVs.WfExecution, executionId, wfi, func(v *model.Execution) (*model.Execution, error) {
-		v.ProcessInstanceId = append(v.ProcessInstanceId, pi.ProcessInstanceId)
+	if _, err := s.addExecutionProcessInstance(ctx, executionId, pi.ProcessInstanceId); err != nil {
+		return nil, fmt.Errorf("add process instance to execution: %w", err)
+	}
+	return pi, nil
+}
+
+func (s *Operations) addExecutionProcessInstance(ctx context.Context, executionId string, processInstanceId string) (*model.Execution, error) {
+	ns := subj.GetNS(ctx)
+	nsKVs, err := s.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
+	}
+	exec, err := s.GetExecution(ctx, executionId)
+	if err != nil {
+		return nil, fmt.Errorf("get execution: %w", err)
+	}
+	err = common.UpdateObj(ctx, nsKVs.WfExecution, executionId, exec, func(v *model.Execution) (*model.Execution, error) {
+		v.ProcessInstanceId = append(v.ProcessInstanceId, processInstanceId)
 		return v, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("update workflow instance: %w", err)
+		return nil, fmt.Errorf("update execution: %w", err)
 	}
-	return pi, nil
+	return exec, nil
+}
+
+func (s *Operations) completeExecutionProcessInstance(ctx context.Context, executionID string, processInstanceId string) (*model.Execution, error) {
+	ns := subj.GetNS(ctx)
+	nsKVs, err := s.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
+	}
+	e := &model.Execution{}
+	err = common.UpdateObj(ctx, nsKVs.WfExecution, executionID, e, func(v *model.Execution) (*model.Execution, error) {
+		v.ProcessInstanceId = remove(v.ProcessInstanceId, processInstanceId)
+		v.CompletedProcessInstanceId = append(v.CompletedProcessInstanceId, processInstanceId)
+		return v, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("update execution: %w", err)
+	}
+	return e, nil
 }
 
 // GetProcessInstance returns a process instance for a given process ID
@@ -1225,16 +1253,11 @@ func (s *Operations) destroyProcessInstance(ctx context.Context, state *model.Wo
 		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	e := &model.Execution{}
-	err = common.UpdateObj(ctx, nsKVs.WfExecution, executionId, e, func(v *model.Execution) (*model.Execution, error) {
-		v.ProcessInstanceId = remove(v.ProcessInstanceId, processInstanceId)
-		return v, nil
-	})
-	if len(e.ProcessInstanceId) == 0 {
-		if err := common.Delete(ctx, nsKVs.WfExecution, executionId); err != nil {
-			return fmt.Errorf("destroy process instance delete execution: %w", err)
-		}
+	e, err := s.completeExecutionProcessInstance(ctx, executionId, processInstanceId)
+	if err != nil {
+		return fmt.Errorf("complete execution process instance: %w", err)
 	}
+
 	if err != nil {
 		return fmt.Errorf("update execution: %w", err)
 	}
