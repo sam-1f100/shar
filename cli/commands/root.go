@@ -27,7 +27,12 @@ var RootCmd = &cobra.Command{
 	// has an action associated with it:
 	// Run: func(cmd *cobra.Command, args []string) { },
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
-
+		if flag.Value.Json {
+			output.Current = &output.Json{}
+		} else {
+			output.Current = &output.Text{}
+		}
+		output.Current.SetCmd(cmd)
 	},
 }
 
@@ -61,13 +66,8 @@ func init() {
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Server, flag.Server, flag.ServerShort, cfg.natsURL, "sets the address of a NATS server")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "error", "sets the logging level for the CLI")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, "default", "sets the SHAR namespace for CLI operations")
-	RootCmd.PersistentFlags().BoolVarP(&flag.Value.Json, flag.JsonOutput, flag.JsonOutputShort, false, "sets the CLI output to json")
+	RootCmd.PersistentFlags().BoolVarP(&flag.Value.Json, flag.JsonOutput, flag.JsonOutputShort, true, "sets the CLI output to json")
 
 	RootCmd.SetOut(output.Stream)
-	if flag.Value.Json {
-		output.Current = &output.Text{}
-	} else {
-		output.Current = &output.Json{}
-	}
-	output.Current.SetCmd(RootCmd)
+
 }

@@ -33,6 +33,10 @@ const (
 	JsonOutput = "json"
 	// JsonOutputShort is the short flag name for machine-readable json responses.
 	JsonOutputShort = "j"
+	// Raw is the flag name for printing the raw, non cut down json data.
+	Raw = "raw"
+	// RawShort is the shortform flag name for raw.
+	RawShort = "r"
 	// Namespace if the flag name for namespace.
 	Namespace = "namespace"
 	// NamespaceShort is the short flag name for the namespace.
@@ -110,6 +114,7 @@ type Set struct {
 	DebugTrace         bool
 	Vars               []string
 	Json               bool
+	Raw                bool
 	Namespace          string
 	Filter             string
 	Ago                time.Duration

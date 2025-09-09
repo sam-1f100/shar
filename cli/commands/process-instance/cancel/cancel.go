@@ -3,6 +3,7 @@ package cancel
 import (
 	"context"
 	"fmt"
+
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
@@ -32,6 +33,8 @@ func run(cmd *cobra.Command, args []string) error {
 	if err := shar.CancelProcessInstance(ctx, processInstanceID); err != nil {
 		return fmt.Errorf("cancel execution: %w", err)
 	}
-	output.Current.OutputCancelledProcessInstance(processInstanceID)
+	output.Current.Output(map[string]any{
+		"Cancelled": processInstanceID,
+	})
 	return nil
 }

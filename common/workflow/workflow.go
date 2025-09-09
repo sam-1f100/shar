@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+
 	"gitlab.com/shar-workflow/shar/model"
 )
 

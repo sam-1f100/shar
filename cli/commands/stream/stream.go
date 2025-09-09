@@ -135,7 +135,7 @@ func run(cmd *cobra.Command, args []string) error {
 						message[varName] = varValue
 					}
 
-					output.Current.OutputMsg(message)
+					output.Current.Output(message)
 				}
 
 				return nil
@@ -166,7 +166,7 @@ func streamApiRequests(conn *nats.Conn) (*nats.Subscription, error) {
 	sub, err := conn.Subscribe("WORKFLOW.Api.>", func(msg *nats.Msg) {
 		//TODO add ability to de-serialise based on Type header here
 
-		output.Current.OutputMsg(map[string]any{
+		output.Current.Output(map[string]any{
 			"Subject": msg.Subject,
 		})
 	})
