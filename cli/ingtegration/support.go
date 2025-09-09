@@ -18,7 +18,7 @@ type Result struct {
 }
 
 // ExecTst executes a CLI command and returns a struct.
-func ExecTst[rt any](t *testing.T, tst *integ.Integration, line string) (rt, error) { // nolint
+func ExecTst[rt any](_ *testing.T, tst *integ.Integration, line string) (rt, error) { // nolint
 	ty := new(rt)
 	idx := strings.Index(line, " ")
 	line2 := line[0:idx] + " --json --server " + strings.Split(tst.NatsURL, "nats://")[1] + line[idx:]

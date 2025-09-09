@@ -3,6 +3,8 @@ package start
 import (
 	"context"
 	"fmt"
+	"log/slog"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/cli/util"
 	"gitlab.com/shar-workflow/shar/client"
@@ -10,7 +12,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
-	"log/slog"
 
 	"github.com/nats-io/nats.go"
 	"github.com/spf13/cobra"
@@ -106,7 +107,10 @@ func run(cmd *cobra.Command, args []string) error {
 			// }
 		}
 	}
-	output.Current.OutputStartWorkflowResult(executionID, wfID)
+	output.Current.Output(map[string]any{
+		"ExecutionID": executionID,
+		"WorkflowID":  wfID,
+	})
 	return nil
 }
 
