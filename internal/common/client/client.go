@@ -4,6 +4,13 @@ import (
 	"context"
 	errors2 "errors"
 	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/client/api"
@@ -22,12 +29,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"strconv"
-	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 )
 
 // ServiceFnExecutor is the prototype function for executing a service task function.
@@ -49,7 +50,7 @@ type MessageSendCompleter func(ctx context.Context, trackingID string, newVars m
 type MessageFnExecutor func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task.FnDef, inVars model.Vars) error
 
 // WorkflowErrorHandler is the prototype function for handling a workflow error.
-type WorkflowErrorHandler func(ctx context.Context, ns string, trackingID string, errorCode string, binVars []byte) (*model.HandleWorkflowErrorResponse, error)
+type WorkflowErrorHandler func(ctx context.Context, ns string, trackingID string, taskId string, errorCode string, binVars []byte) (*model.HandleWorkflowErrorResponse, error)
 
 // ProcessInstanceErrorCanceller is the prototype function for cancelling a process instance in the event of an error.
 type ProcessInstanceErrorCanceller func(ctx context.Context, processInstanceID string, wfe *model.Error) error
@@ -220,12 +221,15 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 				var handled bool
 				wfe := &workflow.Error{}
 				if errors2.As(err, &wfe) {
-					v, err := newVars.Encode(ctx)
-					if err != nil {
-						return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("encode service task variables: %w", err)}
+					var v []byte
+					if newVars != nil {
+						v, err = newVars.Encode(ctx)
+						if err != nil {
+							return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("encode service task variables: %w", err)}
+						}
 					}
-
-					res, err := params.WfErrorHandler(ctx, messageNamespace, trackingID, wfe.Code, v)
+					log.Error("test error")
+					res, err := params.WfErrorHandler(ctx, messageNamespace, trackingID, job.ExecuteVersion, wfe.Code, v)
 					if err != nil {
 						return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("handle workflow error: %w", err)}
 					}
@@ -234,8 +238,9 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 				}
 				if !handled {
 					log.Warn("execution of service task function", "error", err)
+					return true, fmt.Errorf("execution of service task function: %w", err)
 				}
-				return wfe.Code != "", err
+				return wfe.Code != "", fmt.Errorf("client processing: %w", err)
 			}
 			err = params.SvcTaskCompleter(ctx, trackingID, newVars, job.State == model.CancellationState_compensating)
 			ae := &api.Error{}

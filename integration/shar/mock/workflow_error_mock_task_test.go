@@ -2,10 +2,11 @@ package simple
 
 import (
 	"context"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -64,9 +65,9 @@ func (d *testWorkflowErrorMockTaskHandlerDef) processEnd(ctx context.Context, va
 	close(d.finished)
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)
-	processVar, err := vars.GetInt64("processVar")
+	localVar, err := vars.GetInt64("localVar")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(32768), carried)
-	assert.Equal(d.t, int64(42), processVar)
+	assert.Equal(d.t, int64(42), localVar)
 	assert.Equal(d.t, "101", wfError.Code)
 }

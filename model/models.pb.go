@@ -1938,6 +1938,7 @@ type Process struct {
 	Id            string                 `protobuf:"bytes,2,opt,name=Id,proto3" json:"Id,omitempty"`                   // Id - the id of the process .
 	Metadata      *Metadata              `protobuf:"bytes,6,opt,name=metadata,proto3,oneof" json:"metadata,omitempty"` // Metadata created by SHAR to describe process behavior.
 	SubProcess    bool                   `protobuf:"varint,7,opt,name=subProcess,proto3" json:"subProcess,omitempty"`  // SubProcess flag identifies sub-processes and prevents direct launch.
+	Executable    bool                   `protobuf:"varint,8,opt,name=executable,proto3" json:"executable,omitempty"`  // Executable flag indicates that this process can be started by the engine.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1996,6 +1997,13 @@ func (x *Process) GetMetadata() *Metadata {
 func (x *Process) GetSubProcess() bool {
 	if x != nil {
 		return x.SubProcess
+	}
+	return false
+}
+
+func (x *Process) GetExecutable() bool {
+	if x != nil {
+		return x.Executable
 	}
 	return false
 }
@@ -9386,14 +9394,17 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\bMetadata\x12\x1e\n" +
 	"\n" +
 	"timedStart\x18\x01 \x01(\bR\n" +
-	"timedStart\"\xa2\x01\n" +
+	"timedStart\"\xc2\x01\n" +
 	"\aProcess\x12)\n" +
 	"\belements\x18\x01 \x03(\v2\r.shar.ElementR\belements\x12\x0e\n" +
 	"\x02Id\x18\x02 \x01(\tR\x02Id\x12/\n" +
 	"\bmetadata\x18\x06 \x01(\v2\x0e.shar.MetadataH\x00R\bmetadata\x88\x01\x01\x12\x1e\n" +
 	"\n" +
 	"subProcess\x18\a \x01(\bR\n" +
-	"subProcessB\v\n" +
+	"subProcess\x12\x1e\n" +
+	"\n" +
+	"executable\x18\b \x01(\bR\n" +
+	"executableB\v\n" +
 	"\t_metadata\"u\n" +
 	"\x10WorkflowVersions\x12/\n" +
 	"\aversion\x18\x01 \x03(\v2\x15.shar.WorkflowVersionR\aversion\x120\n" +

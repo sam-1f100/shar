@@ -3,12 +3,13 @@ package simple
 import (
 	"context"
 	"fmt"
-	"github.com/segmentio/ksuid"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/segmentio/ksuid"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -16,7 +17,6 @@ import (
 )
 
 func TestTaskVersion(t *testing.T) {
-	t.Parallel()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()

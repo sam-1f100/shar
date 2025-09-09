@@ -89,6 +89,13 @@ streams:
           filter_subject: WORKFLOW.*.State.Process.Complete
           max_ack_pending: 65535
       - nats-config:
+          durable_name: ExecutionCompleteConsumer
+          description: Execution complete processing queue
+          ack_policy: 0
+          ack_wait: 30s
+          filter_subject: WORKFLOW.*.State.Execution.Complete
+          max_ack_pending: 65535
+      - nats-config:
           durable_name: ProcessTerminateConsumer
           description: Process terminate processing queue
           ack_policy: 0

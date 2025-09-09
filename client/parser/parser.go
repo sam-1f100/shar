@@ -254,6 +254,7 @@ func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.No
 			return fmt.Errorf("parse messages: %w", err)
 		}
 	}
+	pr.Executable = prXML.SelectAttr("isExecutable") == "true"
 	for _, processElement := range prXML.SelectElements("*") {
 		if err := parseElements(bpmnDoc, wf, pr, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("failed to parse elements: %w", err)
@@ -364,7 +365,7 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 		case "intermediateThrowEvent":
 			parseIntermediateThrowEvent(processElement, el)
 		case "startEvent":
-			if err := parseStartEvent(processElement, el, msgs, pr.Id, wf); err != nil {
+			if err := parseStartEvent(processElement, el, msgs, errs, pr.Id, wf); err != nil {
 				return fmt.Errorf("parse start event: %w", err)
 			}
 		case "endEvent":
@@ -420,7 +421,7 @@ func parseIntermediateThrowEvent(i *xmlquery.Node, el *model.Element) {
 	}
 }
 
-func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string, processId string, wf *model.Workflow) error {
+func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string, errs map[string]string, processId string, wf *model.Workflow) error {
 	if def := n.SelectElement("bpmn:timerEventDefinition"); def != nil {
 		timeCycle := def.SelectElement("bpmn:timeCycle/text()")
 		timeDate := def.SelectElement("bpmn:timeDate/text()")
@@ -466,6 +467,9 @@ func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string
 		el.Msg = messageName
 		el.Type = element.StartEvent
 		addReceiverForMessage(wf.MessageReceivers, wf.Name, messageName, &model.MessageReceiver{Id: n.SelectAttr("id"), ProcessIdToStart: processId})
+	}
+	if def := n.SelectElement("bpmn:errorEventDefinition"); def != nil {
+		el.Type = element.ErrorStartEvent
 	}
 	return nil
 }
@@ -640,6 +644,7 @@ func getCorrelation(messages []*model.Element, msg string) (string, error) {
 func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, el *model.Element, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
 	if i.Data == "subProcess" {
 		pr := &model.Process{
+			Executable: false,
 			SubProcess: true,
 			Elements:   make([]*model.Element, 0),
 		}

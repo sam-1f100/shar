@@ -162,7 +162,7 @@ func (s *Engine) processMockServices(ctx context.Context) error {
 		return nil
 	}
 
-	wfErrHandler := func(ctx context.Context, ns string, trackingID string, errorCode string, binVars []byte) (*model.HandleWorkflowErrorResponse, error) {
+	wfErrHandler := func(ctx context.Context, ns string, trackingID string, taskId string, errorCode string, binVars []byte) (*model.HandleWorkflowErrorResponse, error) {
 		state, err := s.operations.GetJob(ctx, trackingID)
 		if err != nil {
 			return nil, fmt.Errorf("get job: %w", err)

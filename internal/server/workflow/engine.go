@@ -115,6 +115,9 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processProcessComplete(ctx); err != nil {
 		return fmt.Errorf("start process complete handler: %w", err)
 	}
+	if err := s.processExecutionComplete(ctx); err != nil {
+		return fmt.Errorf("start execution complete handler: %w", err)
+	}
 
 	if err := s.processProcessCompensate(ctx); err != nil {
 		return fmt.Errorf("start process compensate handler: %w", err)
@@ -1051,6 +1054,17 @@ func (s *Engine) processJobAbort(ctx context.Context) error {
 		return fmt.Errorf("start job abort processor: %w", err)
 	}
 	return nil
+}
+func (s *Engine) processExecutionComplete(ctx context.Context) error {
+	err := common.Process(ctx, s.natsService.Js, "WORKFLOW", "executionComplete", s.closing, subj.NS(messages.WorkflowExecutionComplete, "*"), "ExecutionCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+
+		return true, nil
+	}, s.operations.SignalFatalErrorTeardown)
+	if err != nil {c                                                                   z
+		return fmt.Errorf("start general abort processor: %w", err)
+	}
+	return nil
+
 }
 
 func (s *Engine) processProcessComplete(ctx context.Context) error {

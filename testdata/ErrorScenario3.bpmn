@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_154h7xt" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.34.0" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.7.0">
+  <bpmn:process id="Process_162flm2" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1">
+      <bpmn:outgoing>Flow_13l0rtu</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:subProcess id="Activity_0rclt6z">
+      <bpmn:incoming>Flow_13l0rtu</bpmn:incoming>
+      <bpmn:outgoing>Flow_08oiq3w</bpmn:outgoing>
+      <bpmn:startEvent id="InnerStartEvent">
+        <bpmn:outgoing>Flow_07aroxe</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:endEvent id="InnerEndEvent">
+        <bpmn:incoming>Flow_0n47v6j</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_07aroxe" sourceRef="InnerStartEvent" targetRef="CanError" />
+      <bpmn:sequenceFlow id="Flow_0n47v6j" sourceRef="CanError" targetRef="InnerEndEvent" />
+      <bpmn:serviceTask id="CanError" name="Can Error">
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="CanError" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_07aroxe</bpmn:incoming>
+        <bpmn:outgoing>Flow_0n47v6j</bpmn:outgoing>
+      </bpmn:serviceTask>
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="Flow_13l0rtu" sourceRef="StartEvent_1" targetRef="Activity_0rclt6z" />
+    <bpmn:endEvent id="OuterEndEvent">
+      <bpmn:incoming>Flow_08oiq3w</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_08oiq3w" sourceRef="Activity_0rclt6z" targetRef="OuterEndEvent" />
+    <bpmn:subProcess id="Activity_1ma2u56" triggeredByEvent="true">
+      <bpmn:startEvent id="ErrorStartEvent">
+        <bpmn:outgoing>Flow_1xxphmi</bpmn:outgoing>
+        <bpmn:errorEventDefinition id="ErrorEventDefinition_0m26uiu" errorRef="Error_05140h0" />
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="ErrorHandler" name="Has Errored">
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="HasErrored" />
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_1xxphmi</bpmn:incoming>
+        <bpmn:outgoing>Flow_0270hej</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="ErrorEventEnd">
+        <bpmn:incoming>Flow_0270hej</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_1xxphmi" sourceRef="ErrorStartEvent" targetRef="ErrorHandler" />
+      <bpmn:sequenceFlow id="Flow_0270hej" sourceRef="ErrorHandler" targetRef="ErrorEventEnd" />
+    </bpmn:subProcess>
+  </bpmn:process>
+  <bpmn:error id="Error_05140h0" name="TestError" errorCode="501" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_162flm2">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <dc:Bounds x="182" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_0rclt6z_di" bpmnElement="Activity_0rclt6z" isExpanded="true">
+        <dc:Bounds x="260" y="80" width="350" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_1xkbad0_di" bpmnElement="InnerStartEvent">
+        <dc:Bounds x="292" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_0fsc29j_di" bpmnElement="InnerEndEvent">
+        <dc:Bounds x="522" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_1mf0ktw_di" bpmnElement="CanError">
+        <dc:Bounds x="380" y="140" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_07aroxe_di" bpmnElement="Flow_07aroxe">
+        <di:waypoint x="328" y="180" />
+        <di:waypoint x="380" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0n47v6j_di" bpmnElement="Flow_0n47v6j">
+        <di:waypoint x="480" y="180" />
+        <di:waypoint x="522" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Event_1mk6mbz_di" bpmnElement="OuterEndEvent">
+        <dc:Bounds x="662" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_1h07vsn_di" bpmnElement="Activity_1ma2u56" isExpanded="true">
+        <dc:Bounds x="260" y="300" width="350" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_0teyq2n_di" bpmnElement="ErrorStartEvent">
+        <dc:Bounds x="290" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_1a2dbm3_di" bpmnElement="ErrorHandler">
+        <dc:Bounds x="380" y="340" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_14scord_di" bpmnElement="ErrorEventEnd">
+        <dc:Bounds x="522" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1xxphmi_di" bpmnElement="Flow_1xxphmi">
+        <di:waypoint x="326" y="380" />
+        <di:waypoint x="380" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0270hej_di" bpmnElement="Flow_0270hej">
+        <di:waypoint x="480" y="380" />
+        <di:waypoint x="522" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_13l0rtu_di" bpmnElement="Flow_13l0rtu">
+        <di:waypoint x="218" y="180" />
+        <di:waypoint x="260" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_08oiq3w_di" bpmnElement="Flow_08oiq3w">
+        <di:waypoint x="610" y="180" />
+        <di:waypoint x="662" y="180" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

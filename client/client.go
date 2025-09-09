@@ -584,7 +584,24 @@ func (c *Client) listen(ctx context.Context) error {
 		}
 	}
 
-	workflowErrorHandler := func(ctx context.Context, ns string, trackingID string, errorCode string, binVars []byte) (*model.HandleWorkflowErrorResponse, error) {
+	workflowErrorHandler := func(ctx context.Context, ns string, trackingID string, taskId string, errorCode string, binVars []byte) (*model.HandleWorkflowErrorResponse, error) {
+		taskSpec, ok := c.taskSpec[taskId]
+		if !ok {
+			return nil, fmt.Errorf("get task spec: %w", errors2.ErrWorkflowFatal{Err: fmt.Errorf("task '%s' not found", taskId)})
+		}
+		if taskSpec.Events == nil || taskSpec.Events.Error == nil {
+			return nil, errors2.ErrWorkflowFatal{Err: fmt.Errorf("task does not define any errors")}
+		}
+		var errOk bool
+		for _, e := range taskSpec.Events.Error {
+			if e.Code == errorCode {
+				errOk = true
+				break
+			}
+		}
+		if !errOk {
+			return nil, errors2.ErrWorkflowFatal{Err: fmt.Errorf("task '%s' does not define error '%s'", taskId, errorCode)}
+		}
 		res := &model.HandleWorkflowErrorResponse{}
 		req := &model.HandleWorkflowErrorRequest{TrackingId: trackingID, ErrorCode: errorCode, Vars: binVars}
 		ctx = subj.SetNS(ctx, ns)

@@ -30,6 +30,8 @@ const (
 	ServiceTask = "serviceTask"
 	// StartEvent - the name of the start event element type.
 	StartEvent = "startEvent"
+	// ErrorStartEvent - the name of the error triggered start event type.
+	ErrorStartEvent = "errorStartEvent"
 	// TimedStartEvent - the name of the time triggered start event type.
 	TimedStartEvent = "timedStartEvent"
 	// TimerIntermediateCatchEvent - the name of the timer triggered element type.

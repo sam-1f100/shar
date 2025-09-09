@@ -190,6 +190,7 @@ message Process {
   string Id = 2; // Id - the id of the process .
   optional Metadata metadata = 6; // Metadata created by SHAR to describe process behavior.
   bool subProcess = 7; // SubProcess flag identifies sub-processes and prevents direct launch.
+  bool executable = 8; // Executable flag indicates that this process can be started by the engine.
 }
 
 // WorkflowVersions describes the version history.

@@ -3,9 +3,10 @@ package errors
 import (
 	"errors"
 	"fmt"
+	"runtime"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/model"
-	"runtime"
 )
 
 var (
@@ -97,6 +98,10 @@ type ErrWorkflowFatal struct {
 // Error returns the string version of the ErrWorkflowFatal error
 func (e ErrWorkflowFatal) Error() string {
 	return e.Err.Error()
+}
+
+func (e ErrWorkflowFatal) Unwrap() error {
+	return e.Err
 }
 
 // IsWorkflowFatal is a quick test to check whether the error contains ErrWorkflowFatal

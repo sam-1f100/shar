@@ -8,6 +8,7 @@ import (
 
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 
@@ -19,6 +20,8 @@ import (
 
 func TestExpandedSubProcess(t *testing.T) {
 	t.Parallel()
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()

@@ -63,6 +63,7 @@
 | Id | string | Id - the id of the process . |   |
 | metadata | Metadata | Metadata created by SHAR to describe process behavior. |  -  |
 | subProcess | bool | SubProcess flag identifies sub-processes and prevents direct launch. |   |
+| executable | bool | Executable flag indicates that this process can be started by the engine. |   |
 ### Element
 
 | name | type | description | validation |
