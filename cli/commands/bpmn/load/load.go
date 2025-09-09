@@ -3,12 +3,13 @@ package load
 import (
 	"context"
 	"fmt"
+	"os"
+
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
 	"gitlab.com/shar-workflow/shar/cli/util"
 	"gitlab.com/shar-workflow/shar/client"
-	"os"
 )
 
 // Cmd is the cobra command object
@@ -35,10 +36,12 @@ func run(cmd *cobra.Command, args []string) error {
 	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
 		return fmt.Errorf("dialling server: %w", err)
 	}
-	wn, err := shar.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: args[0], WorkflowBPMN: b})
+	workflowId, err := shar.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: args[0], WorkflowBPMN: b})
 	if err != nil {
 		return fmt.Errorf("workflow could not be loaded: %w", err)
 	}
-	output.Current.OutputLoadResult(wn)
+	output.Current.Output(map[string]any{
+		"WorkflowID": workflowId,
+	})
 	return nil
 }
