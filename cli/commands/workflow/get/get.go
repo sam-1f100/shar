@@ -1,4 +1,4 @@
-package getversions
+package get
 
 import (
 	"context"
@@ -29,10 +29,12 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("dialling server: %w", err)
 	}
 	id := args[0]
-	res, err := shar.GetWorkflow(ctx, id)
+	wf, err := shar.GetWorkflow(ctx, id)
 	if err != nil {
 		return fmt.Errorf("get workflow versions failed: %w", err)
 	}
-	output.Current.OutputWorkflowVersion(res)
+	output.Current.Output(map[string]any{
+		"Workflow": wf,
+	})
 	return nil
 }

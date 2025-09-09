@@ -12,7 +12,7 @@ import (
 
 // Cmd is the cobra command object
 var Cmd = &cobra.Command{
-	Use:   "get",
+	Use:   "getversions",
 	Short: "get versions of a service task",
 	Long:  ``,
 	RunE:  run,
@@ -29,10 +29,12 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("dialling server: %w", err)
 	}
 	taskSpecName := args[0]
-	res, err := shar.GetTaskSpecVersions(ctx, taskSpecName)
+	taskSpecVersions, err := shar.GetTaskSpecVersions(ctx, taskSpecName)
 	if err != nil {
 		return fmt.Errorf("get task spec versions failed: %w", err)
 	}
-	output.Current.OutputServiceTaskVersions(res)
+	output.Current.Output(map[string]any{
+		"taskVersions": taskSpecVersions,
+	})
 	return nil
 }

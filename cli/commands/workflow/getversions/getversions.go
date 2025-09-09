@@ -33,6 +33,9 @@ func run(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("get workflow versions failed: %w", err)
 	}
-	output.Current.OutputWorkflowVersions(res)
+	output.Current.Output(
+		map[string]any{
+			"Versions": res,
+		})
 	return nil
 }

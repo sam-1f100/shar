@@ -22,38 +22,6 @@ func (c *Text) SetCmd(command *cobra.Command) {
 	c.Cmd = command
 }
 
-// OutputStartWorkflowResult returns a CLI response
-func (c *Text) OutputStartWorkflowResult(executionID string, wfID string) {
-	fmt.Println("Execution:", executionID)
-	fmt.Println("Workflow:", wfID)
-}
-
-// OutputWorkflow returns a CLI response
-func (c *Text) OutputWorkflow(res []*model.ListWorkflowResponse) {
-	for _, v := range res {
-		fmt.Println(v.Name, v.Version)
-	}
-}
-
-// OutputListExecution returns a CLI response
-func (c *Text) OutputListExecution(res []*model.ListExecutionItem) {
-	for i, v := range res {
-		fmt.Println(i, ":", v.Id, "version", v.Version)
-	}
-}
-
-// OutputUserTaskIDs returns a CLI response
-func (c *Text) OutputUserTaskIDs(ut []*model.GetUserTaskResponse) {
-	for i, v := range ut {
-		fmt.Println(i, ": id:", v.TrackingId, "description:", v.Description)
-	}
-}
-
-// OutputCancelledProcessInstance returns a CLI response
-func (c *Text) OutputCancelledProcessInstance(id string) {
-	fmt.Println("process instance", id, "cancelled.")
-}
-
 // OutputExecutionStatus outputs an execution status
 func (c *Text) OutputExecutionStatus(executionID string, states map[string][]*model.ProcessHistoryEntry) {
 	fmt.Println("Execution: " + executionID)
@@ -77,46 +45,6 @@ func (c *Text) OutputExecutionStatus(executionID string, states map[string][]*mo
 	}
 	if _, err := Stream.Write([]byte(op)); err != nil {
 		panic(err)
-	}
-}
-
-// OutputLoadResult returns a CLI response
-func (c *Text) OutputLoadResult(workflowID string) {
-	fmt.Println("Workflow id: " + workflowID)
-}
-
-// OutputAddTaskResult returns a CLI response
-func (c *Text) OutputAddTaskResult(taskID string) {
-	fmt.Println("Service task id: " + taskID)
-}
-
-// OutputServiceTasks returns a CLI response
-func (c *Text) OutputServiceTasks(res []*model.TaskSpec) {
-	for _, v := range res {
-		fmt.Println(v.Metadata.Type)
-	}
-}
-
-// OutputServiceTaskUsageReport formats a CLI service task usage report response as plain text
-func (c *Text) OutputServiceTaskUsageReport(res *model.TaskSpecUsageReport) {
-	fmt.Println("* WORKFLOWS referencing task")
-	for _, wfName := range res.Workflow {
-		fmt.Println(wfName)
-	}
-
-	fmt.Println("\n* PROCESSES referencing task")
-	for _, processId := range res.Process {
-		fmt.Println(processId)
-	}
-
-	fmt.Println("\n* active workflow ids referencing task")
-	for _, wfId := range res.ExecutingWorkflow {
-		fmt.Println(wfId)
-	}
-
-	fmt.Println("\n* active process instance ids referencing task")
-	for _, processInstanceId := range res.ExecutingProcessInstance {
-		fmt.Println(processInstanceId)
 	}
 }
 
@@ -175,14 +103,7 @@ func (c *Text) OutputDumpProcessInstance(history []*model.ProcessHistoryEntry) {
 	}
 }
 
-// OutputMsg outputs the msg in text format
-func (c *Text) OutputMsg(_ map[string]any) {
-	//TODO implement
+// Output outputs the data in text format
+func (c *Text) Output(data any) {
+	fmt.Printf("%v", data)
 }
-
-// TODO can we just impl these with %v format modifier??? They are just structs.
-func (c *Text) OutputWorkflowVersion(workflow *model.Workflow)                   {}
-func (c *Text) OutputWorkflowVersions(workflowVersions []*model.WorkflowVersion) {}
-
-func (c *Text) OutputServiceTaskVersion(taskSpec *model.TaskSpec) {}
-func (c *Text) OutputServiceTaskVersions(versions []string)       {}

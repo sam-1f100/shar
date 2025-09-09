@@ -29,10 +29,12 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("dialling server: %w", err)
 	}
 	uid := args[0]
-	res, err := shar.GetTaskSpecByUID(ctx, uid)
+	taskSpec, err := shar.GetTaskSpecByUID(ctx, uid)
 	if err != nil {
 		return fmt.Errorf("get task spec version failed: %w", err)
 	}
-	output.Current.OutputServiceTaskVersion(res)
+	output.Current.Output(map[string]any{
+		"taskSpec": taskSpec,
+	})
 	return nil
 }
