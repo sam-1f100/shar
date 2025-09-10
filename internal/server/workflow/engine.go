@@ -1060,7 +1060,7 @@ func (s *Engine) processExecutionComplete(ctx context.Context) error {
 
 		return true, nil
 	}, s.operations.SignalFatalErrorTeardown)
-	if err != nil {c                                                                   z
+	if err != nil {
 		return fmt.Errorf("start general abort processor: %w", err)
 	}
 	return nil
