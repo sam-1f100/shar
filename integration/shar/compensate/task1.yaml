@@ -1,13 +1,14 @@
 version: "1.0"
 kind: ServiceTask
 metadata:
-  type: CompensateTask1
+  type: Task1
   version: "0.1"
   short: Compensate task 1
   description: An example task for integration tests
   labels:
   - test
   - simple
+  serviceTaskSetName: compensation
 behaviour:
   estimatedMaxDuration: 2343255
   defaultRetry:

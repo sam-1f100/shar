@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -13,6 +15,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/internal"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
@@ -117,10 +120,49 @@ func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model
 		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
 	}
 
-	const stream = "WORKFLOW"
-	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, stream, jxCfg); err != nil {
+	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jxCfg); err != nil {
 		return fmt.Errorf("add service task consumer: %w", err)
 	}
+	return nil
+}
+
+func serviceTaskConsumerNameFrom(ns string, uid string) string {
+	return "ServiceTask_" + ns + "_" + uid
+}
+
+// PauseServiceTask pause the svc task identified by uid
+func (s *TaskOperations) PauseServiceTask(ctx context.Context, uid string) error {
+	st, err := s.natsService.Js.Stream(ctx, natsobject.WORKFLOW_STREAM)
+	if err != nil {
+		return fmt.Errorf("failed to get stream for pause svc task: %w", err)
+	}
+
+	//~300 years, effectively indefinite pause
+	pauseExpiry := time.Now().Add(time.Nanosecond * math.MaxInt64)
+	ns := subj.GetNS(ctx)
+	_, err = st.PauseConsumer(ctx, serviceTaskConsumerNameFrom(ns, uid), pauseExpiry)
+	if err != nil {
+		return fmt.Errorf("failed to pause consumer: %w", err)
+	}
+
+	return nil
+}
+
+// ResumeServiceTask pause the svc task identified by uid
+func (s *TaskOperations) ResumeServiceTask(ctx context.Context, uid string) error {
+	st, err := s.natsService.Js.Stream(ctx, natsobject.WORKFLOW_STREAM)
+	if err != nil {
+		return fmt.Errorf("failed to get stream for resume svc task: %w", err)
+	}
+
+	ns := subj.GetNS(ctx)
+	consumerName := serviceTaskConsumerNameFrom(ns, uid)
+	_, err = st.ResumeConsumer(ctx, consumerName)
+
+	if err != nil {
+		return fmt.Errorf("failed resume consumer: %w", err)
+	}
+
 	return nil
 }
 
@@ -329,4 +371,14 @@ func (s *Operations) GetTaskSpecUsage(ctx context.Context, uid []string) (*model
 		ExecutingWorkflow:        maps.Keys(rptWfExec),
 		ExecutingProcessInstance: maps.Keys(rptPrExec),
 	}, nil
+}
+
+// PauseServiceTask pause the svc task identified by uid
+func (s *Operations) PauseServiceTask(ctx context.Context, uid string) error {
+	return s.taskOperations.PauseServiceTask(ctx, uid)
+}
+
+// ResumeServiceTask pause the svc task identified by uid
+func (s *Operations) ResumeServiceTask(ctx context.Context, uid string) error {
+	return s.taskOperations.ResumeServiceTask(ctx, uid)
 }

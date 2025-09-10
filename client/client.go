@@ -17,12 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/shar-workflow/shar/common/header"
-	"gitlab.com/shar-workflow/shar/internal"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"go.opentelemetry.io/otel/sdk/resource"
-	"go.opentelemetry.io/otel/trace"
-
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -34,6 +28,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/cache"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
@@ -43,12 +38,17 @@ import (
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	"gitlab.com/shar-workflow/shar/internal"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"go.opentelemetry.io/otel/sdk/resource"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -624,11 +624,10 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
-	const workflowStreamName = "WORKFLOW"
 	for taskUid, subject := range tasks {
 		cName := task.ServiceTaskConsumerName(c.ns, taskUid)
 		c.logger.DebugContext(ctx, "listening for tasks", "subject", cName)
-		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
+		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
 		}
@@ -637,7 +636,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}
@@ -646,7 +645,7 @@ func (c *Client) listen(ctx context.Context) error {
 	for serviceTaskSetName := range c.listenTaskSets {
 		cName := task.ServiceTaskSetConsumerName(c.ns, serviceTaskSetName)
 		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", cName)
-		consumer, err := c.js.Consumer(ctx, workflowStreamName, cName)
+		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, cName)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", cName, err)
 		}
@@ -657,7 +656,7 @@ func (c *Client) listen(ctx context.Context) error {
 
 		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "*")
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, workflowStreamName, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task set consumer: %w", err)
 		}
@@ -678,24 +677,18 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 	}
 }
 
-type messageSpec[Msg proto.Message] struct {
-	messageDescription string
-	filterSubject      string
-	maxConcurrency     int
-	createMessageFn    func() Msg
-	handleMessageFn    func(ctx context.Context, m Msg)
-}
-
 func (c *Client) listenProcessTerminate(ctx context.Context) error {
 	for processId, processTerminatedFnDef := range c.proCompleteTasks {
-		messageSpec := messageSpec[*model.WorkflowState]{
-			messageDescription: "process complete",
-			filterSubject:      subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
-			maxConcurrency:     4,
-			createMessageFn: func() *model.WorkflowState {
-				return &model.WorkflowState{}
-			},
-			handleMessageFn: func(ctx context.Context, wfState *model.WorkflowState) {
+		messageSpec := common.MessageSpec{
+			MessageDescription:  "process complete",
+			FilterSubject:       subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
+			MaxConcurrency:      4,
+			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+			HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
+				wfState := &model.WorkflowState{}
+				if err := proto.Unmarshal(msg.Data(), wfState); err != nil {
+					return fmt.Errorf("proto unmarshal error: %w", err)
+				}
 
 				v := model.NewVars()
 				if err := v.Decode(ctx, wfState.Vars); err != nil {
@@ -704,97 +697,54 @@ func (c *Client) listenProcessTerminate(ctx context.Context) error {
 				fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
 				fn(ctx, v, wfState.Error, wfState.State)
 
+				return nil
 			},
 		}
-		err := handle(ctx, c, messageSpec)
+		dependencies := common.HandlerDependencies{
+			Js:     c.js,
+			Closer: c.closer,
+			Logger: c.logger,
+		}
+		err := common.Handle(ctx, dependencies, messageSpec)
 		if err != nil {
-			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.MessageDescription, err)
 		}
 	}
 	return nil
 }
 
-func handle[Msg proto.Message](ctx context.Context, c *Client, messageSpec messageSpec[Msg]) error {
-	cfg := jetstream.ConsumerConfig{
-		Description:   "ephemeral consumer for " + messageSpec.messageDescription,
-		AckPolicy:     jetstream.AckExplicitPolicy,
-		AckWait:       30 * time.Second,
-		DeliverPolicy: jetstream.DeliverNewPolicy,
-		FilterSubject: messageSpec.filterSubject,
-		MaxAckPending: 65535,
-	}
-
-	consumer, err := c.js.CreateOrUpdateConsumer(ctx, "WORKFLOW", cfg)
-	if err != nil {
-		return fmt.Errorf("starting message handler: %w", err)
-	}
-
-	messagesContext, err := consumer.Messages(jetstream.PullMaxMessages(1))
-	if err != nil {
-		return fmt.Errorf("getting messages context: %w", err)
-	}
-
-	sem := make(chan struct{}, messageSpec.maxConcurrency)
-	go func() {
-		for {
-			select {
-			case <-c.closer:
-				messagesContext.Stop()
-				return
-			default:
-				sem <- struct{}{}
-				go func() {
-					defer func() { <-sem }()
-					msg, err := messagesContext.Next()
-					if err != nil {
-						if err.Error() != "nats: messages iterator closed" {
-							c.logger.ErrorContext(ctx, "fetching "+messageSpec.messageDescription+" message", "err", err)
-						}
-						return
-					}
-					defer func() {
-						err = msg.Ack()
-						if err != nil {
-							c.logger.ErrorContext(ctx, "acking "+messageSpec.messageDescription+" msg", "error", err)
-						}
-					}()
-
-					message := messageSpec.createMessageFn()
-					if err := proto.Unmarshal(msg.Data(), message); err != nil {
-						c.logger.ErrorContext(ctx, "proto unmarshal error", "error", err)
-						return
-					}
-
-					ctx = context.WithValue(ctx, ctxkey.Service, c.otelServiceName)
-					for _, i := range c.ReceiveMiddleware {
-						var err error
-						if ctx, err = i(ctx, msg); err != nil {
-							global_telemetry.DefaultLogger(ctx, true).Error("process middleware", "error", err, "middleware", reflect.TypeOf(i).Name())
-							continue
-						}
-					}
-					messageSpec.handleMessageFn(ctx, message)
-				}()
+func defaultPreProcessMessageFn(client *Client) func(ctx context.Context, msg jetstream.Msg) context.Context {
+	return func(ctx context.Context, msg jetstream.Msg) context.Context {
+		ctx = context.WithValue(ctx, ctxkey.Service, client.otelServiceName)
+		for _, middlewareFn := range client.ReceiveMiddleware {
+			var err error
+			if ctx, err = middlewareFn(ctx, msg); err != nil {
+				global_telemetry.DefaultLogger(ctx, true).Error("process middleware", "error", err, "middleware", reflect.TypeOf(middlewareFn).Name())
+				continue
 			}
 		}
-	}()
-	return nil
+		return ctx
+	}
 }
 
 func (c *Client) listenFatalError(ctx context.Context) error {
 	for processId, fatalErrorMessageHandlerFn := range c.fatalErrorListeners {
-		messageSpec := messageSpec[*model.FatalError]{
-			messageDescription: "fatal error",
-			filterSubject:      subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
-			maxConcurrency:     4,
-			createMessageFn: func() *model.FatalError {
-				return &model.FatalError{}
-			},
-			handleMessageFn: fatalErrorMessageHandlerFn,
+		messageSpec := common.MessageSpec{
+			MessageDescription:  "fatal error",
+			FilterSubject:       subj.NS(messages.WorkflowSystemProcessFatalError, c.ns) + "." + processId,
+			MaxConcurrency:      4,
+			PreProcessMessageFn: defaultPreProcessMessageFn(c),
+			HandleMsgFn:         fatalErrorMessageHandlerFn,
 		}
-		err := handle(ctx, c, messageSpec)
+
+		dependencies := common.HandlerDependencies{
+			Js:     c.js,
+			Closer: c.closer,
+			Logger: c.logger,
+		}
+		err := common.Handle(ctx, dependencies, messageSpec)
 		if err != nil {
-			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.messageDescription, err)
+			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.MessageDescription, err)
 		}
 	}
 	return nil
@@ -1141,7 +1091,7 @@ func (c *Client) RegisterProcessComplete(processId string, fn task2.ProcessTermi
 }
 
 // RegisterFatalErrorListener registers a fatal err callback fn
-func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener func(ctx context.Context, fatalError *model.FatalError)) {
+func (c *Client) RegisterFatalErrorListener(processId string, fatalErrListener task2.FatalErrorListenerFn) {
 	c.fatalErrorListeners[processId] = fatalErrListener
 }
 
@@ -1525,6 +1475,30 @@ func (c *Client) DisableWorkflowExecution(ctx context.Context, workflowName stri
 
 	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIDisableWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
+		return c.clientErr(ctx, err)
+	}
+	return nil
+}
+
+// PauseServiceTask pauses a service task ided by uid
+func (c *Client) PauseServiceTask(ctx context.Context, uid string) error {
+	req := &model.PauseServiceTaskRequest{Uid: uid}
+	res := &model.PauseServiceTaskResponse{}
+
+	ctx = subj.SetNS(ctx, c.ns)
+	if err := api2.Call(ctx, c.txCon, messages.APIPauseServiceTask, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
+		return c.clientErr(ctx, err)
+	}
+	return nil
+}
+
+// ResumeServiceTask resumes a service task ided by uid
+func (c *Client) ResumeServiceTask(ctx context.Context, uid string) error {
+	req := &model.ResumeServiceTaskRequest{Uid: uid}
+	res := &model.ResumeServiceTaskResponse{}
+
+	ctx = subj.SetNS(ctx, c.ns)
+	if err := api2.Call(ctx, c.txCon, messages.APIResumeServiceTask, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return c.clientErr(ctx, err)
 	}
 	return nil

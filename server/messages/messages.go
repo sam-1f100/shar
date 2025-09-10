@@ -83,8 +83,8 @@ const (
 	WorkflowExecutionComplete = "WORKFLOW.%s" + StateExecutionComplete
 	// WorkflowExecutionExecute is the state message subject for executing an execution instance.
 	WorkflowExecutionExecute = "WORKFLOW.%s" + StateExecutionExecute
-	// ExecutionTerminated is the state message subject for an execution instance terminating.
-	ExecutionTerminated = "WORKFLOW.%s.State.Execution.Terminated"
+	// WorkflowExecutionTerminated is the state message subject for an execution instance terminating.
+	WorkflowExecutionTerminated = "WORKFLOW.%s.State.Execution.Terminated"
 	// WorkflowJobAwaitMessageExecute is the state message subject for awaiting a message.
 	WorkflowJobAwaitMessageExecute = "WORKFLOW.%s" + StateJobExecute + "AwaitMessage"
 	// WorkflowJobAwaitMessageComplete is the state message subject for completing awaiting a message.
@@ -327,6 +327,10 @@ const (
 	APIDisableWorkflow = "WORKFLOW.Api.APIDisableWorkflow"
 	// APIEnableWorkflow is the enable workflow API message subject.
 	APIEnableWorkflow = "WORKFLOW.Api.APIEnableWorkflow"
+	// APIPauseServiceTask is the pause service task API message subject.
+	APIPauseServiceTask = "WORKFLOW.Api.APIPauseServiceTask"
+	// APIResumeServiceTask is the resume service task API message subject.
+	APIResumeServiceTask = "WORKFLOW.Api.APIResumeServiceTask"
 	// APIGetVersionInfo is the get server version information API message subject.
 	APIGetVersionInfo = "WORKFLOW.API.GetVersionInfo"
 	// APIGetTaskSpecUsage is the get task spec usage API message subject.

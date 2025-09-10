@@ -45,6 +45,8 @@ service Shar {
   rpc RetryActivity (RetryActivityRequest) returns (RetryActivityResponse); // RetryActivity will retry a fatally errored service task of the provided process instance id with the given element id and vars. If the optional priorElementId is provided, the process will be retried from that element
   rpc DisableWorkflow (DisableWorkflowRequest) returns (DisableWorkflowResponse); // DisableWorkflow will disable a workflow of the given name and prevent its processes from being launched
   rpc EnableWorkflow (EnableWorkflowRequest) returns (EnableWorkflowResponse); // EnableWorkflow will re-enable the workflow of the given name
+  rpc PauseServiceTask (PauseServiceTaskRequest) returns (PauseServiceTaskResponse);
+  rpc ResumeServiceTask (ResumeServiceTaskRequest) returns (ResumeServiceTaskResponse);
 }
 
 message StoreWorkflowRequest {
@@ -425,7 +427,8 @@ message Execution {
   string executionId = 1; // executionId - The id of this particular BPMExecution
   string workflowId = 2; // WorkflowId - the workflow version ID that this instance is executing.
   string workflowName = 5; // WorkflowName - name of this workflow to avoid lookups.
-  repeated string processInstanceId = 6; // ProcessInstance - process instances berlonging to this execution.
+  repeated string processInstanceId = 6; // ProcessInstanceId - process instances belonging to this execution.
+  repeated string completedProcessInstanceId = 7; // CompletedProcessInstanceId - completed process instances belonging to this execution.
 }
 
 message ProcessInstance {
@@ -936,6 +939,16 @@ message EnableWorkflowLaunch {
   string workflowName = 2;
 }
 
+message TaskPaused {
+  int64 timestamp = 1;
+  string taskUid = 2;
+}
+
+message TaskResumed {
+  int64 timestamp = 1;
+  string taskUid = 2;
+}
+
 message LogRequest {
   string hostname = 1;
   string clientId = 2;
@@ -1001,6 +1014,22 @@ message DisableWorkflowRequest {
 }
 
 message DisableWorkflowResponse {
+
+}
+
+message PauseServiceTaskRequest {
+  string uid = 1;
+}
+
+message PauseServiceTaskResponse {
+
+}
+
+message ResumeServiceTaskRequest {
+  string uid = 1;
+}
+
+message ResumeServiceTaskResponse {
 
 }
 

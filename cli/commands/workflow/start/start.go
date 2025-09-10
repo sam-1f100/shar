@@ -3,13 +3,15 @@ package start
 import (
 	"context"
 	"fmt"
+	"log/slog"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/cli/util"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
-	"log/slog"
+	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 
 	"github.com/nats-io/nats.go"
 	"github.com/spf13/cobra"
@@ -64,7 +66,7 @@ func run(cmd *cobra.Command, args []string) error {
 			panic(err)
 		}
 
-		if _, err := js.CreateOrUpdateConsumer(ctx, "WORKFLOW", jetstream.ConsumerConfig{
+		if _, err := js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jetstream.ConsumerConfig{
 			Durable:       "Tracing",
 			Description:   "Sequential Trace Consumer",
 			DeliverPolicy: jetstream.DeliverAllPolicy,
@@ -105,7 +107,10 @@ func run(cmd *cobra.Command, args []string) error {
 			// }
 		}
 	}
-	output.Current.OutputStartWorkflowResult(executionID, wfID)
+	output.Current.Output(map[string]any{
+		"ExecutionID": executionID,
+		"WorkflowID":  wfID,
+	})
 	return nil
 }
 

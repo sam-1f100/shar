@@ -293,7 +293,7 @@ func (s *Server) workflowTrace(ctx context.Context, log *slog.Logger, msg jetstr
 			}
 			return true, nil
 		}
-	case strings.Contains(msg.Subject(), messages.ExecutionTerminated),
+	case strings.Contains(msg.Subject(), messages.WorkflowExecutionTerminated),
 		strings.Contains(msg.Subject(), messages.StateProcessTerminated):
 
 		endAction := actionFrom(msg.Subject(), endActions)
