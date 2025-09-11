@@ -2,17 +2,19 @@ package workflow
 
 import (
 	"context"
+	"os"
+	"testing"
+	"time"
+
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/subj"
 	integration_support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"os"
-	"testing"
-	"time"
 )
 
 func TestDisableEnableLaunchWorkflow(t *testing.T) {
@@ -57,7 +59,7 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	integration_support.ListenForMsg(integration_support.ExpectedMessage{
 		T:             t,
 		NatsUrl:       tst.NatsURL,
-		Subject:       messages.WorkflowSystemWorkflowDisableLaunchAttempted,
+		Subject:       subj.NS(messages.WorkflowSystemWorkflowDisableLaunchAttempted, ns),
 		CreateModelFn: func() proto.Message { return &model.DisableWorkflowLaunch{} },
 		MsgReceived:   disableWfLaunchAttempted,
 	})
