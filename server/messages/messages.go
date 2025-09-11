@@ -181,7 +181,7 @@ const (
 	// WorkflowSystemWorkflowDisableLaunchAttempted is the disabled Workflow launch attempted broadcast message.
 	WorkflowSystemWorkflowDisableLaunchAttempted = "WORKFLOW.%s.System.Workflow.DisableLaunchAttempted"
 	// WorkflowSystemHistoryArchive is the archive message for history items.
-	WorkflowSystemHistoryArchive = "WORKFLOW.System.History.Archive"
+	WorkflowSystemHistoryArchive = "WORKFLOW.%s.System.History.Archive"
 	// WorkflowSystemProcessFatalError is the process fatal error broadcast message.
 	WorkflowSystemProcessFatalError = "WORKFLOW.%s.System.Process.FatalError"
 )

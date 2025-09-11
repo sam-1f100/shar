@@ -9,7 +9,7 @@ streams:
         - WORKFLOW.*.System.Task.Resume
         - WORKFLOW.*.System.Process.Pause
         - WORKFLOW.*.System.Process.Error
-        - WORKFLOW.System.History.Archive
+        - WORKFLOW.*.System.History.Archive
         - WORKFLOW.*.System.ProcessInstance.Create
         - WORKFLOW.*.System.Process.FatalError.*
         - WORKFLOW.*.State.Job.Abort.*
