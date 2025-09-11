@@ -165,23 +165,23 @@ const (
 	WorkflowTraversalExecute = "WORKFLOW.%s" + StateTraversalExecute
 
 	// WorkflowSystemTaskCreate is the task created broadcast message.
-	WorkflowSystemTaskCreate = "WORKFLOW.System.Task.Create"
+	WorkflowSystemTaskCreate = "WORKFLOW.%s.System.Task.Create"
 	// WorkflowSystemTaskUpdate is the task updated broadcast message.
-	WorkflowSystemTaskUpdate = "WORKFLOW.System.Task.Update"
+	WorkflowSystemTaskUpdate = "WORKFLOW.%s.System.Task.Update"
 	// WorkflowSystemTaskPause is the task paused broadcast message.
-	WorkflowSystemTaskPause = "WORKFLOW.System.Task.Pause"
+	WorkflowSystemTaskPause = "WORKFLOW.%s.System.Task.Pause"
 	// WorkflowSystemTaskResume is the task resumed broadcast message.
-	WorkflowSystemTaskResume = "WORKFLOW.System.Task.Resume"
+	WorkflowSystemTaskResume = "WORKFLOW.%s.System.Task.Resume"
 	// WorkflowSystemProcessCreate is the process Create broadcast message.
 	WorkflowSystemProcessCreate = "WORKFLOW.%s.System.ProcessInstance.Create"
 	// WorkflowSystemProcessPause is the process paused broadcast message.
-	WorkflowSystemProcessPause = "WORKFLOW.System.Process.Pause"
+	WorkflowSystemProcessPause = "WORKFLOW.%s.System.Process.Pause"
 	// WorkflowSystemProcessError is the process error broadcast message.
-	WorkflowSystemProcessError = "WORKFLOW.System.Process.Error"
+	WorkflowSystemProcessError = "WORKFLOW.%s.System.Process.Error"
 	// WorkflowSystemWorkflowDisableLaunchAttempted is the disabled Workflow launch attempted broadcast message.
-	WorkflowSystemWorkflowDisableLaunchAttempted = "WORKFLOW.System.Workflow.DisableLaunchAttempted"
+	WorkflowSystemWorkflowDisableLaunchAttempted = "WORKFLOW.%s.System.Workflow.DisableLaunchAttempted"
 	// WorkflowSystemHistoryArchive is the archive message for history items.
-	WorkflowSystemHistoryArchive = "WORKFLOW.System.History.Archive"
+	WorkflowSystemHistoryArchive = "WORKFLOW.%s.System.History.Archive"
 	// WorkflowSystemProcessFatalError is the process fatal error broadcast message.
 	WorkflowSystemProcessFatalError = "WORKFLOW.%s.System.Process.FatalError"
 )
