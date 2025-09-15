@@ -2,14 +2,14 @@ streams:
   - nats-config:
       name: WORKFLOW
       subjects:
-        - WORKFLOW.System.Task.Create
-        - WORKFLOW.System.Task.Update
-        - WORKFLOW.System.Workflow.DisableLaunchAttempted
-        - WORKFLOW.System.Task.Pause
-        - WORKFLOW.System.Task.Resume
-        - WORKFLOW.System.Process.Pause
-        - WORKFLOW.System.Process.Error
-        - WORKFLOW.System.History.Archive
+        - WORKFLOW.*.System.Task.Create
+        - WORKFLOW.*.System.Task.Update
+        - WORKFLOW.*.System.Workflow.DisableLaunchAttempted
+        - WORKFLOW.*.System.Task.Pause
+        - WORKFLOW.*.System.Task.Resume
+        - WORKFLOW.*.System.Process.Pause
+        - WORKFLOW.*.System.Process.Error
+        - WORKFLOW.*.System.History.Archive
         - WORKFLOW.*.System.ProcessInstance.Create
         - WORKFLOW.*.System.Process.FatalError.*
         - WORKFLOW.*.State.Job.Abort.*
@@ -90,6 +90,20 @@ streams:
           ack_policy: 0
           ack_wait: 30s
           filter_subject: WORKFLOW.*.State.Process.Complete
+          max_ack_pending: 65535
+      - nats-config:
+          durable_name: ExecutionCompleteConsumer
+          description: Execution complete processing queue
+          ack_policy: 0
+          ack_wait: 30s
+          filter_subject: WORKFLOW.*.State.Execution.Complete
+          max_ack_pending: 65535
+      - nats-config:
+          durable_name: ExecutionTerminatedConsumer
+          description: Execution terminated processing queue
+          ack_policy: 0
+          ack_wait: 30s
+          filter_subject: WORKFLOW.*.State.Execution.Terminated
           max_ack_pending: 65535
       - nats-config:
           durable_name: ProcessTerminateConsumer

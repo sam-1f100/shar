@@ -3,6 +3,7 @@ package list
 import (
 	"context"
 	"fmt"
+
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
@@ -27,10 +28,12 @@ func run(cmd *cobra.Command, args []string) error {
 	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
 		return fmt.Errorf("dialling server: %w", err)
 	}
-	res, err := shar.ListWorkflows(ctx)
+	workflows, err := shar.ListWorkflows(ctx)
 	if err != nil {
 		return fmt.Errorf("list workflow failed: %w", err)
 	}
-	output.Current.OutputWorkflow(res)
+	output.Current.Output(map[string]any{
+		"Workflow": workflows,
+	})
 	return nil
 }

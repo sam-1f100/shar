@@ -9,6 +9,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/header"
+	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -50,7 +51,7 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 			}
 			return fmt.Errorf("%s: %w", eStr, err)
 		}
-		msg := nats.NewMsg(messages.WorkflowSystemHistoryArchive)
+		msg := nats.NewMsg(subj.NS(messages.WorkflowSystemHistoryArchive, ns))
 		msg.Header.Add("KEY", "") // TODO: Make key
 		msg.Header.Add(header.SharNamespace, ns)
 		if spCtx := trace.SpanContextFromContext(ctx); spCtx.IsValid() {

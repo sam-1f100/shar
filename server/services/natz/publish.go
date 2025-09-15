@@ -25,7 +25,7 @@ type Serializer interface {
 }
 
 // ProtoSerializer returns a serializer for a proto message
-func ProtoSerializer(msg proto.Message) Serializer {
+func ProtoSerializer(msg proto.Message) *protoSerializer {
 	return &protoSerializer{proto: msg}
 }
 
@@ -35,11 +35,15 @@ type protoSerializer struct {
 
 // Serialize is serializer implementation for proto messages
 func (p *protoSerializer) Serialize() ([]byte, error) {
-	return proto.Marshal(p.proto)
+	marshal, err := proto.Marshal(p.proto)
+	if err != nil {
+		return nil, fmt.Errorf("marshal proto: %w", err)
+	}
+	return marshal, nil
 }
 
 // ByteArraySerializer is pass through serializer
-func ByteArraySerializer(byteArray []byte) Serializer {
+func ByteArraySerializer(byteArray []byte) *byteArraySerializer {
 	return &byteArraySerializer{byteArray}
 }
 
@@ -52,8 +56,8 @@ func (s *byteArraySerializer) Serialize() ([]byte, error) {
 	return s.bytes, nil
 }
 
-// MsgHeader defines a header on a nats message
-type MsgHeader interface {
+// MsgHeaderMutator defines a header on a nats message
+type MsgHeaderMutator interface {
 	Apply(ctx context.Context, msg *nats.Msg) error
 }
 
@@ -62,13 +66,14 @@ type addMessageHeader struct {
 	value string
 }
 
-// Apply MsgHeader implementation
+// Apply MsgHeaderMutator implementation
 func (h addMessageHeader) Apply(_ context.Context, msg *nats.Msg) error {
 	msg.Header.Add(h.key, h.value)
 	return nil
 }
 
-func AddMessageHeader(key string, value string) MsgHeader {
+// AddMessageHeader adds a value to the given nats message header
+func AddMessageHeader(key string, value string) addMessageHeader {
 	return addMessageHeader{key, value}
 }
 
@@ -82,7 +87,8 @@ func (h setMessageHeader) Apply(ctx context.Context, msg *nats.Msg) error {
 	return nil
 }
 
-func SetMessageHeader(key string, value string) MsgHeader {
+// SetMessageHeader sets a value on a given nats message header
+func SetMessageHeader(key string, value string) setMessageHeader {
 	return setMessageHeader{key, value}
 }
 
@@ -91,13 +97,13 @@ type Publisher struct {
 	natsSvc *NatsService
 }
 
-// NewPublish createsa a new Publisher
+// NewPublisher createsa a new Publisher
 func NewPublisher(natsSvc *NatsService) *Publisher {
 	return &Publisher{natsSvc: natsSvc}
 }
 
 // Publish publishes a nats message to the given subject with the headers and serializable payload
-func (p *Publisher) Publish(ctx context.Context, subject string, headers []MsgHeader, payloadSerializer Serializer) error {
+func (p *Publisher) Publish(ctx context.Context, subject string, headers []MsgHeaderMutator, payloadSerializer Serializer) error {
 	msg := nats.NewMsg(subject)
 
 	for _, h := range headers {
