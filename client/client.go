@@ -202,8 +202,10 @@ type Client struct {
 
 // New creates a new SHAR client instance
 func New(option ...ConfigurationOption) *Client {
-	ctx := context.WithValue(context.Background(), ctxkey.Service, "shar-client")
-	if err := global_telemetry.Setup(ctx, "shar-client"); err != nil {
+	serviceName := "shar-client"
+
+	ctx := context.WithValue(context.Background(), ctxkey.Service, serviceName)
+	if err := global_telemetry.Setup(ctx, serviceName); err != nil {
 		panic(err)
 	}
 	ver, err := version.NewVersion(version2.Version)
@@ -242,7 +244,7 @@ func New(option ...ConfigurationOption) *Client {
 		cache:                           ristrettoCache,
 		logger:                          global_telemetry.DefaultLogger(ctx, true),
 		tracer:                          global_telemetry.Get(ctx).TracerProvider.Tracer(""),
-		otelServiceName:                 "service.name",
+		otelServiceName:                 serviceName,
 		otelResource:                    resource.Default(),
 	}
 	for _, i := range option {

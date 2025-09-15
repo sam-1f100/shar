@@ -33,6 +33,17 @@ var RootCmd = &cobra.Command{
 			output.Current = &output.Text{}
 		}
 		output.Current.SetCmd(cmd)
+
+		cfg := &config{}
+		if err := env.Parse(cfg); err != nil {
+			panic(fmt.Sprintf("parse environment variables: %s", err.Error()))
+		}
+
+		server := &flag.Value.Server
+		if cfg.NatsURL != "" {
+			*server = cfg.NatsURL
+		}
+
 	},
 }
 
@@ -45,16 +56,13 @@ func Execute() {
 	}
 }
 
+const natsDefaultURL = "nats://127.0.0.1:4222"
+
 type config struct {
-	natsURL string `env:"NATS_URL" envDefault:"nats://127.0.0.1:4222"`
+	NatsURL string `env:"NATS_URL"`
 }
 
 func init() {
-	cfg := &config{}
-	if err := env.Parse(cfg); err != nil {
-		panic(fmt.Sprintf("parse environment variables: %s", err.Error()))
-	}
-
 	RootCmd.AddCommand(bpmn.Cmd)
 	RootCmd.AddCommand(execution.Cmd)
 	RootCmd.AddCommand(workflow.Cmd)
@@ -63,7 +71,7 @@ func init() {
 	RootCmd.AddCommand(servicetask.Cmd)
 	RootCmd.AddCommand(processinstance.Cmd)
 	RootCmd.AddCommand(stream.Cmd)
-	RootCmd.PersistentFlags().StringVarP(&flag.Value.Server, flag.Server, flag.ServerShort, cfg.natsURL, "sets the address of a NATS server")
+	RootCmd.PersistentFlags().StringVarP(&flag.Value.Server, flag.Server, flag.ServerShort, natsDefaultURL, "sets the address of a NATS server")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "error", "sets the logging level for the CLI")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, "default", "sets the SHAR namespace for CLI operations")
 	RootCmd.PersistentFlags().BoolVarP(&flag.Value.Json, flag.JsonOutput, flag.JsonOutputShort, true, "sets the CLI output to json")
