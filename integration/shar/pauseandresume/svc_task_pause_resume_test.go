@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/subj"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
@@ -69,7 +70,7 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 	support.ListenForMsg(support.ExpectedMessage{
 		T:             t,
 		NatsUrl:       tst.NatsURL,
-		Subject:       messages.WorkflowSystemTaskPause,
+		Subject:       subj.NS(messages.WorkflowSystemTaskPause, ns),
 		CreateModelFn: func() proto.Message { return &model.TaskPaused{} },
 		MsgReceived:   pauseMessageCh,
 	})
@@ -91,7 +92,7 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 	support.ListenForMsg(support.ExpectedMessage{
 		T:             t,
 		NatsUrl:       tst.NatsURL,
-		Subject:       messages.WorkflowSystemTaskResume,
+		Subject:       subj.NS(messages.WorkflowSystemTaskResume, ns),
 		CreateModelFn: func() proto.Message { return &model.TaskResumed{} },
 		MsgReceived:   resumeMessageCh,
 	})

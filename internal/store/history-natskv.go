@@ -15,6 +15,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
@@ -55,7 +56,7 @@ func (s *natsHistoryStore) Delete(ctx context.Context, ns string, processInstanc
 		if item, err := nsKV.Get(ctx, k); err != nil {
 			return fmt.Errorf("get workflow history item: %w", err)
 		} else {
-			msg := nats.NewMsg(messages.WorkflowSystemHistoryArchive)
+			msg := nats.NewMsg(subj.NS(messages.WorkflowSystemHistoryArchive, ns))
 			msg.Header.Add("KEY", k)
 			msg.Header.Add(header.SharNamespace, ns)
 			if spCtx := trace.SpanContextFromContext(ctx); spCtx.IsValid() {

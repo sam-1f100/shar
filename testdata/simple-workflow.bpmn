@@ -33,6 +33,7 @@
         <zeebe:ioMapping>
           <zeebe:output source="=carried" target="carried" />
           <zeebe:output source="=processVar" target="processVar" />
+          <zeebe:output source="=pId" target="pId" />
         </zeebe:ioMapping>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_0ot1m1x</bpmn:incoming>

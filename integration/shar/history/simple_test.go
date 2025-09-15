@@ -10,6 +10,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/subj"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
@@ -38,7 +39,7 @@ func TestHistory(t *testing.T) {
 
 	history := make([]*model.ProcessHistoryEntry, 0, 100)
 	histMx := sync.Mutex{}
-	sub, err := nc.Subscribe(messages.WorkflowSystemHistoryArchive, func(msg *nats.Msg) {
+	sub, err := nc.Subscribe(subj.NS(messages.WorkflowSystemHistoryArchive, ns), func(msg *nats.Msg) {
 		h := &model.ProcessHistoryEntry{}
 		err := proto.Unmarshal(msg.Data, h)
 		assert.NoError(t, err)

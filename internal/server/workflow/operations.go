@@ -85,7 +85,9 @@ type Ops interface {
 	ResumeServiceTask(ctx context.Context, uid string) error
 }
 
+// Features to be enabled or disabled.
 type Features struct {
+	// ExplicitProcessReturns indicates whether the process should return only explicitly declared variables.
 	ExplicitProcessReturns bool
 }
 
@@ -2118,6 +2120,8 @@ func (c *Operations) endEventCompleteProcess(ctx context.Context, state *model.W
 			if err := vars.InputVars(ctx, c.exprEngine, state.Vars, &newState.Vars, el.OutputTransform); err != nil {
 				return fmt.Errorf("input vars: %w", err)
 			}
+		} else {
+			newState.Vars = state.Vars
 		}
 	}
 	if err := c.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, newState); err != nil {

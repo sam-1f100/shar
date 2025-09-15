@@ -717,7 +717,8 @@ func (s *Endpoints) pauseServiceTask(ctx context.Context, req *model.PauseServic
 		return nil, fmt.Errorf("failed to pause svc task: %w", err)
 	}
 
-	err = s.operations.PublishMsg(authCtx, messages.WorkflowSystemTaskPause, &model.TaskPaused{
+	ns := subj.GetNS(authCtx)
+	err = s.operations.PublishMsg(authCtx, subj.NS(messages.WorkflowSystemTaskPause, ns), &model.TaskPaused{
 		Timestamp: time.Now().UnixMilli(),
 		TaskUid:   req.Uid,
 	})
@@ -739,7 +740,8 @@ func (s *Endpoints) resumeServiceTask(ctx context.Context, req *model.ResumeServ
 		return nil, fmt.Errorf("failed to resume svc task: %w", err)
 	}
 
-	err = s.operations.PublishMsg(authCtx, messages.WorkflowSystemTaskResume, &model.TaskResumed{
+	ns := subj.GetNS(authCtx)
+	err = s.operations.PublishMsg(authCtx, subj.NS(messages.WorkflowSystemTaskResume, ns), &model.TaskResumed{
 		Timestamp: time.Now().UnixMilli(),
 		TaskUid:   req.Uid,
 	})
