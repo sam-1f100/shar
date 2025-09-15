@@ -3,6 +3,7 @@ package linter
 import (
 	errors2 "errors"
 	"fmt"
+
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
@@ -47,7 +48,7 @@ func Lint(wf *model.Workflow, warningsAsErrors bool) ([]Message, error) {
 		err := startDirectedScan(p, &directedTraversalInstruction{
 			EndOfProcess: func(elem *model.Element) error {
 				switch elem.Type {
-				case element.EndEvent, element.CompensateEndEvent:
+				case element.EndEvent, element.CompensateEndEvent, element.ErrorEndEvent:
 				default:
 					return fmt.Errorf("last event '%s' is %s not a recognized end event: %w", elem.Name, elem.Type, ErrMissingEndEvent)
 				}

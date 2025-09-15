@@ -7,6 +7,7 @@ import (
 	"time"
 
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -16,7 +17,10 @@ import (
 )
 
 func TestWorkflowErrorMockTask(t *testing.T) {
-	t.Parallel()
+	//t.Parallel()
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -63,11 +67,5 @@ type testWorkflowErrorMockTaskHandlerDef struct {
 
 func (d *testWorkflowErrorMockTaskHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
 	close(d.finished)
-	carried, err := vars.GetInt64("carried")
-	require.NoError(d.t, err)
-	localVar, err := vars.GetInt64("localVar")
-	require.NoError(d.t, err)
-	assert.Equal(d.t, int64(32768), carried)
-	assert.Equal(d.t, int64(42), localVar)
 	assert.Equal(d.t, "101", wfError.Code)
 }

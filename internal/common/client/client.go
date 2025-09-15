@@ -228,7 +228,6 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 							return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("encode service task variables: %w", err)}
 						}
 					}
-					log.Error("test error")
 					res, err := params.WfErrorHandler(ctx, messageNamespace, trackingID, job.ExecuteVersion, wfe.Code, v)
 					if err != nil {
 						return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("handle workflow error: %w", err)}

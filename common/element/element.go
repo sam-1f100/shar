@@ -14,6 +14,8 @@ const (
 	EndEvent = "endEvent"
 	// CompensateEndEvent - the name of the process compensate end event element type.
 	CompensateEndEvent = "compensateEndEvent"
+	// ErrorEndEvent - the name of the process compensate end event element type.
+	ErrorEndEvent = "errorEndEvent"
 	// Gateway - the name of the decision or merge element type.
 	Gateway = "Gateway"
 	// LinkIntermediateCatchEvent - the name of the link receiver element type.

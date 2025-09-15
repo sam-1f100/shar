@@ -556,28 +556,30 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 			return fmt.Errorf("default complete activity: %w", err)
 		}
 	}
-
-	// if the workflow is complete, send an instance complete message to trigger tidy up
-	if status == model.CancellationState_completed || status == model.CancellationState_errored || status == model.CancellationState_terminated {
-		newState.Id = []string{pi.ProcessInstanceId}
-		newState.State = status
-		newState.Error = el.Error
-		// If the workflow completed successfully, transform result if necessary.
-		if newState.State == model.CancellationState_completed {
-			outputTransform := els[newState.ElementId].OutputTransform
-			if len(outputTransform) > 0 {
-				// Transform if requested
-				finalVars := make([]byte, 0)
-				if err := vars.OutputVars(ctx, c.exprEngine, newState.Vars, &finalVars, els[newState.ElementId].OutputTransform); err != nil {
-					return fmt.Errorf("transform output vars: %w", err)
+	/*
+		// if the workflow is complete, send an instance complete message to trigger tidy up
+		if status == model.CancellationState_completed || status == model.CancellationState_errored || status == model.CancellationState_terminated {
+			newState.Id = []string{pi.ProcessInstanceId}
+			newState.State = status
+			newState.Error = el.Error
+			// If the workflow completed successfully, transform result if necessary.
+			if newState.State == model.CancellationState_completed {
+				outputTransform := els[newState.ElementId].OutputTransform
+				if len(outputTransform) > 0 {
+					// Transform if requested
+					finalVars := make([]byte, 0)
+					if err := vars.OutputVars(ctx, c.exprEngine, newState.Vars, &finalVars, els[newState.ElementId].OutputTransform); err != nil {
+						return fmt.Errorf("transform output vars: %w", err)
+					}
+					newState.Vars = finalVars
 				}
-				newState.Vars = finalVars
+			}
+			if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, newState); err != nil {
+				return engineErr(ctx, "publish workflow status", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 			}
 		}
-		if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, newState); err != nil {
-			return engineErr(ctx, "publish workflow status", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
-		}
-	}
+
+	*/
 	return nil
 }
 
@@ -734,40 +736,11 @@ func (c *Engine) activityCompleteProcessor(ctx context.Context, state *model.Wor
 		deadEnd = true
 	}
 	switch {
-	case state.ElementType == element.EndEvent, state.ElementType == element.CompensateEndEvent, deadEnd:
-		if len(state.Id) > 2 {
-			jobID := common.TrackingID(state.Id).Ancestor(2)
-			// If we are a sub workflow then complete the parent job
-			if jobID != state.ExecutionId {
-				j, joberr := c.operations.GetJob(ctx, jobID)
-				if errors2.Is(joberr, errors.ErrJobNotFound) {
-					log.Warn("job not found " + jobID + " : " + joberr.Error())
-				} else if joberr != nil {
-					return fmt.Errorf("activity complete processor failed to get job: %w", joberr)
-				}
-				if joberr == nil {
-					j.Vars = state.Vars
-					j.Error = state.Error
-				}
-				if err := c.operations.DeleteJob(ctx, jobID); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
-					return fmt.Errorf("activity complete processor failed to delete job %s: %w", jobID, err)
-				}
-				execution, eerr := c.operations.GetExecution(ctx, state.ExecutionId)
-				if eerr != nil && !errors2.Is(eerr, jetstream.ErrKeyNotFound) {
-					return fmt.Errorf("activity complete processor failed to get execution: %w", err)
-				}
-				if pierr == nil {
-					if err := c.operations.destroyProcessInstance(ctx, state, pi.ProcessInstanceId, execution.ExecutionId); err != nil && !errors2.Is(err, jetstream.ErrKeyNotFound) {
-						return fmt.Errorf("activity complete processor failed to destroy execution: %w", err)
-					}
-				}
-				if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowJobLaunchComplete, j); err != nil {
-					return fmt.Errorf("activity complete processor failed to publish job launch complete: %w", err)
-				}
-			}
+	case state.ElementType == element.EndEvent, state.ElementType == element.CompensateEndEvent, state.ElementType == element.ErrorEndEvent, deadEnd:
+		if err := c.operations.endEventCompleteProcess(ctx, state); err != nil {
+			return fmt.Errorf("end event complete process: %w", err)
 		}
 	}
-
 	return nil
 }
 
@@ -964,18 +937,6 @@ func (s *Engine) processWorkflowEvents(ctx context.Context) error {
 		if err := proto.Unmarshal(msg.Data(), &job); err != nil {
 			return false, fmt.Errorf("load workflow state processing workflow event: %w", err)
 		}
-		if strings.HasSuffix(msg.Subject(), messages.StateExecutionComplete) {
-			if _, err := s.operations.hasValidExecution(ctx, job.ExecutionId); errors2.Is(err, errors.ErrExecutionNotFound) || errors2.Is(err, errors.ErrProcessInstanceNotFound) {
-				log := logx.FromContext(ctx)
-				log.Log(ctx, slog.LevelDebug, "processWorkflowEvents aborted due to a missing process")
-				return true, nil
-			} else if err != nil {
-				return false, err
-			}
-			if err := s.operations.xDestroyProcessInstance(ctx, &job); err != nil {
-				return false, fmt.Errorf("destroy process instance whilst processing workflow events: %w", err)
-			}
-		}
 		return true, nil
 	}, s.operations.SignalFatalErrorTeardown)
 	if err != nil {
@@ -1091,6 +1052,40 @@ func (s *Engine) processProcessComplete(ctx context.Context) error {
 			return true, err
 		} else if err != nil {
 			return false, err
+		}
+
+		ids := common.TrackingID(state.Id)
+		if len(ids) > 2 {
+			// If the execution id is the same as the grandparent id then this is a subprocess
+			if ids.Ancestor(2) != state.ExecutionId {
+				launcherJob, err := s.operations.GetJob(ctx, ids.Ancestor(2))
+				if err != nil {
+					return false, fmt.Errorf("get subprocess launcher: %w", err)
+				}
+				lpi, err := s.operations.GetProcessInstance(ctx, launcherJob.ProcessInstanceId)
+				if err != nil {
+					return false, fmt.Errorf("get subprocess launcher process instance: %w", err)
+				}
+				lwf, err := s.workflowOperations.GetWorkflow(ctx, lpi.WorkflowId)
+				if err != nil {
+					return false, fmt.Errorf("get subprocess launcher workflow: %w", err)
+				}
+				lelem := common.SeekElement(lwf, launcherJob.ElementId)
+				var completeSubj string
+				switch launcherJob.ElementType {
+				case element.SubProcess, element.CallActivity:
+					completeSubj = subj.NS(messages.WorkflowJobLaunchComplete, subj.GetNS(ctx))
+				}
+				newState := common.CopyWorkflowState(launcherJob)
+				if s.operations.Feature.ExplicitProcessReturns || len(lelem.OutputTransform) > 0 {
+					if err := vars.OutputVars(ctx, s.exprEngine, state.Vars, &newState.Vars, lelem.OutputTransform); err != nil {
+						return false, fmt.Errorf("merge subprocess output vars: %w", err)
+					}
+				}
+				if err := s.operations.PublishWorkflowState(ctx, completeSubj, newState); err != nil {
+					return false, fmt.Errorf("publish launcher job complete: %w", err)
+				}
+			}
 		}
 		state.State = model.CancellationState_completed
 		if err := s.operations.destroyProcessInstance(ctx, &state, pi.ProcessInstanceId, execution.ExecutionId); err != nil {

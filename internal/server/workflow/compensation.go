@@ -262,11 +262,14 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 			el := els[state.ElementId]
 			finalState.Id = []string{state.ProcessInstanceId}
 			finalState.State = model.CancellationState_completed
-			localVars := make([]byte, 0)
-			if err := vars.OutputVars(ctx, s.exprEngine, finalState.Vars, &localVars, el.OutputTransform); err != nil {
-				return fmt.Errorf("transform output vars: %w", err)
+			// Transform Result if strict and necessary
+			if s.operations.Feature.ExplicitProcessReturns || len(el.OutputTransform) > 0 {
+				localVars := make([]byte, 0)
+				if err := vars.OutputVars(ctx, s.exprEngine, finalState.Vars, &localVars, el.OutputTransform); err != nil {
+					return fmt.Errorf("transform output vars: %w", err)
+				}
+				finalState.Vars = localVars
 			}
-			finalState.Vars = localVars
 			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, finalState); err != nil {
 				return fmt.Errorf("publish workflow status: %w", err)
 			}

@@ -79,9 +79,13 @@ func (s *natsHistoryStore) Record(ctx context.Context, ns string, state *model.W
 	if err != nil {
 		return fmt.Errorf("get history kv for ns %s: %w", ns, err)
 	}
-
 	id := common.TrackingID(state.Id)
 	trackingId := id.ID()
+	if action == model.ProcessHistoryType_processExecute ||
+		action == model.ProcessHistoryType_processComplete ||
+		action == model.ProcessHistoryType_processAbort {
+		trackingId = state.ProcessInstanceId
+	}
 	e := &model.ProcessHistoryEntry{
 		ItemType:      action,
 		WorkflowState: state,

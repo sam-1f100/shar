@@ -84,6 +84,11 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 func (s *pgHistoryStore) Record(ctx context.Context, ns string, state *model.WorkflowState, action model.ProcessHistoryType) error {
 	id := common.TrackingID(state.Id)
 	trackingId := id.ID()
+	if action == model.ProcessHistoryType_processExecute ||
+		action == model.ProcessHistoryType_processComplete ||
+		action == model.ProcessHistoryType_processAbort {
+		trackingId = state.ProcessInstanceId
+	}
 	e := &model.ProcessHistoryEntry{
 		ItemType:      action,
 		WorkflowState: state,

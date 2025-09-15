@@ -186,7 +186,7 @@ func processElements(elesById map[string]*model.Element) error {
 }
 
 func traverse(ele *model.Element, elesById map[string]*model.Element, visitedElements map[string]visitedElement, ec elementContext, elementHandler elementHandler) error {
-	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent {
+	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent || ele.Type == element.ErrorEndEvent {
 		return nil
 	}
 	if visited, alreadyVisited := visitedElements[ele.Id]; alreadyVisited && visited.elementType != element.Gateway { //handle cycles
@@ -369,7 +369,7 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 				return fmt.Errorf("parse start event: %w", err)
 			}
 		case "endEvent":
-			if err := parseEndEvent(processElement, el); err != nil {
+			if err := parseEndEvent(doc, processElement, el); err != nil {
 				return fmt.Errorf("parse end event: %w", err)
 			}
 		case "exclusiveGateway":
@@ -401,10 +401,14 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 	return nil
 }
 
-func parseEndEvent(i *xmlquery.Node, el *model.Element) error {
+func parseEndEvent(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) error {
 	el.Type = element.EndEvent
 	if compRef := i.SelectElement("//bpmn:compensateEventDefinition/@id"); compRef != nil {
 		el.Type = element.CompensateEndEvent
+	}
+	if errRef := i.SelectElement("//bpmn:errorEventDefinition/@id"); errRef != nil {
+		el.Type = element.ErrorEndEvent
+		parseElementErrors(doc, i, el)
 	}
 	return nil
 }
