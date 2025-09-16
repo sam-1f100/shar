@@ -45,7 +45,6 @@ type Engine struct {
 	allowOrphanServiceTasks bool
 	receiveMiddleware       []middleware.Receive
 	exprEngine              expression.Engine
-	publisher               *natz.Publisher
 }
 
 // NewEngine returns an instance of the core workflow engine.
@@ -65,7 +64,6 @@ func NewEngine(natsService *natz.NatsService, operations *Operations, historyOpe
 		allowOrphanServiceTasks: options.AllowOrphanServiceTasks,
 		closing:                 make(chan struct{}),
 		exprEngine:              &expression.ExprEngine{},
-		publisher:               natz.NewPublisher(natsService),
 	}
 
 	e.receiveMiddleware = append(e.receiveMiddleware, telemetry.NatsMsgToCtxWithSpanMiddleware())

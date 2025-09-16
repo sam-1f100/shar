@@ -36,7 +36,7 @@ type NatsConnConfiguration struct {
 }
 
 // NatsService contains items enabling nats related communications e.g. publish, nats object manipulation
-// via jetstream and namespaced KV access.
+// via jetStream and namespaced KV access.
 type NatsService struct {
 	Js             jetstream.JetStream
 	TxJS           jetstream.JetStream
@@ -47,6 +47,8 @@ type NatsService struct {
 	Rwmx           sync.RWMutex
 	publishTimeout time.Duration
 	sendMiddleware []middleware.Send
+
+	Publisher *Publisher
 }
 
 // NamespaceKvs defines all the key value stores shar needs to operate
@@ -76,37 +78,23 @@ type NamespaceKvs struct {
 
 // NewNatsService constructs a new NatsService
 func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
+
+	js, err := newJetstream(nc.JetStreamDomain, nc.Conn)
+	if err != nil {
+		return nil, fmt.Errorf("connect to jetStream: %w", err)
+	}
+
+	txJS, err := newJetstream(nc.JetStreamDomain, nc.TxConn)
+	if err != nil {
+		return nil, fmt.Errorf("connect to tx jetStream: %w", err)
+	}
+
+	publisher, err := NewPublisher(nc)
+	if err != nil {
+		return nil, fmt.Errorf("create publisher: %w", err)
+	}
+
 	ns := namespace.Default
-
-	var js jetstream.JetStream
-	if nc.JetStreamDomain != "" {
-		js2, err := jetstream.NewWithDomain(nc.Conn, nc.JetStreamDomain)
-		if err != nil {
-			return nil, fmt.Errorf("connect to jetstream: %w", err)
-		}
-		js = js2
-	} else {
-		js2, err := jetstream.New(nc.Conn)
-		if err != nil {
-			return nil, fmt.Errorf("connect to jetstream: %w", err)
-		}
-		js = js2
-	}
-
-	var txJS jetstream.JetStream
-	if nc.JetStreamDomain != "" {
-		txJS2, err := jetstream.NewWithDomain(nc.TxConn, nc.JetStreamDomain)
-		if err != nil {
-			return nil, fmt.Errorf("connect to tx jetstream: %w", err)
-		}
-		txJS = txJS2
-	} else {
-		txJS2, err := jetstream.New(nc.TxConn)
-		if err != nil {
-			return nil, fmt.Errorf("connect to tx jetstream: %w", err)
-		}
-		txJS = txJS2
-	}
 
 	ctx := context.Background()
 	if err := setup.Nats(ctx, nc.Conn, js, nc.StorageType, NatsConfig, true, ns); err != nil {
@@ -127,6 +115,7 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 		sharKvs:        map[string]*NamespaceKvs{ns: nKvs},
 		publishTimeout: time.Second * 30,
 		sendMiddleware: []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
+		Publisher:      publisher,
 	}, nil
 
 }

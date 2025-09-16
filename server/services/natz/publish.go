@@ -94,12 +94,21 @@ func SetMessageHeader(key string, value string) setMessageHeader {
 
 // Publisher provides a standard way to publish messages to nats
 type Publisher struct {
-	natsSvc *NatsService
+	jetStream  jetstream.JetStream
+	pubTimeout time.Duration
 }
 
-// NewPublisher createsa a new Publisher
-func NewPublisher(natsSvc *NatsService) *Publisher {
-	return &Publisher{natsSvc: natsSvc}
+// NewPublisher creates a new Publisher
+func NewPublisher(nc *NatsConnConfiguration) (*Publisher, error) {
+	jetStream, err := newJetstream(nc.JetStreamDomain, nc.TxConn)
+	if err != nil {
+		return nil, fmt.Errorf("create publisher: %w", err)
+	}
+
+	return &Publisher{
+		jetStream:  jetStream,
+		pubTimeout: time.Second * 30,
+	}, nil
 }
 
 // Publish publishes a nats message to the given subject with the headers and serializable payload
@@ -120,16 +129,34 @@ func (p *Publisher) Publish(ctx context.Context, subject string, headers []MsgHe
 
 	msg.Data = payload
 
-	pubCtx, cancel := context.WithTimeout(ctx, p.natsSvc.publishTimeout)
+	pubCtx, cancel := context.WithTimeout(ctx, p.pubTimeout)
 	defer cancel()
 
 	id := ksuid.New().String()
-	if _, err := p.natsSvc.TxJS.PublishMsg(ctx, msg, jetstream.WithMsgID(id)); err != nil {
+	if _, err := p.jetStream.PublishMsg(ctx, msg, jetstream.WithMsgID(id)); err != nil {
 		log := logx.FromContext(pubCtx)
 		log.Error("publish message", "error", err, slog.String("nats.msg.id", id), slog.Any("msg", msg), slog.String("subject", msg.Subject))
 		return fmt.Errorf("publish message: %w", err)
 	}
 	return nil
+}
+
+func newJetstream(jetstreamDomain string, natsConn *nats.Conn) (jetstream.JetStream, error) { //nolint:ireturn
+	var js jetstream.JetStream
+	if jetstreamDomain != "" {
+		js2, err := jetstream.NewWithDomain(natsConn, jetstreamDomain)
+		if err != nil {
+			return nil, fmt.Errorf("create jetStream with domain: %w", err)
+		}
+		js = js2
+	} else {
+		js2, err := jetstream.New(natsConn)
+		if err != nil {
+			return nil, fmt.Errorf("create jetStream: %w", err)
+		}
+		js = js2
+	}
+	return js, nil
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
