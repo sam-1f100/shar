@@ -130,7 +130,7 @@ func getRuntimeStores(ctx context.Context, config *option.ServerOptions, natsSer
 		if err != nil {
 			return nil, fmt.Errorf("connect to history store: %w", err)
 		}
-		historyStore = store.NewPGHistory(natsService.Conn, conn)
+		historyStore = store.NewPGHistory(natsService, conn)
 	default:
 		panic("unknown history store")
 	}

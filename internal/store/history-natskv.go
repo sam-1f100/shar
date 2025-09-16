@@ -25,9 +25,9 @@ import (
 )
 
 // NewNatsHistory creates a new history store based upon NATS JetStream KV
-func NewNatsHistory(ns *natz.NatsService) *natsHistoryStore {
+func NewNatsHistory(natsService *natz.NatsService) *natsHistoryStore {
 	s := &natsHistoryStore{
-		natsSvc: ns,
+		natsSvc: natsService,
 		nsKv:    make(map[string]jetstream.KeyValue),
 	}
 	return s

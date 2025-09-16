@@ -13,22 +13,23 @@ import (
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
 // NewPGHistory creates a new history store based upon a postgres table
-func NewPGHistory(nats common.NatsConn, conn *pgxpool.Pool) *pgHistoryStore {
+func NewPGHistory(natsService *natz.NatsService, conn *pgxpool.Pool) *pgHistoryStore {
 	s := &pgHistoryStore{
-		conn: conn,
-		nats: nats,
+		conn:        conn,
+		natsService: natsService,
 	}
 	return s
 }
 
 type pgHistoryStore struct {
-	conn *pgxpool.Pool
-	nats common.NatsConn
+	conn        *pgxpool.Pool
+	natsService *natz.NatsService
 }
 
 func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceId string) error {
@@ -58,7 +59,7 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 			msg.Header.Add("traceparent", telemetry.NewTraceParent(spCtx.TraceID(), spCtx.SpanID()))
 		}
 		msg.Data = vals[0].([]byte)
-		if pubErr := s.nats.PublishMsg(msg); pubErr != nil {
+		if _, pubErr := s.natsService.TxJS.PublishMsg(ctx, msg); pubErr != nil {
 			fmt.Println(pubErr)
 			eStr := "publish workflow history archive item"
 			if errRb := txn.Rollback(ctx); err != nil {
