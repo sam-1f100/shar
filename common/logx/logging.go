@@ -3,9 +3,10 @@ package logx
 import (
 	"context"
 	"fmt"
+	"log/slog"
+
 	"github.com/nats-io/nats.go"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"log/slog"
 )
 
 // ContextKey is a custom type to avoid context collision.
@@ -72,7 +73,8 @@ func FromContext(ctx context.Context) *slog.Logger {
 }
 
 func loggingEntrypoint(ctx context.Context, subsystem string, correlationId string) (context.Context, *slog.Logger) {
-	logger := FromContext(ctx).With(slog.String(SubsystemLoggingKey, subsystem), slog.String(CorrelationLoggingKey, correlationId))
+	l := global_telemetry.DefaultLogger(ctx, true)
+	logger := l.With(slog.String(SubsystemLoggingKey, subsystem), slog.String(CorrelationLoggingKey, correlationId))
 	ctx = NewContext(ctx, logger)
 	ctx = context.WithValue(ctx, CorrelationContextKey, correlationId)
 	return ctx, logger

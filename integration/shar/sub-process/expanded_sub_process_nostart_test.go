@@ -6,11 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
-
-	"github.com/segmentio/ksuid"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,8 +17,7 @@ import (
 )
 
 func TestExpandedSubProcessNoStartElement(t *testing.T) {
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	t.Parallel()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)

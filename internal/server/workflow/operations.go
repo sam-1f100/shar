@@ -166,7 +166,8 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 		}
 
 		if wfv.IsExecutionDisabled {
-			if err = c.PublishMsg(ctx, messages.WorkflowSystemWorkflowDisableLaunchAttempted, &model.DisableWorkflowLaunch{Timestamp: time.Now().UnixMilli(), WorkflowName: workflowName}); err != nil {
+			ns := subj.GetNS(ctx)
+			if err = c.PublishMsg(ctx, subj.NS(messages.WorkflowSystemWorkflowDisableLaunchAttempted, ns), &model.DisableWorkflowLaunch{Timestamp: time.Now().UnixMilli(), WorkflowName: workflowName}); err != nil {
 				return "", "", fmt.Errorf("failed to publish disable workflow launch notification: %w", err)
 			}
 
@@ -2109,9 +2110,9 @@ func (c *Operations) endEventCompleteProcess(ctx context.Context, state *model.W
 	if el.Type == element.ErrorEndEvent {
 		newState.State = model.CancellationState_errored
 		newState.Error = el.Error
-		handlerErr := c.HandleWorkflowError(ctx, el.Error.Code, state.Vars, state, false)
+		handlerErr := c.HandleWorkflowError(ctx, el.Error.Code, state.Vars, state, true)
 		if handlerErr != nil {
-			if !errors2.Is(err, errors.ErrUnhandledWorkflowError) {
+			if !errors2.Is(handlerErr, errors.ErrUnhandledWorkflowError) {
 				return fmt.Errorf("handle workflow error: %w", err)
 			}
 		}

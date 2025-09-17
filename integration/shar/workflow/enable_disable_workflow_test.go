@@ -14,15 +14,13 @@ import (
 	integration_support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"google.golang.org/protobuf/proto"
 )
 
 func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	// create client
 	t.Parallel()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()

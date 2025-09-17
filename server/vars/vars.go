@@ -88,23 +88,3 @@ func CheckVars(ctx context.Context, eng expression.Engine, state *model.Workflow
 	}
 	return nil
 }
-
-func CopyVariables(ctx context.Context, source []byte, target *[]byte) error {
-	src := model2.NewServerVars()
-	if err := src.Decode(ctx, source); err != nil {
-		return fmt.Errorf("decode source variables: %w", err)
-	}
-	tgt := model2.NewServerVars()
-	if err := tgt.Decode(ctx, *target); err != nil {
-		return fmt.Errorf("decode target variables: %w", err)
-	}
-	for k, v := range src.Vals {
-		tgt.Vals[k] = v
-	}
-	b, err := tgt.Encode(ctx)
-	if err != nil {
-		return fmt.Errorf("decode target variables: %w", err)
-	}
-	target = &b
-	return nil
-}

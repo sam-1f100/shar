@@ -1056,32 +1056,42 @@ func (s *Engine) processProcessComplete(ctx context.Context) error {
 
 		ids := common.TrackingID(state.Id)
 		if len(ids) > 2 {
-			// If the execution id is the same as the grandparent id then this is a subprocess
+			// If the execution id is different from the grandparent id, then this is a subprocess
 			if ids.Ancestor(2) != state.ExecutionId {
 				launcherJob, err := s.operations.GetJob(ctx, ids.Ancestor(2))
 				if err != nil {
 					return false, fmt.Errorf("get subprocess launcher: %w", err)
 				}
-				lpi, err := s.operations.GetProcessInstance(ctx, launcherJob.ProcessInstanceId)
-				if err != nil {
-					return false, fmt.Errorf("get subprocess launcher process instance: %w", err)
-				}
-				lwf, err := s.workflowOperations.GetWorkflow(ctx, lpi.WorkflowId)
-				if err != nil {
-					return false, fmt.Errorf("get subprocess launcher workflow: %w", err)
-				}
-				lelem := common.SeekElement(lwf, launcherJob.ElementId)
+				//lpi, err := s.operations.GetProcessInstance(ctx, launcherJob.ProcessInstanceId)
+				//if err != nil {
+				//	return false, fmt.Errorf("get subprocess launcher process instance: %w", err)
+				//}
+				//lwf, err := s.workflowOperations.GetWorkflow(ctx, lpi.WorkflowId)
+				//if err != nil {
+				//	return false, fmt.Errorf("get subprocess launcher workflow: %w", err)
+				//}
+				//lelem := common.SeekElement(lwf, launcherJob.ElementId)
 				var completeSubj string
 				switch launcherJob.ElementType {
 				case element.SubProcess, element.CallActivity:
 					completeSubj = subj.NS(messages.WorkflowJobLaunchComplete, subj.GetNS(ctx))
 				}
 				newState := common.CopyWorkflowState(launcherJob)
-				if s.operations.Feature.ExplicitProcessReturns || len(lelem.OutputTransform) > 0 {
-					if err := vars.OutputVars(ctx, s.exprEngine, state.Vars, &newState.Vars, lelem.OutputTransform); err != nil {
-						return false, fmt.Errorf("merge subprocess output vars: %w", err)
+				/*
+					wf, err := s.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
+					if err != nil {
+						return false, fmt.Errorf("get workflow for state: %w", err)
 					}
-				}
+
+						el := common.SeekElement(wf, state.ElementId)
+
+						if s.operations.Feature.ExplicitProcessReturns || len(el.OutputTransform) > 0 {
+							if err := vars.InputVars(ctx, s.exprEngine, state.Vars, &newState.Vars, el.OutputTransform); err != nil {
+								return false, fmt.Errorf("merge subprocess output vars: %w", err)
+							}
+						}
+				*/
+				newState.Vars = state.Vars
 				if err := s.operations.PublishWorkflowState(ctx, completeSubj, newState); err != nil {
 					return false, fmt.Errorf("publish launcher job complete: %w", err)
 				}

@@ -6,10 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-
-	"github.com/segmentio/ksuid"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +18,7 @@ import (
 
 func TestCollapsedSubProcess(t *testing.T) {
 	t.Parallel()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
