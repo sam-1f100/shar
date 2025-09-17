@@ -38,6 +38,7 @@ func (mh *MultiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	}
 
 	return &MultiHandler{
+		enabled:  mh.enabled,
 		handlers: handlersWithAttrs,
 	}
 }
@@ -50,6 +51,7 @@ func (mh *MultiHandler) WithGroup(name string) slog.Handler {
 	}
 
 	return &MultiHandler{
+		enabled:  mh.enabled,
 		handlers: hWithGroup,
 	}
 }
