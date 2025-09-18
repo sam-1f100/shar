@@ -12,7 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, fn func(state *model.WorkflowState) error) (jetstream.ConsumeContext, error) {
+// AddOrUpdateExecutionComplete - adds a durable consumer for the execution complete subject.
+func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, fn func(state *model.WorkflowState) error) (jetstream.ConsumeContext, error) { // nolint:ireturn
 	consumer, err := js.CreateOrUpdateConsumer(ctx, stream, jetstream.ConsumerConfig{
 		Name:          durableName,
 		Durable:       durableName,
@@ -40,10 +41,11 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, s
 	return consumeContext, nil
 }
 
+// RemoveExecutionComplete - removes the durable consumer for the execution complete subject.
 func RemoveExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, consumeContext jetstream.ConsumeContext) error {
 	consumeContext.Stop()
 	if err := js.DeleteConsumer(ctx, stream, durableName); err != nil {
-		return err
+		return fmt.Errorf("delete execution complete consumer: %w", err)
 	}
 	return nil
 }

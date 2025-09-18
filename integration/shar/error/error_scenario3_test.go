@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/common/workflow"
@@ -54,6 +55,7 @@ func TestErrorScenario3(t *testing.T) {
 		close(d.finished)
 		return nil
 	})
+	assert.NoError(t, err)
 	defer func() {
 		err := watch.RemoveExecutionComplete(ctx, js, "WORKFLOW", "execComplete", cctx)
 		if err != nil {

@@ -1272,17 +1272,17 @@ func (_c *MockOps_GetUserTaskIDs_Call) RunAndReturn(run func(context.Context, st
 	return _c
 }
 
-// HandleWorkflowError provides a mock function with given fields: ctx, errorCode, inVars, state, errorIfUnhandled
-func (_m *MockOps) HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState, errorIfUnhandled bool) error {
-	ret := _m.Called(ctx, errorCode, inVars, state, errorIfUnhandled)
+// HandleWorkflowError provides a mock function with given fields: ctx, errorCode, inVars, state, errorIfUnhandled, source
+func (_m *MockOps) HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState, errorIfUnhandled bool, source model.WorkflowErrorSource) error {
+	ret := _m.Called(ctx, errorCode, inVars, state, errorIfUnhandled, source)
 
 	if len(ret) == 0 {
 		panic("no return value specified for HandleWorkflowError")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, []byte, *model.WorkflowState, bool) error); ok {
-		r0 = rf(ctx, errorCode, inVars, state, errorIfUnhandled)
+	if rf, ok := ret.Get(0).(func(context.Context, string, []byte, *model.WorkflowState, bool, model.WorkflowErrorSource) error); ok {
+		r0 = rf(ctx, errorCode, inVars, state, errorIfUnhandled, source)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -1301,13 +1301,14 @@ type MockOps_HandleWorkflowError_Call struct {
 //   - inVars []byte
 //   - state *model.WorkflowState
 //   - errorIfUnhandled bool
-func (_e *MockOps_Expecter) HandleWorkflowError(ctx interface{}, errorCode interface{}, inVars interface{}, state interface{}, errorIfUnhandled interface{}) *MockOps_HandleWorkflowError_Call {
-	return &MockOps_HandleWorkflowError_Call{Call: _e.mock.On("HandleWorkflowError", ctx, errorCode, inVars, state, errorIfUnhandled)}
+//   - source model.WorkflowErrorSource
+func (_e *MockOps_Expecter) HandleWorkflowError(ctx interface{}, errorCode interface{}, inVars interface{}, state interface{}, errorIfUnhandled interface{}, source interface{}) *MockOps_HandleWorkflowError_Call {
+	return &MockOps_HandleWorkflowError_Call{Call: _e.mock.On("HandleWorkflowError", ctx, errorCode, inVars, state, errorIfUnhandled, source)}
 }
 
-func (_c *MockOps_HandleWorkflowError_Call) Run(run func(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState, errorIfUnhandled bool)) *MockOps_HandleWorkflowError_Call {
+func (_c *MockOps_HandleWorkflowError_Call) Run(run func(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState, errorIfUnhandled bool, source model.WorkflowErrorSource)) *MockOps_HandleWorkflowError_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].([]byte), args[3].(*model.WorkflowState), args[4].(bool))
+		run(args[0].(context.Context), args[1].(string), args[2].([]byte), args[3].(*model.WorkflowState), args[4].(bool), args[5].(model.WorkflowErrorSource))
 	})
 	return _c
 }
@@ -1317,7 +1318,7 @@ func (_c *MockOps_HandleWorkflowError_Call) Return(_a0 error) *MockOps_HandleWor
 	return _c
 }
 
-func (_c *MockOps_HandleWorkflowError_Call) RunAndReturn(run func(context.Context, string, []byte, *model.WorkflowState, bool) error) *MockOps_HandleWorkflowError_Call {
+func (_c *MockOps_HandleWorkflowError_Call) RunAndReturn(run func(context.Context, string, []byte, *model.WorkflowState, bool, model.WorkflowErrorSource) error) *MockOps_HandleWorkflowError_Call {
 	_c.Call.Return(run)
 	return _c
 }

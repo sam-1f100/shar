@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/taskutil"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"go.opentelemetry.io/otel/codes"
 
 	"log/slog"
@@ -683,4 +684,30 @@ func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key s
 			}
 		}
 	}
+}
+
+// ExecutionWatch contains the context and jetstream for watching execution complete events.
+type ExecutionWatch struct {
+	cctx jetstream.ConsumeContext
+	js   jetstream.JetStream
+}
+
+// Close shuts down the execution watch.
+func (w *ExecutionWatch) Close(ctx context.Context) {
+	if err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", "execWatch", w.cctx); err != nil {
+		panic(err)
+	}
+}
+
+// RegisterExecutionComplete registers a callback for execution complete events.
+func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState) error) (*ExecutionWatch, error) {
+	js, err := s.GetJetstream()
+	if err != nil {
+		t.Fatalf("failed to get jetstream: %v", err)
+	}
+	cctx, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execWatch", fn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to register execution complete: %w", err)
+	}
+	return &ExecutionWatch{cctx: cctx, js: js}, nil
 }

@@ -438,6 +438,13 @@
 | errorCode | string |  |   |
 | message | string |  |   |
 | vars | bytes |  |   |
+| source | WorkflowErrorSource |  |  enum  |
+### WorkflowErrorSource (Enum)
+
+| name | value | description |
+|------|------|-------------|
+| processJob | 0 |  |
+| retryFramework | 1 |  |
 ### HandleWorkflowErrorResponse
 
 | name | type | description | validation |

@@ -621,11 +621,17 @@ message GetUserTaskResponse {
   bytes vars = 5;
 }
 
+enum WorkflowErrorSource {
+  processJob = 0;
+  retryFramework = 1;
+}
+
 message HandleWorkflowErrorRequest {
   string trackingId = 1;
   string errorCode = 2;
   string message = 3;
   bytes vars = 4;
+  WorkflowErrorSource source = 5;
 }
 
 message HandleWorkflowErrorResponse {

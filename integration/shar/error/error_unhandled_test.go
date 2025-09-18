@@ -56,13 +56,19 @@ func TestUnhandledError(t *testing.T) {
 	//Watch fatal errors
 	nsvr, err := tst.GetNats()
 	assert.NoError(t, err)
-	nsvr.Subscribe("WORKFLOW."+ns+".System.Process.FatalError.>", func(m *nats.Msg) {
+	sub, err := nsvr.Subscribe("WORKFLOW."+ns+".System.Process.FatalError.>", func(m *nats.Msg) {
 		state := &model.ProcessHistoryEntry{}
 		err := proto.Unmarshal(m.Data, state)
 		assert.NoError(t, err)
 		assert.Equal(t, model.CancellationState_errored, state.WorkflowState.State)
 		close(d.finished)
 	})
+	assert.NoError(t, err)
+	defer func() {
+		if err := sub.Unsubscribe(); err != nil {
+			panic(err)
+		}
+	}()
 	// Listen for service tasks
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
@@ -77,7 +83,6 @@ func TestUnhandledError(t *testing.T) {
 
 type testErrorUnhandledHandlerDef struct {
 	finished chan struct{}
-	fixed    bool
 }
 
 // A "Hello World" service task

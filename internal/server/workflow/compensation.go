@@ -270,9 +270,6 @@ func (s *Engine) compensationJobComplete(ctx context.Context, job *model.Workflo
 				}
 				finalState.Vars = localVars
 			}
-			if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, finalState); err != nil {
-				return fmt.Errorf("publish workflow status: %w", err)
-			}
 		}
 	} else {
 		state.Id = id

@@ -383,6 +383,52 @@ func (CancellationState) EnumDescriptor() ([]byte, []int) {
 	return file_shar_workflow_models_proto_rawDescGZIP(), []int{6}
 }
 
+type WorkflowErrorSource int32
+
+const (
+	WorkflowErrorSource_processJob     WorkflowErrorSource = 0
+	WorkflowErrorSource_retryFramework WorkflowErrorSource = 1
+)
+
+// Enum value maps for WorkflowErrorSource.
+var (
+	WorkflowErrorSource_name = map[int32]string{
+		0: "processJob",
+		1: "retryFramework",
+	}
+	WorkflowErrorSource_value = map[string]int32{
+		"processJob":     0,
+		"retryFramework": 1,
+	}
+)
+
+func (x WorkflowErrorSource) Enum() *WorkflowErrorSource {
+	p := new(WorkflowErrorSource)
+	*p = x
+	return p
+}
+
+func (x WorkflowErrorSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorkflowErrorSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_shar_workflow_models_proto_enumTypes[7].Descriptor()
+}
+
+func (WorkflowErrorSource) Type() protoreflect.EnumType {
+	return &file_shar_workflow_models_proto_enumTypes[7]
+}
+
+func (x WorkflowErrorSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorkflowErrorSource.Descriptor instead.
+func (WorkflowErrorSource) EnumDescriptor() ([]byte, []int) {
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{7}
+}
+
 type LogSource int32
 
 const (
@@ -422,11 +468,11 @@ func (x LogSource) String() string {
 }
 
 func (LogSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_shar_workflow_models_proto_enumTypes[7].Descriptor()
+	return file_shar_workflow_models_proto_enumTypes[8].Descriptor()
 }
 
 func (LogSource) Type() protoreflect.EnumType {
-	return &file_shar_workflow_models_proto_enumTypes[7]
+	return &file_shar_workflow_models_proto_enumTypes[8]
 }
 
 func (x LogSource) Number() protoreflect.EnumNumber {
@@ -435,7 +481,7 @@ func (x LogSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogSource.Descriptor instead.
 func (LogSource) EnumDescriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{7}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{8}
 }
 
 type RetryStrategy int32
@@ -468,11 +514,11 @@ func (x RetryStrategy) String() string {
 }
 
 func (RetryStrategy) Descriptor() protoreflect.EnumDescriptor {
-	return file_shar_workflow_models_proto_enumTypes[8].Descriptor()
+	return file_shar_workflow_models_proto_enumTypes[9].Descriptor()
 }
 
 func (RetryStrategy) Type() protoreflect.EnumType {
-	return &file_shar_workflow_models_proto_enumTypes[8]
+	return &file_shar_workflow_models_proto_enumTypes[9]
 }
 
 func (x RetryStrategy) Number() protoreflect.EnumNumber {
@@ -481,7 +527,7 @@ func (x RetryStrategy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RetryStrategy.Descriptor instead.
 func (RetryStrategy) EnumDescriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{8}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{9}
 }
 
 type RetryErrorAction int32
@@ -520,11 +566,11 @@ func (x RetryErrorAction) String() string {
 }
 
 func (RetryErrorAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_shar_workflow_models_proto_enumTypes[9].Descriptor()
+	return file_shar_workflow_models_proto_enumTypes[10].Descriptor()
 }
 
 func (RetryErrorAction) Type() protoreflect.EnumType {
-	return &file_shar_workflow_models_proto_enumTypes[9]
+	return &file_shar_workflow_models_proto_enumTypes[10]
 }
 
 func (x RetryErrorAction) Number() protoreflect.EnumNumber {
@@ -533,7 +579,7 @@ func (x RetryErrorAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RetryErrorAction.Descriptor instead.
 func (RetryErrorAction) EnumDescriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{9}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{10}
 }
 
 type HandlingStrategy int32
@@ -566,11 +612,11 @@ func (x HandlingStrategy) String() string {
 }
 
 func (HandlingStrategy) Descriptor() protoreflect.EnumDescriptor {
-	return file_shar_workflow_models_proto_enumTypes[10].Descriptor()
+	return file_shar_workflow_models_proto_enumTypes[11].Descriptor()
 }
 
 func (HandlingStrategy) Type() protoreflect.EnumType {
-	return &file_shar_workflow_models_proto_enumTypes[10]
+	return &file_shar_workflow_models_proto_enumTypes[11]
 }
 
 func (x HandlingStrategy) Number() protoreflect.EnumNumber {
@@ -579,7 +625,7 @@ func (x HandlingStrategy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HandlingStrategy.Descriptor instead.
 func (HandlingStrategy) EnumDescriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{10}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{11}
 }
 
 type StoreWorkflowRequest struct {
@@ -5531,6 +5577,7 @@ type HandleWorkflowErrorRequest struct {
 	ErrorCode     string                 `protobuf:"bytes,2,opt,name=errorCode,proto3" json:"errorCode,omitempty"`
 	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	Vars          []byte                 `protobuf:"bytes,4,opt,name=vars,proto3" json:"vars,omitempty"`
+	Source        WorkflowErrorSource    `protobuf:"varint,5,opt,name=source,proto3,enum=shar.WorkflowErrorSource" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5591,6 +5638,13 @@ func (x *HandleWorkflowErrorRequest) GetVars() []byte {
 		return x.Vars
 	}
 	return nil
+}
+
+func (x *HandleWorkflowErrorRequest) GetSource() WorkflowErrorSource {
+	if x != nil {
+		return x.Source
+	}
+	return WorkflowErrorSource_processJob
 }
 
 type HandleWorkflowErrorResponse struct {
@@ -10022,14 +10076,15 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x12\n" +
-	"\x04vars\x18\x05 \x01(\fR\x04vars\"\x88\x01\n" +
+	"\x04vars\x18\x05 \x01(\fR\x04vars\"\xbb\x01\n" +
 	"\x1aHandleWorkflowErrorRequest\x12\x1e\n" +
 	"\n" +
 	"trackingId\x18\x01 \x01(\tR\n" +
 	"trackingId\x12\x1c\n" +
 	"\terrorCode\x18\x02 \x01(\tR\terrorCode\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x12\n" +
-	"\x04vars\x18\x04 \x01(\fR\x04vars\"7\n" +
+	"\x04vars\x18\x04 \x01(\fR\x04vars\x121\n" +
+	"\x06source\x18\x05 \x01(\x0e2\x19.shar.WorkflowErrorSourceR\x06source\"7\n" +
 	"\x1bHandleWorkflowErrorResponse\x12\x18\n" +
 	"\ahandled\x18\x01 \x01(\bR\ahandled\"\xba\x01\n" +
 	"\x1fHandleWorkflowFatalErrorRequest\x129\n" +
@@ -10353,7 +10408,11 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"terminated\x10\x02\x12\v\n" +
 	"\aerrored\x10\x03\x12\f\n" +
 	"\bobsolete\x10\x04\x12\x10\n" +
-	"\fcompensating\x10\x05*v\n" +
+	"\fcompensating\x10\x05*9\n" +
+	"\x13WorkflowErrorSource\x12\x0e\n" +
+	"\n" +
+	"processJob\x10\x00\x12\x12\n" +
+	"\x0eretryFramework\x10\x01*v\n" +
 	"\tLogSource\x12\x13\n" +
 	"\x0flogSourceEngine\x10\x00\x12\x15\n" +
 	"\x11logSourceWorkflow\x10\x02\x12\x13\n" +
@@ -10424,7 +10483,7 @@ func file_shar_workflow_models_proto_rawDescGZIP() []byte {
 	return file_shar_workflow_models_proto_rawDescData
 }
 
-var file_shar_workflow_models_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
+var file_shar_workflow_models_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
 var file_shar_workflow_models_proto_msgTypes = make([]protoimpl.MessageInfo, 180)
 var file_shar_workflow_models_proto_goTypes = []any{
 	(ThreadingType)(0),                             // 0: shar.ThreadingType
@@ -10434,374 +10493,376 @@ var file_shar_workflow_models_proto_goTypes = []any{
 	(WorkflowTimerType)(0),                         // 4: shar.WorkflowTimerType
 	(RecipientType)(0),                             // 5: shar.RecipientType
 	(CancellationState)(0),                         // 6: shar.CancellationState
-	(LogSource)(0),                                 // 7: shar.LogSource
-	(RetryStrategy)(0),                             // 8: shar.RetryStrategy
-	(RetryErrorAction)(0),                          // 9: shar.RetryErrorAction
-	(HandlingStrategy)(0),                          // 10: shar.HandlingStrategy
-	(*StoreWorkflowRequest)(nil),                   // 11: shar.StoreWorkflowRequest
-	(*StoreWorkflowResponse)(nil),                  // 12: shar.StoreWorkflowResponse
-	(*CancelProcessInstanceResponse)(nil),          // 13: shar.CancelProcessInstanceResponse
-	(*ListWorkflowsRequest)(nil),                   // 14: shar.ListWorkflowsRequest
-	(*CompleteManualTaskResponse)(nil),             // 15: shar.CompleteManualTaskResponse
-	(*CompleteServiceTaskResponse)(nil),            // 16: shar.CompleteServiceTaskResponse
-	(*CompleteUserTaskResponse)(nil),               // 17: shar.CompleteUserTaskResponse
-	(*ListUserTasksResponse)(nil),                  // 18: shar.ListUserTasksResponse
-	(*OpenUserTaskRequest)(nil),                    // 19: shar.OpenUserTaskRequest
-	(*OpenUserTaskResponse)(nil),                   // 20: shar.OpenUserTaskResponse
-	(*SaveUserTaskRequest)(nil),                    // 21: shar.SaveUserTaskRequest
-	(*SaveUserTaskResponse)(nil),                   // 22: shar.SaveUserTaskResponse
-	(*AbandonUserTaskRequest)(nil),                 // 23: shar.AbandonUserTaskRequest
-	(*AbandonUserTaskResponse)(nil),                // 24: shar.AbandonUserTaskResponse
-	(*CompleteSendMessageResponse)(nil),            // 25: shar.CompleteSendMessageResponse
-	(*GetProcessInstanceStatusResponse)(nil),       // 26: shar.GetProcessInstanceStatusResponse
-	(*GetTaskSpecUsageResponse)(nil),               // 27: shar.GetTaskSpecUsageResponse
-	(*ListExecutableProcessesRequest)(nil),         // 28: shar.ListExecutableProcessesRequest
-	(*ListExecutableProcessesItem)(nil),            // 29: shar.ListExecutableProcessesItem
-	(*ExecutableStartParameter)(nil),               // 30: shar.ExecutableStartParameter
-	(*HeartbeatRequest)(nil),                       // 31: shar.HeartbeatRequest
-	(*HeartbeatResponse)(nil),                      // 32: shar.HeartbeatResponse
-	(*Workflow)(nil),                               // 33: shar.Workflow
-	(*MessageReceivers)(nil),                       // 34: shar.MessageReceivers
-	(*MessageReceiver)(nil),                        // 35: shar.MessageReceiver
-	(*Collaboration)(nil),                          // 36: shar.Collaboration
-	(*Participant)(nil),                            // 37: shar.Participant
-	(*MessageFlow)(nil),                            // 38: shar.MessageFlow
-	(*Metadata)(nil),                               // 39: shar.Metadata
-	(*Process)(nil),                                // 40: shar.Process
-	(*WorkflowVersions)(nil),                       // 41: shar.WorkflowVersions
-	(*WorkflowVersion)(nil),                        // 42: shar.WorkflowVersion
-	(*Element)(nil),                                // 43: shar.Element
-	(*Iteration)(nil),                              // 44: shar.Iteration
-	(*Iterator)(nil),                               // 45: shar.Iterator
-	(*GatewaySpec)(nil),                            // 46: shar.GatewaySpec
-	(*Timer)(nil),                                  // 47: shar.Timer
-	(*Target)(nil),                                 // 48: shar.Target
-	(*Error)(nil),                                  // 49: shar.Error
-	(*CatchError)(nil),                             // 50: shar.CatchError
-	(*Targets)(nil),                                // 51: shar.Targets
-	(*WorkflowState)(nil),                          // 52: shar.WorkflowState
-	(*Compensation)(nil),                           // 53: shar.Compensation
-	(*WorkflowStateSummary)(nil),                   // 54: shar.WorkflowStateSummary
-	(*ProcessHistoryEntry)(nil),                    // 55: shar.ProcessHistoryEntry
-	(*ProcessHistory)(nil),                         // 56: shar.ProcessHistory
-	(*TraversedGatewayPath)(nil),                   // 57: shar.TraversedGatewayPath
-	(*GatewayPaths)(nil),                           // 58: shar.GatewayPaths
-	(*Gateway)(nil),                                // 59: shar.Gateway
-	(*WorkflowTimerDefinition)(nil),                // 60: shar.WorkflowTimerDefinition
-	(*WorkflowTimer)(nil),                          // 61: shar.WorkflowTimer
-	(*Execution)(nil),                              // 62: shar.Execution
-	(*ProcessInstance)(nil),                        // 63: shar.ProcessInstance
-	(*MessageInstance)(nil),                        // 64: shar.MessageInstance
-	(*MessageRecipient)(nil),                       // 65: shar.MessageRecipient
-	(*UserTasks)(nil),                              // 66: shar.UserTasks
-	(*ApiAuthorizationRequest)(nil),                // 67: shar.ApiAuthorizationRequest
-	(*ApiAuthorizationResponse)(nil),               // 68: shar.ApiAuthorizationResponse
-	(*ApiAuthenticationRequest)(nil),               // 69: shar.ApiAuthenticationRequest
-	(*ApiAuthenticationResponse)(nil),              // 70: shar.ApiAuthenticationResponse
-	(*LaunchWorkflowRequest)(nil),                  // 71: shar.LaunchWorkflowRequest
-	(*LaunchWorkflowResponse)(nil),                 // 72: shar.LaunchWorkflowResponse
-	(*CancelProcessInstanceRequest)(nil),           // 73: shar.CancelProcessInstanceRequest
-	(*ListExecutionProcessesRequest)(nil),          // 74: shar.ListExecutionProcessesRequest
-	(*ListExecutionProcessesResponse)(nil),         // 75: shar.ListExecutionProcessesResponse
-	(*GetProcessInstanceStatusRequest)(nil),        // 76: shar.GetProcessInstanceStatusRequest
-	(*GetProcessInstanceStatusResult)(nil),         // 77: shar.GetProcessInstanceStatusResult
-	(*ListExecutionRequest)(nil),                   // 78: shar.ListExecutionRequest
-	(*ListExecutionResponse)(nil),                  // 79: shar.ListExecutionResponse
-	(*ListExecutionItem)(nil),                      // 80: shar.ListExecutionItem
-	(*WorkflowInstanceInfo)(nil),                   // 81: shar.WorkflowInstanceInfo
-	(*WorkflowInstanceStatus)(nil),                 // 82: shar.WorkflowInstanceStatus
-	(*ListWorkflowsResponse)(nil),                  // 83: shar.ListWorkflowsResponse
-	(*ListWorkflowResponse)(nil),                   // 84: shar.ListWorkflowResponse
-	(*SendMessageRequest)(nil),                     // 85: shar.SendMessageRequest
-	(*SendMessageResponse)(nil),                    // 86: shar.SendMessageResponse
-	(*WorkflowInstanceComplete)(nil),               // 87: shar.WorkflowInstanceComplete
-	(*CompleteManualTaskRequest)(nil),              // 88: shar.CompleteManualTaskRequest
-	(*CompleteServiceTaskRequest)(nil),             // 89: shar.CompleteServiceTaskRequest
-	(*CompleteSendMessageRequest)(nil),             // 90: shar.CompleteSendMessageRequest
-	(*CompleteUserTaskRequest)(nil),                // 91: shar.CompleteUserTaskRequest
-	(*ListUserTasksRequest)(nil),                   // 92: shar.ListUserTasksRequest
-	(*GetUserTaskRequest)(nil),                     // 93: shar.GetUserTaskRequest
-	(*GetUserTaskResponse)(nil),                    // 94: shar.GetUserTaskResponse
-	(*HandleWorkflowErrorRequest)(nil),             // 95: shar.HandleWorkflowErrorRequest
-	(*HandleWorkflowErrorResponse)(nil),            // 96: shar.HandleWorkflowErrorResponse
-	(*HandleWorkflowFatalErrorRequest)(nil),        // 97: shar.HandleWorkflowFatalErrorRequest
-	(*HandleWorkflowFatalErrorResponse)(nil),       // 98: shar.HandleWorkflowFatalErrorResponse
-	(*GetWorkflowVersionsRequest)(nil),             // 99: shar.GetWorkflowVersionsRequest
-	(*GetWorkflowVersionsResponse)(nil),            // 100: shar.GetWorkflowVersionsResponse
-	(*GetWorkflowRequest)(nil),                     // 101: shar.GetWorkflowRequest
-	(*GetWorkflowResponse)(nil),                    // 102: shar.GetWorkflowResponse
-	(*GetProcessHistoryRequest)(nil),               // 103: shar.GetProcessHistoryRequest
-	(*GetProcessHistoryResponse)(nil),              // 104: shar.GetProcessHistoryResponse
-	(*GetFatalErrorRequest)(nil),                   // 105: shar.GetFatalErrorRequest
-	(*GetServiceTaskRoutingIDRequest)(nil),         // 106: shar.GetServiceTaskRoutingIDRequest
-	(*GetServiceTaskRoutingIDResponse)(nil),        // 107: shar.GetServiceTaskRoutingIDResponse
-	(*GetVersionInfoRequest)(nil),                  // 108: shar.GetVersionInfoRequest
-	(*GetVersionInfoResponse)(nil),                 // 109: shar.GetVersionInfoResponse
-	(*GetJobRequest)(nil),                          // 110: shar.GetJobRequest
-	(*GetJobResponse)(nil),                         // 111: shar.GetJobResponse
-	(*ResolveWorkflowRequest)(nil),                 // 112: shar.ResolveWorkflowRequest
-	(*ResolveWorkflowResponse)(nil),                // 113: shar.ResolveWorkflowResponse
-	(*WorkflowStats)(nil),                          // 114: shar.WorkflowStats
-	(*TelemetryState)(nil),                         // 115: shar.TelemetryState
-	(*TelemetryLogEntry)(nil),                      // 116: shar.TelemetryLogEntry
-	(*TaskSpecVersions)(nil),                       // 117: shar.TaskSpecVersions
-	(*TaskSpec)(nil),                               // 118: shar.TaskSpec
-	(*TaskMetadata)(nil),                           // 119: shar.TaskMetadata
-	(*TaskParameters)(nil),                         // 120: shar.TaskParameters
-	(*TaskEvents)(nil),                             // 121: shar.TaskEvents
-	(*TaskBehaviour)(nil),                          // 122: shar.TaskBehaviour
-	(*TaskMockBehaviours)(nil),                     // 123: shar.TaskMockBehaviours
-	(*DefaultTaskRetry)(nil),                       // 124: shar.DefaultTaskRetry
-	(*DefaultRetryExceededBehaviour)(nil),          // 125: shar.DefaultRetryExceededBehaviour
-	(*ParameterGroup)(nil),                         // 126: shar.ParameterGroup
-	(*Parameter)(nil),                              // 127: shar.Parameter
-	(*Message)(nil),                                // 128: shar.Message
-	(*TaskError)(nil),                              // 129: shar.TaskError
-	(*RegisterTaskRequest)(nil),                    // 130: shar.RegisterTaskRequest
-	(*RegisterTaskResponse)(nil),                   // 131: shar.RegisterTaskResponse
-	(*GetTaskSpecRequest)(nil),                     // 132: shar.GetTaskSpecRequest
-	(*GetTaskSpecResponse)(nil),                    // 133: shar.GetTaskSpecResponse
-	(*DeprecateServiceTaskRequest)(nil),            // 134: shar.DeprecateServiceTaskRequest
-	(*DeprecateServiceTaskResponse)(nil),           // 135: shar.DeprecateServiceTaskResponse
-	(*GetTaskSpecVersionsRequest)(nil),             // 136: shar.GetTaskSpecVersionsRequest
-	(*GetTaskSpecVersionsResponse)(nil),            // 137: shar.GetTaskSpecVersionsResponse
-	(*GetTaskSpecUsageRequest)(nil),                // 138: shar.GetTaskSpecUsageRequest
-	(*TaskSpecUsageReport)(nil),                    // 139: shar.TaskSpecUsageReport
-	(*ListTaskSpecUIDsRequest)(nil),                // 140: shar.ListTaskSpecUIDsRequest
-	(*ListTaskSpecUIDsResponse)(nil),               // 141: shar.ListTaskSpecUIDsResponse
-	(*Sender)(nil),                                 // 142: shar.Sender
-	(*Receiver)(nil),                               // 143: shar.Receiver
-	(*Exchange)(nil),                               // 144: shar.Exchange
-	(*TelemetryClients)(nil),                       // 145: shar.TelemetryClients
-	(*DisableWorkflowLaunch)(nil),                  // 146: shar.DisableWorkflowLaunch
-	(*EnableWorkflowLaunch)(nil),                   // 147: shar.EnableWorkflowLaunch
-	(*TaskPaused)(nil),                             // 148: shar.TaskPaused
-	(*TaskResumed)(nil),                            // 149: shar.TaskResumed
-	(*LogRequest)(nil),                             // 150: shar.LogRequest
-	(*LogResponse)(nil),                            // 151: shar.LogResponse
-	(*GetCompensationInputVariablesRequest)(nil),   // 152: shar.GetCompensationInputVariablesRequest
-	(*GetCompensationInputVariablesResponse)(nil),  // 153: shar.GetCompensationInputVariablesResponse
-	(*GetCompensationOutputVariablesRequest)(nil),  // 154: shar.GetCompensationOutputVariablesRequest
-	(*GetCompensationOutputVariablesResponse)(nil), // 155: shar.GetCompensationOutputVariablesResponse
-	(*GetProcessHeadersRequest)(nil),               // 156: shar.GetProcessHeadersRequest
-	(*GetProcessHeadersResponse)(nil),              // 157: shar.GetProcessHeadersResponse
-	(*RetryActivityRequest)(nil),                   // 158: shar.RetryActivityRequest
-	(*RetryActivityResponse)(nil),                  // 159: shar.RetryActivityResponse
-	(*EnableWorkflowRequest)(nil),                  // 160: shar.EnableWorkflowRequest
-	(*EnableWorkflowResponse)(nil),                 // 161: shar.EnableWorkflowResponse
-	(*DisableWorkflowRequest)(nil),                 // 162: shar.DisableWorkflowRequest
-	(*DisableWorkflowResponse)(nil),                // 163: shar.DisableWorkflowResponse
-	(*PauseServiceTaskRequest)(nil),                // 164: shar.PauseServiceTaskRequest
-	(*PauseServiceTaskResponse)(nil),               // 165: shar.PauseServiceTaskResponse
-	(*ResumeServiceTaskRequest)(nil),               // 166: shar.ResumeServiceTaskRequest
-	(*ResumeServiceTaskResponse)(nil),              // 167: shar.ResumeServiceTaskResponse
-	(*FatalError)(nil),                             // 168: shar.FatalError
-	(*TaskState)(nil),                              // 169: shar.TaskState
-	(*TestMessage)(nil),                            // 170: shar.TestMessage
-	nil,                                            // 171: shar.Workflow.ProcessEntry
-	nil,                                            // 172: shar.Workflow.MessageReceiversEntry
-	nil,                                            // 173: shar.Element.InputTransformEntry
-	nil,                                            // 174: shar.Element.OutputTransformEntry
-	nil,                                            // 175: shar.Element.WithinGatewaysEntry
-	nil,                                            // 176: shar.Timer.OutputTransformEntry
-	nil,                                            // 177: shar.CatchError.OutputTransformEntry
-	nil,                                            // 178: shar.WorkflowState.TraversedGatewayPathsEntry
-	nil,                                            // 179: shar.WorkflowState.GatewayInstancePathsEntry
-	nil,                                            // 180: shar.Gateway.MetExpectationsEntry
-	nil,                                            // 181: shar.ProcessInstance.GatewayCompleteEntry
-	nil,                                            // 182: shar.ApiAuthorizationRequest.HeadersEntry
-	nil,                                            // 183: shar.ApiAuthenticationRequest.HeadersEntry
-	nil,                                            // 184: shar.TelemetryState.LogEntry
-	nil,                                            // 185: shar.TelemetryLogEntry.AttributesEntry
-	nil,                                            // 186: shar.TaskMetadata.ExtensionDataEntry
-	nil,                                            // 187: shar.Parameter.ExtensionDataEntry
-	nil,                                            // 188: shar.Exchange.ReceiversEntry
-	nil,                                            // 189: shar.LogRequest.AttributesEntry
-	nil,                                            // 190: shar.GetProcessHeadersResponse.HeadersEntry
+	(WorkflowErrorSource)(0),                       // 7: shar.WorkflowErrorSource
+	(LogSource)(0),                                 // 8: shar.LogSource
+	(RetryStrategy)(0),                             // 9: shar.RetryStrategy
+	(RetryErrorAction)(0),                          // 10: shar.RetryErrorAction
+	(HandlingStrategy)(0),                          // 11: shar.HandlingStrategy
+	(*StoreWorkflowRequest)(nil),                   // 12: shar.StoreWorkflowRequest
+	(*StoreWorkflowResponse)(nil),                  // 13: shar.StoreWorkflowResponse
+	(*CancelProcessInstanceResponse)(nil),          // 14: shar.CancelProcessInstanceResponse
+	(*ListWorkflowsRequest)(nil),                   // 15: shar.ListWorkflowsRequest
+	(*CompleteManualTaskResponse)(nil),             // 16: shar.CompleteManualTaskResponse
+	(*CompleteServiceTaskResponse)(nil),            // 17: shar.CompleteServiceTaskResponse
+	(*CompleteUserTaskResponse)(nil),               // 18: shar.CompleteUserTaskResponse
+	(*ListUserTasksResponse)(nil),                  // 19: shar.ListUserTasksResponse
+	(*OpenUserTaskRequest)(nil),                    // 20: shar.OpenUserTaskRequest
+	(*OpenUserTaskResponse)(nil),                   // 21: shar.OpenUserTaskResponse
+	(*SaveUserTaskRequest)(nil),                    // 22: shar.SaveUserTaskRequest
+	(*SaveUserTaskResponse)(nil),                   // 23: shar.SaveUserTaskResponse
+	(*AbandonUserTaskRequest)(nil),                 // 24: shar.AbandonUserTaskRequest
+	(*AbandonUserTaskResponse)(nil),                // 25: shar.AbandonUserTaskResponse
+	(*CompleteSendMessageResponse)(nil),            // 26: shar.CompleteSendMessageResponse
+	(*GetProcessInstanceStatusResponse)(nil),       // 27: shar.GetProcessInstanceStatusResponse
+	(*GetTaskSpecUsageResponse)(nil),               // 28: shar.GetTaskSpecUsageResponse
+	(*ListExecutableProcessesRequest)(nil),         // 29: shar.ListExecutableProcessesRequest
+	(*ListExecutableProcessesItem)(nil),            // 30: shar.ListExecutableProcessesItem
+	(*ExecutableStartParameter)(nil),               // 31: shar.ExecutableStartParameter
+	(*HeartbeatRequest)(nil),                       // 32: shar.HeartbeatRequest
+	(*HeartbeatResponse)(nil),                      // 33: shar.HeartbeatResponse
+	(*Workflow)(nil),                               // 34: shar.Workflow
+	(*MessageReceivers)(nil),                       // 35: shar.MessageReceivers
+	(*MessageReceiver)(nil),                        // 36: shar.MessageReceiver
+	(*Collaboration)(nil),                          // 37: shar.Collaboration
+	(*Participant)(nil),                            // 38: shar.Participant
+	(*MessageFlow)(nil),                            // 39: shar.MessageFlow
+	(*Metadata)(nil),                               // 40: shar.Metadata
+	(*Process)(nil),                                // 41: shar.Process
+	(*WorkflowVersions)(nil),                       // 42: shar.WorkflowVersions
+	(*WorkflowVersion)(nil),                        // 43: shar.WorkflowVersion
+	(*Element)(nil),                                // 44: shar.Element
+	(*Iteration)(nil),                              // 45: shar.Iteration
+	(*Iterator)(nil),                               // 46: shar.Iterator
+	(*GatewaySpec)(nil),                            // 47: shar.GatewaySpec
+	(*Timer)(nil),                                  // 48: shar.Timer
+	(*Target)(nil),                                 // 49: shar.Target
+	(*Error)(nil),                                  // 50: shar.Error
+	(*CatchError)(nil),                             // 51: shar.CatchError
+	(*Targets)(nil),                                // 52: shar.Targets
+	(*WorkflowState)(nil),                          // 53: shar.WorkflowState
+	(*Compensation)(nil),                           // 54: shar.Compensation
+	(*WorkflowStateSummary)(nil),                   // 55: shar.WorkflowStateSummary
+	(*ProcessHistoryEntry)(nil),                    // 56: shar.ProcessHistoryEntry
+	(*ProcessHistory)(nil),                         // 57: shar.ProcessHistory
+	(*TraversedGatewayPath)(nil),                   // 58: shar.TraversedGatewayPath
+	(*GatewayPaths)(nil),                           // 59: shar.GatewayPaths
+	(*Gateway)(nil),                                // 60: shar.Gateway
+	(*WorkflowTimerDefinition)(nil),                // 61: shar.WorkflowTimerDefinition
+	(*WorkflowTimer)(nil),                          // 62: shar.WorkflowTimer
+	(*Execution)(nil),                              // 63: shar.Execution
+	(*ProcessInstance)(nil),                        // 64: shar.ProcessInstance
+	(*MessageInstance)(nil),                        // 65: shar.MessageInstance
+	(*MessageRecipient)(nil),                       // 66: shar.MessageRecipient
+	(*UserTasks)(nil),                              // 67: shar.UserTasks
+	(*ApiAuthorizationRequest)(nil),                // 68: shar.ApiAuthorizationRequest
+	(*ApiAuthorizationResponse)(nil),               // 69: shar.ApiAuthorizationResponse
+	(*ApiAuthenticationRequest)(nil),               // 70: shar.ApiAuthenticationRequest
+	(*ApiAuthenticationResponse)(nil),              // 71: shar.ApiAuthenticationResponse
+	(*LaunchWorkflowRequest)(nil),                  // 72: shar.LaunchWorkflowRequest
+	(*LaunchWorkflowResponse)(nil),                 // 73: shar.LaunchWorkflowResponse
+	(*CancelProcessInstanceRequest)(nil),           // 74: shar.CancelProcessInstanceRequest
+	(*ListExecutionProcessesRequest)(nil),          // 75: shar.ListExecutionProcessesRequest
+	(*ListExecutionProcessesResponse)(nil),         // 76: shar.ListExecutionProcessesResponse
+	(*GetProcessInstanceStatusRequest)(nil),        // 77: shar.GetProcessInstanceStatusRequest
+	(*GetProcessInstanceStatusResult)(nil),         // 78: shar.GetProcessInstanceStatusResult
+	(*ListExecutionRequest)(nil),                   // 79: shar.ListExecutionRequest
+	(*ListExecutionResponse)(nil),                  // 80: shar.ListExecutionResponse
+	(*ListExecutionItem)(nil),                      // 81: shar.ListExecutionItem
+	(*WorkflowInstanceInfo)(nil),                   // 82: shar.WorkflowInstanceInfo
+	(*WorkflowInstanceStatus)(nil),                 // 83: shar.WorkflowInstanceStatus
+	(*ListWorkflowsResponse)(nil),                  // 84: shar.ListWorkflowsResponse
+	(*ListWorkflowResponse)(nil),                   // 85: shar.ListWorkflowResponse
+	(*SendMessageRequest)(nil),                     // 86: shar.SendMessageRequest
+	(*SendMessageResponse)(nil),                    // 87: shar.SendMessageResponse
+	(*WorkflowInstanceComplete)(nil),               // 88: shar.WorkflowInstanceComplete
+	(*CompleteManualTaskRequest)(nil),              // 89: shar.CompleteManualTaskRequest
+	(*CompleteServiceTaskRequest)(nil),             // 90: shar.CompleteServiceTaskRequest
+	(*CompleteSendMessageRequest)(nil),             // 91: shar.CompleteSendMessageRequest
+	(*CompleteUserTaskRequest)(nil),                // 92: shar.CompleteUserTaskRequest
+	(*ListUserTasksRequest)(nil),                   // 93: shar.ListUserTasksRequest
+	(*GetUserTaskRequest)(nil),                     // 94: shar.GetUserTaskRequest
+	(*GetUserTaskResponse)(nil),                    // 95: shar.GetUserTaskResponse
+	(*HandleWorkflowErrorRequest)(nil),             // 96: shar.HandleWorkflowErrorRequest
+	(*HandleWorkflowErrorResponse)(nil),            // 97: shar.HandleWorkflowErrorResponse
+	(*HandleWorkflowFatalErrorRequest)(nil),        // 98: shar.HandleWorkflowFatalErrorRequest
+	(*HandleWorkflowFatalErrorResponse)(nil),       // 99: shar.HandleWorkflowFatalErrorResponse
+	(*GetWorkflowVersionsRequest)(nil),             // 100: shar.GetWorkflowVersionsRequest
+	(*GetWorkflowVersionsResponse)(nil),            // 101: shar.GetWorkflowVersionsResponse
+	(*GetWorkflowRequest)(nil),                     // 102: shar.GetWorkflowRequest
+	(*GetWorkflowResponse)(nil),                    // 103: shar.GetWorkflowResponse
+	(*GetProcessHistoryRequest)(nil),               // 104: shar.GetProcessHistoryRequest
+	(*GetProcessHistoryResponse)(nil),              // 105: shar.GetProcessHistoryResponse
+	(*GetFatalErrorRequest)(nil),                   // 106: shar.GetFatalErrorRequest
+	(*GetServiceTaskRoutingIDRequest)(nil),         // 107: shar.GetServiceTaskRoutingIDRequest
+	(*GetServiceTaskRoutingIDResponse)(nil),        // 108: shar.GetServiceTaskRoutingIDResponse
+	(*GetVersionInfoRequest)(nil),                  // 109: shar.GetVersionInfoRequest
+	(*GetVersionInfoResponse)(nil),                 // 110: shar.GetVersionInfoResponse
+	(*GetJobRequest)(nil),                          // 111: shar.GetJobRequest
+	(*GetJobResponse)(nil),                         // 112: shar.GetJobResponse
+	(*ResolveWorkflowRequest)(nil),                 // 113: shar.ResolveWorkflowRequest
+	(*ResolveWorkflowResponse)(nil),                // 114: shar.ResolveWorkflowResponse
+	(*WorkflowStats)(nil),                          // 115: shar.WorkflowStats
+	(*TelemetryState)(nil),                         // 116: shar.TelemetryState
+	(*TelemetryLogEntry)(nil),                      // 117: shar.TelemetryLogEntry
+	(*TaskSpecVersions)(nil),                       // 118: shar.TaskSpecVersions
+	(*TaskSpec)(nil),                               // 119: shar.TaskSpec
+	(*TaskMetadata)(nil),                           // 120: shar.TaskMetadata
+	(*TaskParameters)(nil),                         // 121: shar.TaskParameters
+	(*TaskEvents)(nil),                             // 122: shar.TaskEvents
+	(*TaskBehaviour)(nil),                          // 123: shar.TaskBehaviour
+	(*TaskMockBehaviours)(nil),                     // 124: shar.TaskMockBehaviours
+	(*DefaultTaskRetry)(nil),                       // 125: shar.DefaultTaskRetry
+	(*DefaultRetryExceededBehaviour)(nil),          // 126: shar.DefaultRetryExceededBehaviour
+	(*ParameterGroup)(nil),                         // 127: shar.ParameterGroup
+	(*Parameter)(nil),                              // 128: shar.Parameter
+	(*Message)(nil),                                // 129: shar.Message
+	(*TaskError)(nil),                              // 130: shar.TaskError
+	(*RegisterTaskRequest)(nil),                    // 131: shar.RegisterTaskRequest
+	(*RegisterTaskResponse)(nil),                   // 132: shar.RegisterTaskResponse
+	(*GetTaskSpecRequest)(nil),                     // 133: shar.GetTaskSpecRequest
+	(*GetTaskSpecResponse)(nil),                    // 134: shar.GetTaskSpecResponse
+	(*DeprecateServiceTaskRequest)(nil),            // 135: shar.DeprecateServiceTaskRequest
+	(*DeprecateServiceTaskResponse)(nil),           // 136: shar.DeprecateServiceTaskResponse
+	(*GetTaskSpecVersionsRequest)(nil),             // 137: shar.GetTaskSpecVersionsRequest
+	(*GetTaskSpecVersionsResponse)(nil),            // 138: shar.GetTaskSpecVersionsResponse
+	(*GetTaskSpecUsageRequest)(nil),                // 139: shar.GetTaskSpecUsageRequest
+	(*TaskSpecUsageReport)(nil),                    // 140: shar.TaskSpecUsageReport
+	(*ListTaskSpecUIDsRequest)(nil),                // 141: shar.ListTaskSpecUIDsRequest
+	(*ListTaskSpecUIDsResponse)(nil),               // 142: shar.ListTaskSpecUIDsResponse
+	(*Sender)(nil),                                 // 143: shar.Sender
+	(*Receiver)(nil),                               // 144: shar.Receiver
+	(*Exchange)(nil),                               // 145: shar.Exchange
+	(*TelemetryClients)(nil),                       // 146: shar.TelemetryClients
+	(*DisableWorkflowLaunch)(nil),                  // 147: shar.DisableWorkflowLaunch
+	(*EnableWorkflowLaunch)(nil),                   // 148: shar.EnableWorkflowLaunch
+	(*TaskPaused)(nil),                             // 149: shar.TaskPaused
+	(*TaskResumed)(nil),                            // 150: shar.TaskResumed
+	(*LogRequest)(nil),                             // 151: shar.LogRequest
+	(*LogResponse)(nil),                            // 152: shar.LogResponse
+	(*GetCompensationInputVariablesRequest)(nil),   // 153: shar.GetCompensationInputVariablesRequest
+	(*GetCompensationInputVariablesResponse)(nil),  // 154: shar.GetCompensationInputVariablesResponse
+	(*GetCompensationOutputVariablesRequest)(nil),  // 155: shar.GetCompensationOutputVariablesRequest
+	(*GetCompensationOutputVariablesResponse)(nil), // 156: shar.GetCompensationOutputVariablesResponse
+	(*GetProcessHeadersRequest)(nil),               // 157: shar.GetProcessHeadersRequest
+	(*GetProcessHeadersResponse)(nil),              // 158: shar.GetProcessHeadersResponse
+	(*RetryActivityRequest)(nil),                   // 159: shar.RetryActivityRequest
+	(*RetryActivityResponse)(nil),                  // 160: shar.RetryActivityResponse
+	(*EnableWorkflowRequest)(nil),                  // 161: shar.EnableWorkflowRequest
+	(*EnableWorkflowResponse)(nil),                 // 162: shar.EnableWorkflowResponse
+	(*DisableWorkflowRequest)(nil),                 // 163: shar.DisableWorkflowRequest
+	(*DisableWorkflowResponse)(nil),                // 164: shar.DisableWorkflowResponse
+	(*PauseServiceTaskRequest)(nil),                // 165: shar.PauseServiceTaskRequest
+	(*PauseServiceTaskResponse)(nil),               // 166: shar.PauseServiceTaskResponse
+	(*ResumeServiceTaskRequest)(nil),               // 167: shar.ResumeServiceTaskRequest
+	(*ResumeServiceTaskResponse)(nil),              // 168: shar.ResumeServiceTaskResponse
+	(*FatalError)(nil),                             // 169: shar.FatalError
+	(*TaskState)(nil),                              // 170: shar.TaskState
+	(*TestMessage)(nil),                            // 171: shar.TestMessage
+	nil,                                            // 172: shar.Workflow.ProcessEntry
+	nil,                                            // 173: shar.Workflow.MessageReceiversEntry
+	nil,                                            // 174: shar.Element.InputTransformEntry
+	nil,                                            // 175: shar.Element.OutputTransformEntry
+	nil,                                            // 176: shar.Element.WithinGatewaysEntry
+	nil,                                            // 177: shar.Timer.OutputTransformEntry
+	nil,                                            // 178: shar.CatchError.OutputTransformEntry
+	nil,                                            // 179: shar.WorkflowState.TraversedGatewayPathsEntry
+	nil,                                            // 180: shar.WorkflowState.GatewayInstancePathsEntry
+	nil,                                            // 181: shar.Gateway.MetExpectationsEntry
+	nil,                                            // 182: shar.ProcessInstance.GatewayCompleteEntry
+	nil,                                            // 183: shar.ApiAuthorizationRequest.HeadersEntry
+	nil,                                            // 184: shar.ApiAuthenticationRequest.HeadersEntry
+	nil,                                            // 185: shar.TelemetryState.LogEntry
+	nil,                                            // 186: shar.TelemetryLogEntry.AttributesEntry
+	nil,                                            // 187: shar.TaskMetadata.ExtensionDataEntry
+	nil,                                            // 188: shar.Parameter.ExtensionDataEntry
+	nil,                                            // 189: shar.Exchange.ReceiversEntry
+	nil,                                            // 190: shar.LogRequest.AttributesEntry
+	nil,                                            // 191: shar.GetProcessHeadersResponse.HeadersEntry
 }
 var file_shar_workflow_models_proto_depIdxs = []int32{
-	33,  // 0: shar.StoreWorkflowRequest.workflow:type_name -> shar.Workflow
-	30,  // 1: shar.ListExecutableProcessesItem.parameter:type_name -> shar.ExecutableStartParameter
-	171, // 2: shar.Workflow.process:type_name -> shar.Workflow.ProcessEntry
-	43,  // 3: shar.Workflow.messages:type_name -> shar.Element
-	49,  // 4: shar.Workflow.errors:type_name -> shar.Error
-	36,  // 5: shar.Workflow.collaboration:type_name -> shar.Collaboration
-	172, // 6: shar.Workflow.messageReceivers:type_name -> shar.Workflow.MessageReceiversEntry
-	35,  // 7: shar.MessageReceivers.messageReceiver:type_name -> shar.MessageReceiver
-	37,  // 8: shar.Collaboration.participant:type_name -> shar.Participant
-	38,  // 9: shar.Collaboration.messageFlow:type_name -> shar.MessageFlow
-	43,  // 10: shar.Process.elements:type_name -> shar.Element
-	39,  // 11: shar.Process.metadata:type_name -> shar.Metadata
-	42,  // 12: shar.WorkflowVersions.version:type_name -> shar.WorkflowVersion
-	51,  // 13: shar.Element.outbound:type_name -> shar.Targets
-	50,  // 14: shar.Element.errors:type_name -> shar.CatchError
-	49,  // 15: shar.Element.error:type_name -> shar.Error
-	173, // 16: shar.Element.inputTransform:type_name -> shar.Element.InputTransformEntry
-	174, // 17: shar.Element.outputTransform:type_name -> shar.Element.OutputTransformEntry
-	60,  // 18: shar.Element.timer:type_name -> shar.WorkflowTimerDefinition
-	47,  // 19: shar.Element.boundaryTimer:type_name -> shar.Timer
-	46,  // 20: shar.Element.gateway:type_name -> shar.GatewaySpec
-	44,  // 21: shar.Element.iteration:type_name -> shar.Iteration
-	124, // 22: shar.Element.retryBehaviour:type_name -> shar.DefaultTaskRetry
-	175, // 23: shar.Element.withinGateways:type_name -> shar.Element.WithinGatewaysEntry
+	34,  // 0: shar.StoreWorkflowRequest.workflow:type_name -> shar.Workflow
+	31,  // 1: shar.ListExecutableProcessesItem.parameter:type_name -> shar.ExecutableStartParameter
+	172, // 2: shar.Workflow.process:type_name -> shar.Workflow.ProcessEntry
+	44,  // 3: shar.Workflow.messages:type_name -> shar.Element
+	50,  // 4: shar.Workflow.errors:type_name -> shar.Error
+	37,  // 5: shar.Workflow.collaboration:type_name -> shar.Collaboration
+	173, // 6: shar.Workflow.messageReceivers:type_name -> shar.Workflow.MessageReceiversEntry
+	36,  // 7: shar.MessageReceivers.messageReceiver:type_name -> shar.MessageReceiver
+	38,  // 8: shar.Collaboration.participant:type_name -> shar.Participant
+	39,  // 9: shar.Collaboration.messageFlow:type_name -> shar.MessageFlow
+	44,  // 10: shar.Process.elements:type_name -> shar.Element
+	40,  // 11: shar.Process.metadata:type_name -> shar.Metadata
+	43,  // 12: shar.WorkflowVersions.version:type_name -> shar.WorkflowVersion
+	52,  // 13: shar.Element.outbound:type_name -> shar.Targets
+	51,  // 14: shar.Element.errors:type_name -> shar.CatchError
+	50,  // 15: shar.Element.error:type_name -> shar.Error
+	174, // 16: shar.Element.inputTransform:type_name -> shar.Element.InputTransformEntry
+	175, // 17: shar.Element.outputTransform:type_name -> shar.Element.OutputTransformEntry
+	61,  // 18: shar.Element.timer:type_name -> shar.WorkflowTimerDefinition
+	48,  // 19: shar.Element.boundaryTimer:type_name -> shar.Timer
+	47,  // 20: shar.Element.gateway:type_name -> shar.GatewaySpec
+	45,  // 21: shar.Element.iteration:type_name -> shar.Iteration
+	125, // 22: shar.Element.retryBehaviour:type_name -> shar.DefaultTaskRetry
+	176, // 23: shar.Element.withinGateways:type_name -> shar.Element.WithinGatewaysEntry
 	0,   // 24: shar.Iteration.execute:type_name -> shar.ThreadingType
 	1,   // 25: shar.GatewaySpec.type:type_name -> shar.GatewayType
 	2,   // 26: shar.GatewaySpec.direction:type_name -> shar.GatewayDirection
-	176, // 27: shar.Timer.outputTransform:type_name -> shar.Timer.OutputTransformEntry
-	177, // 28: shar.CatchError.outputTransform:type_name -> shar.CatchError.OutputTransformEntry
-	48,  // 29: shar.Targets.target:type_name -> shar.Target
+	177, // 27: shar.Timer.outputTransform:type_name -> shar.Timer.OutputTransformEntry
+	178, // 28: shar.CatchError.outputTransform:type_name -> shar.CatchError.OutputTransformEntry
+	49,  // 29: shar.Targets.target:type_name -> shar.Target
 	6,   // 30: shar.WorkflowState.state:type_name -> shar.CancellationState
-	49,  // 31: shar.WorkflowState.error:type_name -> shar.Error
-	61,  // 32: shar.WorkflowState.timer:type_name -> shar.WorkflowTimer
-	178, // 33: shar.WorkflowState.traversedGatewayPaths:type_name -> shar.WorkflowState.TraversedGatewayPathsEntry
-	179, // 34: shar.WorkflowState.gatewayInstancePaths:type_name -> shar.WorkflowState.GatewayInstancePathsEntry
-	53,  // 35: shar.WorkflowState.compensation:type_name -> shar.Compensation
+	50,  // 31: shar.WorkflowState.error:type_name -> shar.Error
+	62,  // 32: shar.WorkflowState.timer:type_name -> shar.WorkflowTimer
+	179, // 33: shar.WorkflowState.traversedGatewayPaths:type_name -> shar.WorkflowState.TraversedGatewayPathsEntry
+	180, // 34: shar.WorkflowState.gatewayInstancePaths:type_name -> shar.WorkflowState.GatewayInstancePathsEntry
+	54,  // 35: shar.WorkflowState.compensation:type_name -> shar.Compensation
 	6,   // 36: shar.WorkflowStateSummary.state:type_name -> shar.CancellationState
-	49,  // 37: shar.WorkflowStateSummary.error:type_name -> shar.Error
-	61,  // 38: shar.WorkflowStateSummary.timer:type_name -> shar.WorkflowTimer
+	50,  // 37: shar.WorkflowStateSummary.error:type_name -> shar.Error
+	62,  // 38: shar.WorkflowStateSummary.timer:type_name -> shar.WorkflowTimer
 	3,   // 39: shar.ProcessHistoryEntry.itemType:type_name -> shar.ProcessHistoryType
-	52,  // 40: shar.ProcessHistoryEntry.workflowState:type_name -> shar.WorkflowState
-	55,  // 41: shar.ProcessHistory.item:type_name -> shar.ProcessHistoryEntry
-	180, // 42: shar.Gateway.metExpectations:type_name -> shar.Gateway.MetExpectationsEntry
+	53,  // 40: shar.ProcessHistoryEntry.workflowState:type_name -> shar.WorkflowState
+	56,  // 41: shar.ProcessHistory.item:type_name -> shar.ProcessHistoryEntry
+	181, // 42: shar.Gateway.metExpectations:type_name -> shar.Gateway.MetExpectationsEntry
 	4,   // 43: shar.WorkflowTimerDefinition.type:type_name -> shar.WorkflowTimerType
-	181, // 44: shar.ProcessInstance.gatewayComplete:type_name -> shar.ProcessInstance.GatewayCompleteEntry
+	182, // 44: shar.ProcessInstance.gatewayComplete:type_name -> shar.ProcessInstance.GatewayCompleteEntry
 	5,   // 45: shar.MessageRecipient.type:type_name -> shar.RecipientType
-	182, // 46: shar.ApiAuthorizationRequest.Headers:type_name -> shar.ApiAuthorizationRequest.HeadersEntry
-	183, // 47: shar.ApiAuthenticationRequest.headers:type_name -> shar.ApiAuthenticationRequest.HeadersEntry
+	183, // 46: shar.ApiAuthorizationRequest.Headers:type_name -> shar.ApiAuthorizationRequest.HeadersEntry
+	184, // 47: shar.ApiAuthenticationRequest.headers:type_name -> shar.ApiAuthenticationRequest.HeadersEntry
 	6,   // 48: shar.CancelProcessInstanceRequest.state:type_name -> shar.CancellationState
-	49,  // 49: shar.CancelProcessInstanceRequest.error:type_name -> shar.Error
-	52,  // 50: shar.GetProcessInstanceStatusResult.processState:type_name -> shar.WorkflowState
-	80,  // 51: shar.ListExecutionResponse.result:type_name -> shar.ListExecutionItem
-	52,  // 52: shar.WorkflowInstanceStatus.state:type_name -> shar.WorkflowState
-	84,  // 53: shar.ListWorkflowsResponse.result:type_name -> shar.ListWorkflowResponse
+	50,  // 49: shar.CancelProcessInstanceRequest.error:type_name -> shar.Error
+	53,  // 50: shar.GetProcessInstanceStatusResult.processState:type_name -> shar.WorkflowState
+	81,  // 51: shar.ListExecutionResponse.result:type_name -> shar.ListExecutionItem
+	53,  // 52: shar.WorkflowInstanceStatus.state:type_name -> shar.WorkflowState
+	85,  // 53: shar.ListWorkflowsResponse.result:type_name -> shar.ListWorkflowResponse
 	6,   // 54: shar.WorkflowInstanceComplete.workflowState:type_name -> shar.CancellationState
-	49,  // 55: shar.WorkflowInstanceComplete.error:type_name -> shar.Error
-	52,  // 56: shar.HandleWorkflowFatalErrorRequest.workflowState:type_name -> shar.WorkflowState
-	10,  // 57: shar.HandleWorkflowFatalErrorRequest.handlingStrategy:type_name -> shar.HandlingStrategy
-	41,  // 58: shar.GetWorkflowVersionsResponse.versions:type_name -> shar.WorkflowVersions
-	33,  // 59: shar.GetWorkflowResponse.definition:type_name -> shar.Workflow
-	55,  // 60: shar.GetProcessHistoryResponse.entry:type_name -> shar.ProcessHistoryEntry
-	52,  // 61: shar.GetJobResponse.job:type_name -> shar.WorkflowState
-	33,  // 62: shar.ResolveWorkflowRequest.workflow:type_name -> shar.Workflow
-	33,  // 63: shar.ResolveWorkflowResponse.workflow:type_name -> shar.Workflow
-	52,  // 64: shar.TelemetryState.state:type_name -> shar.WorkflowState
-	184, // 65: shar.TelemetryState.log:type_name -> shar.TelemetryState.LogEntry
-	7,   // 66: shar.TelemetryLogEntry.source:type_name -> shar.LogSource
-	185, // 67: shar.TelemetryLogEntry.attributes:type_name -> shar.TelemetryLogEntry.AttributesEntry
-	119, // 68: shar.TaskSpec.metadata:type_name -> shar.TaskMetadata
-	122, // 69: shar.TaskSpec.behaviour:type_name -> shar.TaskBehaviour
-	120, // 70: shar.TaskSpec.parameters:type_name -> shar.TaskParameters
-	121, // 71: shar.TaskSpec.events:type_name -> shar.TaskEvents
-	186, // 72: shar.TaskMetadata.extensionData:type_name -> shar.TaskMetadata.ExtensionDataEntry
-	126, // 73: shar.TaskParameters.parameterGroup:type_name -> shar.ParameterGroup
-	127, // 74: shar.TaskParameters.input:type_name -> shar.Parameter
-	127, // 75: shar.TaskParameters.output:type_name -> shar.Parameter
-	129, // 76: shar.TaskEvents.error:type_name -> shar.TaskError
-	128, // 77: shar.TaskEvents.message:type_name -> shar.Message
-	124, // 78: shar.TaskBehaviour.defaultRetry:type_name -> shar.DefaultTaskRetry
-	123, // 79: shar.TaskBehaviour.mockBehaviour:type_name -> shar.TaskMockBehaviours
-	8,   // 80: shar.DefaultTaskRetry.strategy:type_name -> shar.RetryStrategy
-	125, // 81: shar.DefaultTaskRetry.defaultExceeded:type_name -> shar.DefaultRetryExceededBehaviour
-	9,   // 82: shar.DefaultRetryExceededBehaviour.action:type_name -> shar.RetryErrorAction
-	187, // 83: shar.Parameter.extensionData:type_name -> shar.Parameter.ExtensionDataEntry
-	118, // 84: shar.RegisterTaskRequest.spec:type_name -> shar.TaskSpec
-	118, // 85: shar.GetTaskSpecResponse.spec:type_name -> shar.TaskSpec
-	139, // 86: shar.DeprecateServiceTaskResponse.usage:type_name -> shar.TaskSpecUsageReport
-	117, // 87: shar.GetTaskSpecVersionsResponse.versions:type_name -> shar.TaskSpecVersions
-	142, // 88: shar.Exchange.sender:type_name -> shar.Sender
-	188, // 89: shar.Exchange.receivers:type_name -> shar.Exchange.ReceiversEntry
-	7,   // 90: shar.LogRequest.source:type_name -> shar.LogSource
-	189, // 91: shar.LogRequest.attributes:type_name -> shar.LogRequest.AttributesEntry
-	190, // 92: shar.GetProcessHeadersResponse.headers:type_name -> shar.GetProcessHeadersResponse.HeadersEntry
-	10,  // 93: shar.FatalError.handlingStrategy:type_name -> shar.HandlingStrategy
-	52,  // 94: shar.FatalError.workflowState:type_name -> shar.WorkflowState
-	40,  // 95: shar.Workflow.ProcessEntry.value:type_name -> shar.Process
-	34,  // 96: shar.Workflow.MessageReceiversEntry.value:type_name -> shar.MessageReceivers
-	57,  // 97: shar.WorkflowState.TraversedGatewayPathsEntry.value:type_name -> shar.TraversedGatewayPath
-	58,  // 98: shar.WorkflowState.GatewayInstancePathsEntry.value:type_name -> shar.GatewayPaths
-	116, // 99: shar.TelemetryState.LogEntry.value:type_name -> shar.TelemetryLogEntry
-	143, // 100: shar.Exchange.ReceiversEntry.value:type_name -> shar.Receiver
-	11,  // 101: shar.Shar.StoreWorkflow:input_type -> shar.StoreWorkflowRequest
-	73,  // 102: shar.Shar.CancelProcessInstance:input_type -> shar.CancelProcessInstanceRequest
-	71,  // 103: shar.Shar.LaunchProcess:input_type -> shar.LaunchWorkflowRequest
-	14,  // 104: shar.Shar.ListWorkflows:input_type -> shar.ListWorkflowsRequest
-	74,  // 105: shar.Shar.ListExecutionProcesses:input_type -> shar.ListExecutionProcessesRequest
-	78,  // 106: shar.Shar.ListExecution:input_type -> shar.ListExecutionRequest
-	85,  // 107: shar.Shar.SendMessage:input_type -> shar.SendMessageRequest
-	88,  // 108: shar.Shar.CompleteManualTask:input_type -> shar.CompleteManualTaskRequest
-	89,  // 109: shar.Shar.CompleteServiceTask:input_type -> shar.CompleteServiceTaskRequest
-	92,  // 110: shar.Shar.ListUserTasks:input_type -> shar.ListUserTasksRequest
-	19,  // 111: shar.Shar.OpenUserTask:input_type -> shar.OpenUserTaskRequest
-	21,  // 112: shar.Shar.SaveUserTask:input_type -> shar.SaveUserTaskRequest
-	23,  // 113: shar.Shar.AbandonUserTask:input_type -> shar.AbandonUserTaskRequest
-	91,  // 114: shar.Shar.CompleteUserTask:input_type -> shar.CompleteUserTaskRequest
-	93,  // 115: shar.Shar.GetUserTask:input_type -> shar.GetUserTaskRequest
-	95,  // 116: shar.Shar.HandleWorkflowError:input_type -> shar.HandleWorkflowErrorRequest
-	97,  // 117: shar.Shar.HandleWorkflowFatalError:input_type -> shar.HandleWorkflowFatalErrorRequest
-	90,  // 118: shar.Shar.CompleteSendMessageTask:input_type -> shar.CompleteSendMessageRequest
-	99,  // 119: shar.Shar.GetWorkflowVersions:input_type -> shar.GetWorkflowVersionsRequest
-	101, // 120: shar.Shar.GetWorkflow:input_type -> shar.GetWorkflowRequest
-	76,  // 121: shar.Shar.GetProcessInstanceStatus:input_type -> shar.GetProcessInstanceStatusRequest
-	103, // 122: shar.Shar.GetProcessHistory:input_type -> shar.GetProcessHistoryRequest
-	108, // 123: shar.Shar.GetVersionInfo:input_type -> shar.GetVersionInfoRequest
-	130, // 124: shar.Shar.RegisterTask:input_type -> shar.RegisterTaskRequest
-	132, // 125: shar.Shar.GetTaskSpec:input_type -> shar.GetTaskSpecRequest
-	134, // 126: shar.Shar.DeprecateServiceTask:input_type -> shar.DeprecateServiceTaskRequest
-	136, // 127: shar.Shar.GetTaskSpecVersions:input_type -> shar.GetTaskSpecVersionsRequest
-	138, // 128: shar.Shar.GetTaskSpecUsage:input_type -> shar.GetTaskSpecUsageRequest
-	140, // 129: shar.Shar.ListTaskSpecUIDs:input_type -> shar.ListTaskSpecUIDsRequest
-	31,  // 130: shar.Shar.Heartbeat:input_type -> shar.HeartbeatRequest
-	150, // 131: shar.Shar.Log:input_type -> shar.LogRequest
-	110, // 132: shar.Shar.GetJob:input_type -> shar.GetJobRequest
-	112, // 133: shar.Shar.ResolveWorkflow:input_type -> shar.ResolveWorkflowRequest
-	158, // 134: shar.Shar.RetryActivity:input_type -> shar.RetryActivityRequest
-	162, // 135: shar.Shar.DisableWorkflow:input_type -> shar.DisableWorkflowRequest
-	160, // 136: shar.Shar.EnableWorkflow:input_type -> shar.EnableWorkflowRequest
-	164, // 137: shar.Shar.PauseServiceTask:input_type -> shar.PauseServiceTaskRequest
-	166, // 138: shar.Shar.ResumeServiceTask:input_type -> shar.ResumeServiceTaskRequest
-	12,  // 139: shar.Shar.StoreWorkflow:output_type -> shar.StoreWorkflowResponse
-	13,  // 140: shar.Shar.CancelProcessInstance:output_type -> shar.CancelProcessInstanceResponse
-	72,  // 141: shar.Shar.LaunchProcess:output_type -> shar.LaunchWorkflowResponse
-	83,  // 142: shar.Shar.ListWorkflows:output_type -> shar.ListWorkflowsResponse
-	75,  // 143: shar.Shar.ListExecutionProcesses:output_type -> shar.ListExecutionProcessesResponse
-	79,  // 144: shar.Shar.ListExecution:output_type -> shar.ListExecutionResponse
-	86,  // 145: shar.Shar.SendMessage:output_type -> shar.SendMessageResponse
-	15,  // 146: shar.Shar.CompleteManualTask:output_type -> shar.CompleteManualTaskResponse
-	16,  // 147: shar.Shar.CompleteServiceTask:output_type -> shar.CompleteServiceTaskResponse
-	18,  // 148: shar.Shar.ListUserTasks:output_type -> shar.ListUserTasksResponse
-	20,  // 149: shar.Shar.OpenUserTask:output_type -> shar.OpenUserTaskResponse
-	22,  // 150: shar.Shar.SaveUserTask:output_type -> shar.SaveUserTaskResponse
-	24,  // 151: shar.Shar.AbandonUserTask:output_type -> shar.AbandonUserTaskResponse
-	17,  // 152: shar.Shar.CompleteUserTask:output_type -> shar.CompleteUserTaskResponse
-	94,  // 153: shar.Shar.GetUserTask:output_type -> shar.GetUserTaskResponse
-	96,  // 154: shar.Shar.HandleWorkflowError:output_type -> shar.HandleWorkflowErrorResponse
-	98,  // 155: shar.Shar.HandleWorkflowFatalError:output_type -> shar.HandleWorkflowFatalErrorResponse
-	25,  // 156: shar.Shar.CompleteSendMessageTask:output_type -> shar.CompleteSendMessageResponse
-	100, // 157: shar.Shar.GetWorkflowVersions:output_type -> shar.GetWorkflowVersionsResponse
-	102, // 158: shar.Shar.GetWorkflow:output_type -> shar.GetWorkflowResponse
-	26,  // 159: shar.Shar.GetProcessInstanceStatus:output_type -> shar.GetProcessInstanceStatusResponse
-	104, // 160: shar.Shar.GetProcessHistory:output_type -> shar.GetProcessHistoryResponse
-	109, // 161: shar.Shar.GetVersionInfo:output_type -> shar.GetVersionInfoResponse
-	131, // 162: shar.Shar.RegisterTask:output_type -> shar.RegisterTaskResponse
-	133, // 163: shar.Shar.GetTaskSpec:output_type -> shar.GetTaskSpecResponse
-	135, // 164: shar.Shar.DeprecateServiceTask:output_type -> shar.DeprecateServiceTaskResponse
-	137, // 165: shar.Shar.GetTaskSpecVersions:output_type -> shar.GetTaskSpecVersionsResponse
-	27,  // 166: shar.Shar.GetTaskSpecUsage:output_type -> shar.GetTaskSpecUsageResponse
-	141, // 167: shar.Shar.ListTaskSpecUIDs:output_type -> shar.ListTaskSpecUIDsResponse
-	32,  // 168: shar.Shar.Heartbeat:output_type -> shar.HeartbeatResponse
-	151, // 169: shar.Shar.Log:output_type -> shar.LogResponse
-	111, // 170: shar.Shar.GetJob:output_type -> shar.GetJobResponse
-	113, // 171: shar.Shar.ResolveWorkflow:output_type -> shar.ResolveWorkflowResponse
-	159, // 172: shar.Shar.RetryActivity:output_type -> shar.RetryActivityResponse
-	163, // 173: shar.Shar.DisableWorkflow:output_type -> shar.DisableWorkflowResponse
-	161, // 174: shar.Shar.EnableWorkflow:output_type -> shar.EnableWorkflowResponse
-	165, // 175: shar.Shar.PauseServiceTask:output_type -> shar.PauseServiceTaskResponse
-	167, // 176: shar.Shar.ResumeServiceTask:output_type -> shar.ResumeServiceTaskResponse
-	139, // [139:177] is the sub-list for method output_type
-	101, // [101:139] is the sub-list for method input_type
-	101, // [101:101] is the sub-list for extension type_name
-	101, // [101:101] is the sub-list for extension extendee
-	0,   // [0:101] is the sub-list for field type_name
+	50,  // 55: shar.WorkflowInstanceComplete.error:type_name -> shar.Error
+	7,   // 56: shar.HandleWorkflowErrorRequest.source:type_name -> shar.WorkflowErrorSource
+	53,  // 57: shar.HandleWorkflowFatalErrorRequest.workflowState:type_name -> shar.WorkflowState
+	11,  // 58: shar.HandleWorkflowFatalErrorRequest.handlingStrategy:type_name -> shar.HandlingStrategy
+	42,  // 59: shar.GetWorkflowVersionsResponse.versions:type_name -> shar.WorkflowVersions
+	34,  // 60: shar.GetWorkflowResponse.definition:type_name -> shar.Workflow
+	56,  // 61: shar.GetProcessHistoryResponse.entry:type_name -> shar.ProcessHistoryEntry
+	53,  // 62: shar.GetJobResponse.job:type_name -> shar.WorkflowState
+	34,  // 63: shar.ResolveWorkflowRequest.workflow:type_name -> shar.Workflow
+	34,  // 64: shar.ResolveWorkflowResponse.workflow:type_name -> shar.Workflow
+	53,  // 65: shar.TelemetryState.state:type_name -> shar.WorkflowState
+	185, // 66: shar.TelemetryState.log:type_name -> shar.TelemetryState.LogEntry
+	8,   // 67: shar.TelemetryLogEntry.source:type_name -> shar.LogSource
+	186, // 68: shar.TelemetryLogEntry.attributes:type_name -> shar.TelemetryLogEntry.AttributesEntry
+	120, // 69: shar.TaskSpec.metadata:type_name -> shar.TaskMetadata
+	123, // 70: shar.TaskSpec.behaviour:type_name -> shar.TaskBehaviour
+	121, // 71: shar.TaskSpec.parameters:type_name -> shar.TaskParameters
+	122, // 72: shar.TaskSpec.events:type_name -> shar.TaskEvents
+	187, // 73: shar.TaskMetadata.extensionData:type_name -> shar.TaskMetadata.ExtensionDataEntry
+	127, // 74: shar.TaskParameters.parameterGroup:type_name -> shar.ParameterGroup
+	128, // 75: shar.TaskParameters.input:type_name -> shar.Parameter
+	128, // 76: shar.TaskParameters.output:type_name -> shar.Parameter
+	130, // 77: shar.TaskEvents.error:type_name -> shar.TaskError
+	129, // 78: shar.TaskEvents.message:type_name -> shar.Message
+	125, // 79: shar.TaskBehaviour.defaultRetry:type_name -> shar.DefaultTaskRetry
+	124, // 80: shar.TaskBehaviour.mockBehaviour:type_name -> shar.TaskMockBehaviours
+	9,   // 81: shar.DefaultTaskRetry.strategy:type_name -> shar.RetryStrategy
+	126, // 82: shar.DefaultTaskRetry.defaultExceeded:type_name -> shar.DefaultRetryExceededBehaviour
+	10,  // 83: shar.DefaultRetryExceededBehaviour.action:type_name -> shar.RetryErrorAction
+	188, // 84: shar.Parameter.extensionData:type_name -> shar.Parameter.ExtensionDataEntry
+	119, // 85: shar.RegisterTaskRequest.spec:type_name -> shar.TaskSpec
+	119, // 86: shar.GetTaskSpecResponse.spec:type_name -> shar.TaskSpec
+	140, // 87: shar.DeprecateServiceTaskResponse.usage:type_name -> shar.TaskSpecUsageReport
+	118, // 88: shar.GetTaskSpecVersionsResponse.versions:type_name -> shar.TaskSpecVersions
+	143, // 89: shar.Exchange.sender:type_name -> shar.Sender
+	189, // 90: shar.Exchange.receivers:type_name -> shar.Exchange.ReceiversEntry
+	8,   // 91: shar.LogRequest.source:type_name -> shar.LogSource
+	190, // 92: shar.LogRequest.attributes:type_name -> shar.LogRequest.AttributesEntry
+	191, // 93: shar.GetProcessHeadersResponse.headers:type_name -> shar.GetProcessHeadersResponse.HeadersEntry
+	11,  // 94: shar.FatalError.handlingStrategy:type_name -> shar.HandlingStrategy
+	53,  // 95: shar.FatalError.workflowState:type_name -> shar.WorkflowState
+	41,  // 96: shar.Workflow.ProcessEntry.value:type_name -> shar.Process
+	35,  // 97: shar.Workflow.MessageReceiversEntry.value:type_name -> shar.MessageReceivers
+	58,  // 98: shar.WorkflowState.TraversedGatewayPathsEntry.value:type_name -> shar.TraversedGatewayPath
+	59,  // 99: shar.WorkflowState.GatewayInstancePathsEntry.value:type_name -> shar.GatewayPaths
+	117, // 100: shar.TelemetryState.LogEntry.value:type_name -> shar.TelemetryLogEntry
+	144, // 101: shar.Exchange.ReceiversEntry.value:type_name -> shar.Receiver
+	12,  // 102: shar.Shar.StoreWorkflow:input_type -> shar.StoreWorkflowRequest
+	74,  // 103: shar.Shar.CancelProcessInstance:input_type -> shar.CancelProcessInstanceRequest
+	72,  // 104: shar.Shar.LaunchProcess:input_type -> shar.LaunchWorkflowRequest
+	15,  // 105: shar.Shar.ListWorkflows:input_type -> shar.ListWorkflowsRequest
+	75,  // 106: shar.Shar.ListExecutionProcesses:input_type -> shar.ListExecutionProcessesRequest
+	79,  // 107: shar.Shar.ListExecution:input_type -> shar.ListExecutionRequest
+	86,  // 108: shar.Shar.SendMessage:input_type -> shar.SendMessageRequest
+	89,  // 109: shar.Shar.CompleteManualTask:input_type -> shar.CompleteManualTaskRequest
+	90,  // 110: shar.Shar.CompleteServiceTask:input_type -> shar.CompleteServiceTaskRequest
+	93,  // 111: shar.Shar.ListUserTasks:input_type -> shar.ListUserTasksRequest
+	20,  // 112: shar.Shar.OpenUserTask:input_type -> shar.OpenUserTaskRequest
+	22,  // 113: shar.Shar.SaveUserTask:input_type -> shar.SaveUserTaskRequest
+	24,  // 114: shar.Shar.AbandonUserTask:input_type -> shar.AbandonUserTaskRequest
+	92,  // 115: shar.Shar.CompleteUserTask:input_type -> shar.CompleteUserTaskRequest
+	94,  // 116: shar.Shar.GetUserTask:input_type -> shar.GetUserTaskRequest
+	96,  // 117: shar.Shar.HandleWorkflowError:input_type -> shar.HandleWorkflowErrorRequest
+	98,  // 118: shar.Shar.HandleWorkflowFatalError:input_type -> shar.HandleWorkflowFatalErrorRequest
+	91,  // 119: shar.Shar.CompleteSendMessageTask:input_type -> shar.CompleteSendMessageRequest
+	100, // 120: shar.Shar.GetWorkflowVersions:input_type -> shar.GetWorkflowVersionsRequest
+	102, // 121: shar.Shar.GetWorkflow:input_type -> shar.GetWorkflowRequest
+	77,  // 122: shar.Shar.GetProcessInstanceStatus:input_type -> shar.GetProcessInstanceStatusRequest
+	104, // 123: shar.Shar.GetProcessHistory:input_type -> shar.GetProcessHistoryRequest
+	109, // 124: shar.Shar.GetVersionInfo:input_type -> shar.GetVersionInfoRequest
+	131, // 125: shar.Shar.RegisterTask:input_type -> shar.RegisterTaskRequest
+	133, // 126: shar.Shar.GetTaskSpec:input_type -> shar.GetTaskSpecRequest
+	135, // 127: shar.Shar.DeprecateServiceTask:input_type -> shar.DeprecateServiceTaskRequest
+	137, // 128: shar.Shar.GetTaskSpecVersions:input_type -> shar.GetTaskSpecVersionsRequest
+	139, // 129: shar.Shar.GetTaskSpecUsage:input_type -> shar.GetTaskSpecUsageRequest
+	141, // 130: shar.Shar.ListTaskSpecUIDs:input_type -> shar.ListTaskSpecUIDsRequest
+	32,  // 131: shar.Shar.Heartbeat:input_type -> shar.HeartbeatRequest
+	151, // 132: shar.Shar.Log:input_type -> shar.LogRequest
+	111, // 133: shar.Shar.GetJob:input_type -> shar.GetJobRequest
+	113, // 134: shar.Shar.ResolveWorkflow:input_type -> shar.ResolveWorkflowRequest
+	159, // 135: shar.Shar.RetryActivity:input_type -> shar.RetryActivityRequest
+	163, // 136: shar.Shar.DisableWorkflow:input_type -> shar.DisableWorkflowRequest
+	161, // 137: shar.Shar.EnableWorkflow:input_type -> shar.EnableWorkflowRequest
+	165, // 138: shar.Shar.PauseServiceTask:input_type -> shar.PauseServiceTaskRequest
+	167, // 139: shar.Shar.ResumeServiceTask:input_type -> shar.ResumeServiceTaskRequest
+	13,  // 140: shar.Shar.StoreWorkflow:output_type -> shar.StoreWorkflowResponse
+	14,  // 141: shar.Shar.CancelProcessInstance:output_type -> shar.CancelProcessInstanceResponse
+	73,  // 142: shar.Shar.LaunchProcess:output_type -> shar.LaunchWorkflowResponse
+	84,  // 143: shar.Shar.ListWorkflows:output_type -> shar.ListWorkflowsResponse
+	76,  // 144: shar.Shar.ListExecutionProcesses:output_type -> shar.ListExecutionProcessesResponse
+	80,  // 145: shar.Shar.ListExecution:output_type -> shar.ListExecutionResponse
+	87,  // 146: shar.Shar.SendMessage:output_type -> shar.SendMessageResponse
+	16,  // 147: shar.Shar.CompleteManualTask:output_type -> shar.CompleteManualTaskResponse
+	17,  // 148: shar.Shar.CompleteServiceTask:output_type -> shar.CompleteServiceTaskResponse
+	19,  // 149: shar.Shar.ListUserTasks:output_type -> shar.ListUserTasksResponse
+	21,  // 150: shar.Shar.OpenUserTask:output_type -> shar.OpenUserTaskResponse
+	23,  // 151: shar.Shar.SaveUserTask:output_type -> shar.SaveUserTaskResponse
+	25,  // 152: shar.Shar.AbandonUserTask:output_type -> shar.AbandonUserTaskResponse
+	18,  // 153: shar.Shar.CompleteUserTask:output_type -> shar.CompleteUserTaskResponse
+	95,  // 154: shar.Shar.GetUserTask:output_type -> shar.GetUserTaskResponse
+	97,  // 155: shar.Shar.HandleWorkflowError:output_type -> shar.HandleWorkflowErrorResponse
+	99,  // 156: shar.Shar.HandleWorkflowFatalError:output_type -> shar.HandleWorkflowFatalErrorResponse
+	26,  // 157: shar.Shar.CompleteSendMessageTask:output_type -> shar.CompleteSendMessageResponse
+	101, // 158: shar.Shar.GetWorkflowVersions:output_type -> shar.GetWorkflowVersionsResponse
+	103, // 159: shar.Shar.GetWorkflow:output_type -> shar.GetWorkflowResponse
+	27,  // 160: shar.Shar.GetProcessInstanceStatus:output_type -> shar.GetProcessInstanceStatusResponse
+	105, // 161: shar.Shar.GetProcessHistory:output_type -> shar.GetProcessHistoryResponse
+	110, // 162: shar.Shar.GetVersionInfo:output_type -> shar.GetVersionInfoResponse
+	132, // 163: shar.Shar.RegisterTask:output_type -> shar.RegisterTaskResponse
+	134, // 164: shar.Shar.GetTaskSpec:output_type -> shar.GetTaskSpecResponse
+	136, // 165: shar.Shar.DeprecateServiceTask:output_type -> shar.DeprecateServiceTaskResponse
+	138, // 166: shar.Shar.GetTaskSpecVersions:output_type -> shar.GetTaskSpecVersionsResponse
+	28,  // 167: shar.Shar.GetTaskSpecUsage:output_type -> shar.GetTaskSpecUsageResponse
+	142, // 168: shar.Shar.ListTaskSpecUIDs:output_type -> shar.ListTaskSpecUIDsResponse
+	33,  // 169: shar.Shar.Heartbeat:output_type -> shar.HeartbeatResponse
+	152, // 170: shar.Shar.Log:output_type -> shar.LogResponse
+	112, // 171: shar.Shar.GetJob:output_type -> shar.GetJobResponse
+	114, // 172: shar.Shar.ResolveWorkflow:output_type -> shar.ResolveWorkflowResponse
+	160, // 173: shar.Shar.RetryActivity:output_type -> shar.RetryActivityResponse
+	164, // 174: shar.Shar.DisableWorkflow:output_type -> shar.DisableWorkflowResponse
+	162, // 175: shar.Shar.EnableWorkflow:output_type -> shar.EnableWorkflowResponse
+	166, // 176: shar.Shar.PauseServiceTask:output_type -> shar.PauseServiceTaskResponse
+	168, // 177: shar.Shar.ResumeServiceTask:output_type -> shar.ResumeServiceTaskResponse
+	140, // [140:178] is the sub-list for method output_type
+	102, // [102:140] is the sub-list for method input_type
+	102, // [102:102] is the sub-list for extension type_name
+	102, // [102:102] is the sub-list for extension extendee
+	0,   // [0:102] is the sub-list for field type_name
 }
 
 func init() { file_shar_workflow_models_proto_init() }
@@ -10823,7 +10884,7 @@ func file_shar_workflow_models_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shar_workflow_models_proto_rawDesc), len(file_shar_workflow_models_proto_rawDesc)),
-			NumEnums:      11,
+			NumEnums:      12,
 			NumMessages:   180,
 			NumExtensions: 0,
 			NumServices:   1,

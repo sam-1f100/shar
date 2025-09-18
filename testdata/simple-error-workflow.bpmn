@@ -28,11 +28,7 @@
       <bpmn:incoming>Flow_0fttxo1</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:boundaryEvent id="Event_1vwekf2" attachedToRef="Step1">
-      <bpmn:extensionElements>
-        <zeebe:ioMapping>
-          <zeebe:output source="=localVar" target="processVar" />
-        </zeebe:ioMapping>
-      </bpmn:extensionElements>
+      <bpmn:extensionElements />
       <bpmn:outgoing>Flow_0m9oixa</bpmn:outgoing>
       <bpmn:errorEventDefinition id="ErrorEventDefinition_12sojia" errorRef="Error_0aezdjd" />
     </bpmn:boundaryEvent>
