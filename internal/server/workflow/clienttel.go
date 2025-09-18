@@ -17,7 +17,7 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"google.golang.org/protobuf/proto"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 )
 
 func (s *Engine) processTelemetryTimer(ctx context.Context) error {
@@ -41,7 +41,7 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 			case <-s.closing:
 				return
 			default:
-				var telMsg *nats.Msg
+
 				msgs, err := consumer.Fetch(1)
 				if err != nil || len(msgs.Messages()) == 0 {
 					log := logx.FromContext(ctx)
@@ -54,7 +54,6 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 				msg := <-msgs.Messages()
 				clientKeys, err := nsKVs.WfClients.Keys(nats.Context(ctx))
 				var (
-					b    []byte
 					body *model.TelemetryClients
 				)
 				if errors.Is(err, jetstream.ErrNoKeysFound) {
@@ -69,18 +68,11 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 				}
 
 				body = &model.TelemetryClients{Count: int32(len(clientKeys))} //nolint:gosec
-				b, err = proto.Marshal(body)
+
+				err = s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryClientCount, nil, natz.ProtoSerializer(body))
 				if err != nil {
-					slog.Error("marshal client telemetry", "error", err)
-					goto continueLoop
-				}
-				telMsg = nats.NewMsg(messages.WorkflowTelemetryClientCount)
-				telMsg.Data = b
-				if _, err := s.natsService.TxJS.PublishMsg(ctx, telMsg); err != nil {
 					slog.Error("publish client telemetry", "error", err)
 				}
-
-				//s.publisher.Publish(ctx)
 
 			continueLoop:
 				if err := msg.NakWithDelay(time.Second * 1); err != nil {
