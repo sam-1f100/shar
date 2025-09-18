@@ -864,7 +864,7 @@ func (s *Operations) GetJob(ctx context.Context, trackingID string) (*model.Work
 	if err := common.LoadObj(ctx, nsKVs.Job, trackingID, job); err == nil {
 		return job, nil
 	} else if errors2.Is(err, jetstream.ErrKeyNotFound) {
-		return nil, fmt.Errorf("get job failed to load workflow object: %w", errors.ErrJobNotFound)
+		return nil, fmt.Errorf("load job: %w", errors.ErrJobNotFound)
 	} else if err != nil {
 		return nil, fmt.Errorf("load job from KV: %w", err)
 	} else {
@@ -1766,6 +1766,10 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 	if err := c.abortJob(ctx, state); err != nil {
 		return fmt.Errorf("abort job: %w", err)
 	}
+	// TODO: Abort the current process instance.
+	if err := c.AbortProcess(ctx, state); err != nil {
+		return fmt.Errorf("abort process: %w", err)
+	}
 	return nil
 }
 
@@ -2126,7 +2130,24 @@ func (c *Operations) endEventCompleteProcess(ctx context.Context, state *model.W
 		}
 	}
 	if err := c.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, newState); err != nil {
-		return fmt.Errorf("activity complete processor failed to publish job launch complete: %w", err)
+		return fmt.Errorf("publish job launch complete: %w", err)
+	}
+	return nil
+}
+
+func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowState) error {
+	// Abort process and parent processes
+	for _, id := range common.TrackingID(state.Id) {
+		pi, err := c.GetProcessInstance(ctx, id)
+		if errors2.Is(err, errors.ErrProcessInstanceNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("get process instance: %w", err)
+		}
+		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.WithHeaders(map[string]string{"AbortProcessInstanceID": pi.ProcessInstanceId})); err != nil {
+			return fmt.Errorf("publish to job abort: %w", err)
+		}
 	}
 	return nil
 }

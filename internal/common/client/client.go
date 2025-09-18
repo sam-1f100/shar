@@ -230,7 +230,8 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 					}
 					res, err := params.WfErrorHandler(ctx, messageNamespace, trackingID, job.ExecuteVersion, wfe.Code, v)
 					if err != nil {
-						return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("handle workflow error: %w", err)}
+						job.State = model.CancellationState_errored
+						return true, &errors.ErrWorkflowFatal{Err: fmt.Errorf("handle workflow error: %w", err), State: job}
 					}
 					fmt.Printf("##### %+v\n", wfe)
 					handled = res.Handled
@@ -239,7 +240,11 @@ func ClientProcessFn(ackTimeout time.Duration, counter *atomic.Int64, noRecovery
 					log.Warn("execution of service task function", "error", err)
 					return true, fmt.Errorf("execution of service task function: %w", err)
 				}
-				return wfe.Code != "", fmt.Errorf("client processing: %w", err)
+				if err != nil {
+					return wfe.Code != "", fmt.Errorf("client processing: %w", err)
+
+				}
+				return wfe.Code != "", nil
 			}
 			err = params.SvcTaskCompleter(ctx, trackingID, newVars, job.State == model.CancellationState_compensating)
 			ae := &api.Error{}

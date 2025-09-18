@@ -9,6 +9,8 @@ const (
 	StateExecutionComplete = ".State.Execution.Complete"
 	// StateProcessExecute is the process execute state
 	StateProcessExecute = ".State.Process.Execute"
+	// StateProcessAbort is the process abort state
+	StateProcessAbort = ".State.Process.Abort"
 	// StateProcessComplete is the process complete state
 	StateProcessComplete = ".State.Process.Complete"
 	// StateProcessTerminated is the process terminated state
@@ -151,6 +153,8 @@ const (
 	WorkflowProcessComplete = "WORKFLOW.%s" + StateProcessComplete
 	// WorkflowProcessExecute is the state message subject for executing a workflow process.
 	WorkflowProcessExecute = "WORKFLOW.%s" + StateProcessExecute
+	// WorkflowProcessAbort is the state message subject for aborting a workflow process.
+	WorkflowProcessAbort = "WORKFLOW.%s" + StateProcessAbort
 	// WorkflowProcessTerminated is the state message subject for a workflow process terminating.
 	WorkflowProcessTerminated = "WORKFLOW.%s" + StateProcessTerminated
 	// WorkflowProcessCompensate is the state message subject for a workflow compensation event.
@@ -250,6 +254,7 @@ var AllMessages = []string{
 	subj.NS(WorkflowLogAll, "*"),
 	subj.NS(WorkflowMessage, "*"),
 	subj.NS(WorkflowProcessComplete, "*"),
+	subj.NS(WorkflowProcessAbort, "*"),
 	subj.NS(WorkflowProcessExecute, "*"),
 	subj.NS(WorkflowProcessTerminated, "*"),
 	subj.NS(WorkflowProcessCompensate, "*"),

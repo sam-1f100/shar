@@ -1,0 +1,49 @@
+package watch
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common/subj"
+	"gitlab.com/shar-workflow/shar/model"
+	"gitlab.com/shar-workflow/shar/server/messages"
+	"google.golang.org/protobuf/proto"
+)
+
+func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, fn func(state *model.WorkflowState) error) (jetstream.ConsumeContext, error) {
+	consumer, err := js.CreateOrUpdateConsumer(ctx, stream, jetstream.ConsumerConfig{
+		Name:          durableName,
+		Durable:       durableName,
+		Description:   "A durable consumer for the execution complete subject",
+		FilterSubject: subj.NS(messages.WorkflowExecutionComplete, "*"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create/update execution complete consumer: %w", err)
+	}
+	consumeContext, err := consumer.Consume(func(msg jetstream.Msg) {
+		state := &model.WorkflowState{}
+		if err := proto.Unmarshal(msg.Data(), state); err != nil {
+			return
+		}
+		if err := fn(state); err != nil {
+			slog.Error("error processing execution complete: " + err.Error())
+		}
+		if err := msg.Ack(); err != nil {
+			panic(err)
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("consume execution complete: %w", err)
+	}
+	return consumeContext, nil
+}
+
+func RemoveExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, consumeContext jetstream.ConsumeContext) error {
+	consumeContext.Stop()
+	if err := js.DeleteConsumer(ctx, stream, durableName); err != nil {
+		return err
+	}
+	return nil
+}

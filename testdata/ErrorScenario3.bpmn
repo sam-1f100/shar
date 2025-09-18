@@ -41,6 +41,11 @@
         <bpmn:outgoing>Flow_0270hej</bpmn:outgoing>
       </bpmn:serviceTask>
       <bpmn:endEvent id="ErrorEventEnd">
+        <bpmn:extensionElements>
+          <zeebe:ioMapping>
+            <zeebe:output source="=1" target="testVar" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
         <bpmn:incoming>Flow_0270hej</bpmn:incoming>
       </bpmn:endEvent>
       <bpmn:sequenceFlow id="Flow_1xxphmi" sourceRef="ErrorStartEvent" targetRef="ErrorHandler" />

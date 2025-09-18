@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/tools/tracer"
@@ -20,7 +21,6 @@ import (
 )
 
 func TestErrorScenario3(t *testing.T) {
-	t.Parallel()
 	dx := tracer.Trace(tst.NatsURL)
 	defer dx.Close()
 	// Create a starting context
@@ -48,6 +48,18 @@ func TestErrorScenario3(t *testing.T) {
 		panic(err)
 	}
 
+	js, err := tst.GetJetstream()
+	require.NoError(t, err)
+	cctx, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execComplete", func(state *model.WorkflowState) error {
+		close(d.finished)
+		return nil
+	})
+	defer func() {
+		err := watch.RemoveExecutionComplete(ctx, js, "WORKFLOW", "execComplete", cctx)
+		if err != nil {
+			panic(err)
+		}
+	}()
 	err = cl.RegisterProcessComplete("Process_162flm2", d.processEnd)
 	require.NoError(t, err)
 
