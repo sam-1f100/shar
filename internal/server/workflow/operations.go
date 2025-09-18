@@ -1780,10 +1780,8 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 		return fmt.Errorf("abort job: %w", err)
 	}
 	// Abort the current process instance if we are not starting a new one.
-	if target.processInstanceId != state.ProcessInstanceId {
-		if err := c.AbortProcess(ctx, state); err != nil {
-			return fmt.Errorf("abort process: %w", err)
-		}
+	if err := c.AbortProcess(ctx, state, target.processInstanceId); err != nil {
+		return fmt.Errorf("abort process: %w", err)
 	}
 	return nil
 }
@@ -2151,9 +2149,12 @@ func (c *Operations) endEventCompleteProcess(ctx context.Context, state *model.W
 }
 
 // AbortProcess aborts the process instance and all parent process instances.
-func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowState) error {
+func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowState, cascadeUntilProcessID string) error {
 	// Abort process and parent processes
 	for _, id := range common.TrackingID(state.Id) {
+		if id == cascadeUntilProcessID {
+			break
+		}
 		pi, err := c.GetProcessInstance(ctx, id)
 		if errors2.Is(err, errors.ErrProcessInstanceNotFound) {
 			continue
