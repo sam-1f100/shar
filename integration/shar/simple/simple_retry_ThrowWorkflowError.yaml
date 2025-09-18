@@ -39,3 +39,9 @@ parameters:
     description: A boolean flag indicating success
     type: bool
     example: = false
+events:
+  error:
+    - name: TestFixtureError
+      code: 123
+      short: A simple error
+      description: A simple error for test purposes

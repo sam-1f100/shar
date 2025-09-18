@@ -1726,6 +1726,9 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 	fmt.Println("wf", process.Id, elem.Name)
 	fmt.Println("target", target, err)
 	oldPi, err := c.GetProcessInstance(ctx, state.ProcessInstanceId)
+	if err != nil {
+		return fmt.Errorf("get process instance: %w", err)
+	}
 	newState := common.CopyWorkflowState(state)
 	if target.processInstanceId == "" {
 		slog.InfoContext(ctx, "workflow process error traversal to ", "elementId", target.elementId)
