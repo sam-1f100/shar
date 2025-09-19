@@ -9,7 +9,6 @@ import (
 
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -24,8 +23,7 @@ func TestSimpleRetry_ThrowWorkflowError(t *testing.T) {
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	ns := ksuid.New().String()
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))

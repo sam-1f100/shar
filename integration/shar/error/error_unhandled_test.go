@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/segmentio/ksuid"
@@ -23,8 +22,6 @@ import (
 
 func TestUnhandledError(t *testing.T) {
 	t.Parallel()
-	tv := tracer.Trace(tst.NatsURL)
-	defer tv.Close()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()

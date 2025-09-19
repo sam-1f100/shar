@@ -21,8 +21,7 @@ import (
 
 func TestBankAccountCompensation(t *testing.T) {
 	t.Parallel()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
