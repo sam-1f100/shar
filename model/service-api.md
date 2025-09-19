@@ -93,6 +93,7 @@
 | isForCompensation | bool | IsForCompensation - this element is used for compensation activities. |   |
 | withinGateways | map[string]string | WithinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
 | serviceTaskSetName | string | ServiceTaskSetName is the unique identifier for a particular service task set |   |
+| callBehavior | CallBehavior | CallBehavior specifies behaviours of a call |  -  |
 ### Targets
 
 | name | type | description | validation |
@@ -213,6 +214,12 @@
 | ThrowWorkflowError | 1 | ThrowWorkflowError - throw a workflow error. |
 | SetVariableValue | 2 | SetVariableValue - set a workflow variable value. |
 | FailWorkflow | 3 | FailWorkflow - exhausting retries will fail the workflow. |
+### CallBehavior
+
+| name | type | description | validation |
+|------|------|-------------|------------|
+| sendAllParentVariables | bool | SendAllParentVariables specifies that parent variables should be sent as-is. |   |
+| returnAllChildVariables | bool | ReturnAllChildVariables specifies that child variables should be returned as-is. |   |
 ### Metadata
 
 | name | type | description | validation |
