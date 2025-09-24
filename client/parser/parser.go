@@ -102,6 +102,11 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	}
 	wf.GzipSource = compressed
 	wf.Name = name
+
+	if err := staticAnalyze(ctx, &expression.ExprEngine{}, wf); err != nil {
+		return nil, fmt.Errorf("static analysis failed: %w", err)
+	}
+
 	return wf, nil
 }
 

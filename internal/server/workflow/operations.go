@@ -313,21 +313,20 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 		return fmt.Errorf("decode variables during launch: %w", err)
 	}
 
-	var parentEL *model.Element
-	if parentpiID != "" {
-		parentPI, err := c.GetProcessInstance(ctx, parentpiID)
-		if err != nil {
-			return fmt.Errorf("get parent process instance: %w", err)
-		}
-		parentWF, err := c.workflowOperations.GetWorkflow(ctx, parentPI.WorkflowId)
-		if err != nil {
-			return fmt.Errorf("get parent workflow: %w", err)
-		}
-		parentEL = common.SeekElement(parentWF, parentElID)
-	}
+	//if parentpiID != "" {
+	//	parentPI, err := c.GetProcessInstance(ctx, parentpiID)
+	//	if err != nil {
+	//		return fmt.Errorf("get parent process instance: %w", err)
+	//	}
+	//	parentWF, err := c.workflowOperations.GetWorkflow(ctx, parentPI.WorkflowId)
+	//	if err != nil {
+	//		return fmt.Errorf("get parent workflow: %w", err)
+	//	}
+	//	parentEL = common.SeekElement(parentWF, parentElID)
+	//}
 
 	if startPoints == nil {
-		stp, err := calculateStartPoints(ctx, c.exprEngine, pr, parentEL, testVars)
+		stp, err := element.CalculateStartPoints(ctx, pr)
 		if err != nil {
 			return fmt.Errorf("calculate process start points: %w", err)
 		}
@@ -337,7 +336,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 
 	// Test to see if all variables are present.
 	for _, el := range startPoints {
-		if isStartElement(el.Type) {
+		if element.IsStartElement(el.Type) {
 			if el.OutputTransform != nil {
 				for _, v := range el.OutputTransform {
 					evs, err := expression.GetVariables(ctx, c.exprEngine, v)
@@ -434,66 +433,6 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 		}
 	}
 	return nil
-}
-
-func isStartElement(t string) bool {
-	return t == element.StartEvent || t == element.ErrorStartEvent
-}
-
-func calculateStartPoints(ctx context.Context, engine expression.Engine, pr *model.Process, el *model.Element, testVars *model2.ServerVars) ([]*model.Element, error) {
-	var els []*model.Element
-	switch {
-	case pr.SubProcess:
-		startEls, err := getExecutableStartElements(ctx, engine, pr, el, testVars)
-		if err != nil {
-			return nil, fmt.Errorf("get executable start elements for subprocess: %w", err)
-		}
-		if len(els) > 0 {
-			els = startEls
-			break
-		}
-		calcStartEls, err := getCalculatedStartElements(ctx, engine, pr, el, testVars)
-		if err != nil {
-			return nil, fmt.Errorf("get calculated start elements: %w", err)
-		}
-		els = calcStartEls
-
-	default:
-		startEls, err := getExecutableStartElements(ctx, engine, pr, el, testVars)
-		if err != nil {
-			return nil, fmt.Errorf("get executable start elements: %w", err)
-		}
-		els = startEls
-	}
-	return els, nil
-}
-
-func getCalculatedStartElements(ctx context.Context, engine expression.Engine, pr *model.Process, el *model.Element, testVars *model2.ServerVars) ([]*model.Element, error) {
-	outgoing := make(map[string]struct{})
-	els := make([]*model.Element, 0)
-	for _, i := range pr.Elements {
-		if i.Outbound != nil {
-			for _, j := range i.Outbound.Target {
-				outgoing[j.Target] = struct{}{}
-			}
-		}
-	}
-	for _, i := range pr.Elements {
-		if _, ok := outgoing[i.Id]; !ok {
-			els = append(els, i)
-		}
-	}
-	return els, nil
-}
-
-func getExecutableStartElements(ctx context.Context, engine expression.Engine, pr *model.Process, el *model.Element, testVars *model2.ServerVars) ([]*model.Element, error) {
-	els := make([]*model.Element, 0)
-	for _, el := range pr.Elements {
-		if isStartElement(el.Type) {
-			els = append(els, el)
-		}
-	}
-	return els, nil
 }
 
 func (c *Operations) rollBackLaunch(ctx context.Context, e *model.Execution) {
@@ -1760,7 +1699,7 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 			}
 			newState.Vars = oldState.WorkflowState.Vars
 		} else {
-			if isStartElement(elem.Type) {
+			if element.IsStartElement(elem.Type) {
 				if err := vars.OutputVars(ctx, c.exprEngine, inVars, &newState.Vars, target.outputTransform); err != nil {
 					return fmt.Errorf("transform input variables: %w", err)
 				}
