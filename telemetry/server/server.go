@@ -131,7 +131,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 		panic(err)
 	}
 	time.Sleep(1 * time.Second)
-	l.InfoContext(ctx, "set up telemetry metrics")
+	l.DebugContext(ctx, "set up telemetry metrics")
 	wfStateCounter, err := global_telemetry.Get(ctx).MeterProvider.
 		Meter(
 			"instrumentation/server",
@@ -200,7 +200,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			return fmt.Errorf("failed to get trace consumer info: %w", err)
 		}
 		if inf.NumPending > 0 || inf.NumAckPending > 0 {
-			slog.Info("waiting for trace consumer to drain", "num_pending", inf.NumPending, "num_ack_pending", inf.NumAckPending)
+			slog.Debug("waiting for trace consumer to drain", "num_pending", inf.NumPending, "num_ack_pending", inf.NumAckPending)
 			time.Sleep(1 * time.Second)
 			cancel2()
 			continue

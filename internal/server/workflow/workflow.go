@@ -218,7 +218,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 			return nil, fmt.Errorf("save workflow: %s", wf.Name)
 		}
 		v.Version = append(v.Version, &model.WorkflowVersion{Id: wfID, Sha256: hash, Number: int32(n) + 1}) //nolint:gosec
-		log.Info("workflow version created", keys.WorkflowID, hash)
+		log.DebugContext(ctx, "workflow version created", keys.WorkflowID, hash)
 		return v, nil
 	}); err != nil {
 		return "", fmt.Errorf("update workflow version for: %s", wf.Name)

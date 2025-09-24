@@ -1304,7 +1304,7 @@ func (c *Client) startHeart(ctx context.Context) error {
 
 			}
 			if err := c.heartbeat(ctx); err != nil {
-				c.logger.ErrorContext(ctx, "heartbeat", "error", err)
+				c.logger.WarnContext(ctx, "heartbeat", "error", err)
 			}
 			time.Sleep(HeartBeatInterval)
 		}

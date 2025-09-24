@@ -332,7 +332,6 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 		}
 		startPoints = stp
 	}
-	fmt.Println("startpoints: ", startPoints)
 
 	// Test to see if all variables are present.
 	for _, el := range startPoints {
@@ -647,7 +646,7 @@ func (s *Operations) getWorkflowNameFor(ctx context.Context, processId string) (
 func (s *Operations) createExecution(ctx context.Context, execution *model.Execution) (*model.Execution, error) {
 	executionID := ksuid.New().String()
 	log := logx.FromContext(ctx)
-	log.Info("creating execution", slog.String(keys.ExecutionID, executionID))
+	log.DebugContext(ctx, "creating execution", slog.String(keys.ExecutionID, executionID))
 	execution.ExecutionId = executionID
 	execution.ProcessInstanceId = []string{}
 

@@ -773,7 +773,6 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.WorkflowState, execution *model.Execution, due int64) (bool, int, error) {
 	ns := subj.GetNS(ctx)
 	ctx, log := logx.ContextWith(ctx, "engine.timedExecuteProcessor")
-	slog.Info("timedExecuteProcessor")
 	wf, err := c.workflowOperations.GetWorkflow(ctx, state.WorkflowId)
 	if err != nil {
 		log.Error("get timer proto workflow", "error", err)

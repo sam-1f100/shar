@@ -63,7 +63,7 @@ var shutdownOnce sync.Once
 
 // Shutdown gracefully shuts down the SHAR API server
 func (s *Listener) Shutdown() {
-	slog.Info("stopping shar api listener")
+	slog.Debug("stopping shar api listener")
 	shutdownOnce.Do(func() {
 		s.subs.Range(func(key, _ any) bool {
 			sub := key.(*nats.Subscription)
@@ -73,7 +73,7 @@ func (s *Listener) Shutdown() {
 			}
 			return true
 		})
-		slog.Info("shar api listener stopped")
+		slog.Debug("shar api listener stopped")
 	})
 }
 
@@ -113,7 +113,7 @@ func (s *Listener) StartListening() error {
 		}
 	}
 
-	slog.Info("listener started")
+	slog.Debug("listener started")
 	return nil
 }
 
@@ -211,7 +211,7 @@ func listen[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery
 		}
 		ctx, log := logx.NatsMessageLoggingEntrypoint(ctx, "server", msg.Header)
 		ctx = subj.SetNS(ctx, msg.Header.Get(header.SharNamespace))
-		log.Info("received message", "subject", msg.Subject)
+		log.DebugContext(ctx, "received message", "subject", msg.Subject)
 		for _, i := range receiveApiMiddleware {
 			var err error
 			ctx, err = i(ctx, common.NewNatsMsgWrapper(msg))

@@ -136,7 +136,7 @@ func GetServers(sharConcurrency int, apiAuth authz.APIFunc, authN authn.Check, o
 		ssvr = inProcessSharServer(sharConcurrency, apiAuth, authN, nHost, nPort, defaults.showSplash, defaults.noRecovery)
 	}
 
-	slog.Info("Setup completed", "nats port", nPort)
+	slog.Debug("Setup completed", "nats port", nPort)
 	return ssvr, nsvr, nil
 }
 
@@ -270,7 +270,7 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 		if ssvr.Ready() {
 			break
 		}
-		slog.Info("waiting for shar")
+		slog.Debug("waiting for shar")
 		time.Sleep(500 * time.Millisecond)
 	}
 	return ssvr
@@ -333,10 +333,10 @@ func (natserver *NatsServer) Listen() error {
 	natsOptions.Host = natserver.host
 	natsOptions.Port = natserver.port
 
-	slog.Info("NATS starting")
+	slog.Debug("NATS starting")
 	natsSvr, actualNatsPort := tryStartingNats(natsOptions, natserver.port, 1)
 
-	slog.Info("NATS started")
+	slog.Info("NATS started", "address", natsSvr.Addr().String(), "port", actualNatsPort)
 
 	natserver.port = actualNatsPort
 	natserver.nsvr = natsSvr

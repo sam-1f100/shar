@@ -174,7 +174,7 @@ func (s *Server) Listen() error {
 			}
 			close(errs)
 		}()
-		slog.Info("shar grpc health started")
+		slog.Debug("shar grpc health started")
 	} else {
 		// Create private health server
 		s.healthService.SetStatus(grpcHealth.HealthCheckResponse_NOT_SERVING)
@@ -217,7 +217,7 @@ func (s *Server) Shutdown() {
 
 	if s.serverOptions.HealthServiceEnabled {
 		s.grpcServer.GracefulStop()
-		slog.Info("shar grpc health stopped")
+		slog.Debug("shar grpc health stopped")
 	}
 }
 

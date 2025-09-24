@@ -111,7 +111,7 @@ func NewIntegration(trace bool, packageName string, spanExporter server2.Exporte
 
 	slog.SetDefault(global_telemetry.DefaultLogger(ctx, true))
 
-	slog.InfoContext(ctx, "Starting integration tests")
+	slog.InfoContext(ctx, "Starting integration tests", "package", packageName)
 	i := &Integration{}
 
 	i.WithTrace = trace
@@ -422,7 +422,7 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 // Teardown - resposible for shutting down the integration test framework.
 func (s *Integration) Teardown() {
 	ctx := context.Background()
-	slog.InfoContext(ctx, "Tearing down test")
+	slog.DebugContext(ctx, "Tearing down test")
 	if s.WithTrace {
 		s.traceSub.Close()
 	}
