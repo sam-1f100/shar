@@ -8,9 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
@@ -46,21 +44,10 @@ func TestErrorScenario3(t *testing.T) {
 		panic(err)
 	}
 
-	js, err := tst.GetJetstream()
-	require.NoError(t, err)
-	cctx, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execComplete", func(state *model.WorkflowState, vars model.Vars) error {
+	tst.RegisterExecutionComplete(t, func(state *model.WorkflowState, vars model.Vars) error {
 		close(d.finished)
 		return nil
 	})
-	assert.NoError(t, err)
-	defer func() {
-		err := watch.RemoveExecutionComplete(ctx, js, "WORKFLOW", "execComplete", cctx)
-		if err != nil {
-			panic(err)
-		}
-	}()
-	err = cl.RegisterProcessComplete("Process_162flm2", d.processEnd)
-	require.NoError(t, err)
 
 	// Listen for service tasks and process completion events
 	err = cl.Listen(ctx)
@@ -91,8 +78,4 @@ func (d *testErrorScenario3Def) mayFail3(ctx context.Context, client task.JobCli
 func (d *testErrorScenario3Def) fixSituation(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Handled")
 	return model.NewVars(), nil
-}
-
-func (d *testErrorScenario3Def) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	close(d.finished)
 }
