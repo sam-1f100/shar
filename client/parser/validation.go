@@ -345,8 +345,17 @@ func staticAnalyze(ctx context.Context, eng expression.Engine, wf *model.Workflo
 			if pr, ok := wf.Process[spc.Execute]; ok {
 				for _, el := range pr.Elements {
 					if _, ok := startElementIds[el.Id]; ok {
-						if err := validateInputVariables(ctx, eng, el.InputTransform, varMap[el.Id], el.Id); err != nil {
-							return fmt.Errorf("validate input variables: %w", err)
+						// First test the input variables into the subprocess element.
+						if err := validateInputVariables(ctx, eng, spc.InputTransform, varMap[spc.Id], spc.Id); err != nil {
+							return fmt.Errorf("validate subprocess \"%s\" input variables: %w", spc.Id, err)
+						}
+						startVars := make([]string, 0, len(spc.InputTransform))
+						for v := range spc.InputTransform {
+							startVars = append(startVars, v)
+						}
+						// Then test the input variables into the start element.
+						if err := validateInputVariables(ctx, eng, el.InputTransform, [][]string{startVars}, el.Id); err != nil {
+							return fmt.Errorf("validate subprocess \"%s\"start event input variables: %w", spc.Execute, err)
 						}
 					}
 				}
