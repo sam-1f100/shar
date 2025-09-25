@@ -13,7 +13,7 @@ import (
 )
 
 // AddOrUpdateExecutionComplete - adds a durable consumer for the execution complete subject.
-func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, fn func(state *model.WorkflowState) error) (jetstream.ConsumeContext, error) { // nolint:ireturn
+func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, fn func(state *model.WorkflowState, vars model.Vars) error) (jetstream.ConsumeContext, error) { // nolint:ireturn
 	consumer, err := js.CreateOrUpdateConsumer(ctx, stream, jetstream.ConsumerConfig{
 		Name:          durableName,
 		Durable:       durableName,
@@ -28,7 +28,11 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, s
 		if err := proto.Unmarshal(msg.Data(), state); err != nil {
 			return
 		}
-		if err := fn(state); err != nil {
+		vars := model.NewVars()
+		if err := vars.Decode(ctx, state.Vars); err != nil {
+			panic(err)
+		}
+		if err := fn(state, vars); err != nil {
 			slog.Error("error processing execution complete: " + err.Error())
 		}
 		if err := msg.Ack(); err != nil {

@@ -266,6 +266,7 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 			panic(fmt.Errorf("server listen: %w", err))
 		}
 	}()
+
 	for {
 		if ssvr.Ready() {
 			break

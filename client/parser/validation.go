@@ -323,46 +323,37 @@ func staticAnalyze(ctx context.Context, eng expression.Engine, wf *model.Workflo
 	for _, st := range nav.Start {
 		startElementIds[st.Id] = struct{}{}
 	}
-	//subProcessCalls := make([]*model.Element, 0)
+	subProcessCalls := make([]*model.Element, 0)
 	// Scan each element for undefined variables
 	for _, pr := range wf.Process {
 		for _, el := range pr.Elements {
-			//if el.Type == element.CallActivity || el.Type == element.SubProcess {
-			//	subProcessCalls = append(subProcessCalls, el)
-			//}
+			if el.Type == element.CallActivity || el.Type == element.SubProcess {
+				subProcessCalls = append(subProcessCalls, el)
+			}
 			if _, ok := startElementIds[el.Id]; !ok {
-				for _, inputVar := range el.InputTransform {
-					v, err := eng.GetVariables(ctx, inputVar)
-					if err != nil {
-						return fmt.Errorf("get expression variables for \"%s\": %w", inputVar, err)
-					}
-					expectedVars := varMap[el.Id]
-					for _, vm := range expectedVars {
-						for _, vr := range v {
-							if !slices.Contains(vm, vr.Name) {
-								return fmt.Errorf("A path to \"%s\" does not provide variable \"%s\"", el.Id, vr.Name)
-							}
+				if err := validateInputVariables(ctx, eng, el.InputTransform, varMap[el.Id], el.Id); err != nil {
+					return fmt.Errorf("validate input variables: %w", err)
+				}
+			}
+		}
+	}
+
+	// Validate on-page subprocess calls
+	for _, spc := range subProcessCalls {
+		if spc.Type == element.CallActivity || spc.Type == element.SubProcess {
+			// Validate the variables if the function is on this page
+			if pr, ok := wf.Process[spc.Execute]; ok {
+				for _, el := range pr.Elements {
+					if _, ok := startElementIds[el.Id]; ok {
+						if err := validateInputVariables(ctx, eng, el.InputTransform, varMap[el.Id], el.Id); err != nil {
+							return fmt.Errorf("validate input variables: %w", err)
 						}
 					}
 				}
 			}
 		}
 	}
-	/*
-		// Validate on-page subprocess calls
-		for _, spc := range subProcessCalls {
-			if spc.Type == element.CallActivity {
-				vars := varMap[spc.Id]
-				// TODO: Validate the variables
-				fmt.Sprint(vars)
-			}
-			if spc.Type == element.SubProcess {
-				vars := varMap[spc.Id]
-				// TODO: Validate the variables
-				fmt.Sprint(vars)
-			}
-		}
-	*/
+
 	return nil
 }
 
@@ -386,4 +377,22 @@ func walkElementVariables(ctx context.Context, nav *Navigable, el *model.Element
 	for _, o := range nav.Outgoing[el.Id] {
 		walkElementVariables(ctx, nav, o, varMap, pv, visited)
 	}
+}
+
+func validateInputVariables(ctx context.Context, eng expression.Engine, inputs map[string]string, varMap [][]string, elementId string) error {
+	for _, inputVar := range inputs {
+		v, err := eng.GetVariables(ctx, inputVar)
+		if err != nil {
+			return fmt.Errorf("get expression variables for \"%s\": %w", inputVar, err)
+		}
+		expectedVars := varMap
+		for _, vm := range expectedVars {
+			for _, vr := range v {
+				if !slices.Contains(vm, vr.Name) {
+					return fmt.Errorf("A path to \"%s\" does not provide variable \"%s\"", elementId, vr.Name)
+				}
+			}
+		}
+	}
+	return nil
 }

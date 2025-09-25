@@ -194,7 +194,7 @@ func (s *Server) Listen() error {
 	if s.serverOptions.HealthServiceEnabled {
 		s.healthService.SetStatus(grpcHealth.HealthCheckResponse_SERVING)
 	}
-
+	slog.InfoContext(ctx, "SHAR server started", "version", version2.Version)
 	// Log or exit
 	select {
 	case err := <-errs:

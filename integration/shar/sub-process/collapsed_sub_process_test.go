@@ -84,7 +84,7 @@ func (d *testColSimpleHandlerDef) task2(ctx context.Context, jc task.JobClient, 
 	ctx, span := jc.CreateTraceSpan(ctx, "integrationSimple")
 	defer span.End()
 	log := jc.Logger()
-	log.WarnContext(ctx, "An example log message from the Integration Simple task handler")
+	log.DebugContext(ctx, "An example log message from the Integration Simple task handler")
 	taskInput, err := vars.GetInt64("taskInput")
 	require.NoError(d.t, err)
 	vars.SetInt64("taskOutput", taskInput+3)

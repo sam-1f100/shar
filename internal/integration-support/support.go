@@ -111,7 +111,7 @@ func NewIntegration(trace bool, packageName string, spanExporter server2.Exporte
 
 	slog.SetDefault(global_telemetry.DefaultLogger(ctx, true))
 
-	slog.InfoContext(ctx, "Starting integration tests", "package", packageName)
+	slog.DebugContext(ctx, "Starting integration tests", "package", packageName)
 	i := &Integration{}
 
 	i.WithTrace = trace
@@ -700,7 +700,7 @@ func (w *ExecutionWatch) Close(ctx context.Context) {
 }
 
 // RegisterExecutionComplete registers a callback for execution complete events.
-func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState) error) (*ExecutionWatch, error) {
+func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error) (*ExecutionWatch, error) {
 	js, err := s.GetJetstream()
 	if err != nil {
 		t.Fatalf("failed to get jetstream: %v", err)

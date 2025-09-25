@@ -48,7 +48,7 @@ func TestErrorScenario3(t *testing.T) {
 
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
-	cctx, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execComplete", func(state *model.WorkflowState) error {
+	cctx, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execComplete", func(state *model.WorkflowState, vars model.Vars) error {
 		close(d.finished)
 		return nil
 	})
