@@ -269,7 +269,7 @@ func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.No
 	if errXML != nil {
 		parseErrors(bpmnDoc, wf, errXML, errs)
 	}
-	for _, boundaryEvent := range prXML.SelectElements("//bpmn:boundaryEvent") {
+	for _, boundaryEvent := range prXML.SelectElements("./bpmn:boundaryEvent") {
 		els := make(map[string]*model.Element)
 		common.IndexProcessElements(pr.Elements, els)
 		if err := parseBoundaryEvent(bpmnDoc, boundaryEvent, pr, els); err != nil {

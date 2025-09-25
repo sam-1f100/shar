@@ -1,0 +1,83 @@
+package error
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/workflow"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+
+	"github.com/segmentio/ksuid"
+	"github.com/stretchr/testify/require"
+	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/model"
+)
+
+func TestErrorScenario1(t *testing.T) {
+	// Create a starting context
+	ctx, span := tst.CreateContext(context.Background(), t)
+	defer span.End()
+
+	// Dial shar
+	ns := ksuid.New().String()
+	cl := client.New(client.WithNamespace(ns))
+	err := cl.Dial(ctx, tst.NatsURL)
+	require.NoError(t, err)
+
+	d := &testErrorScenario1Def{finished: make(chan struct{}), t: t}
+
+	// Register service tasks
+	_, err = support.RegisterTaskYamlFile(ctx, cl, "canerror.yaml", d.mayFail3)
+	require.NoError(t, err)
+	_, err = support.RegisterTaskYamlFile(ctx, cl, "haserrored.yaml", d.fixSituation)
+	require.NoError(t, err)
+
+	// Load BPMN workflow
+	b, err := os.ReadFile("../../../testdata/ErrorScenario1.bpmn")
+	require.NoError(t, err)
+	if _, err := cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ErrorScenario3", WorkflowBPMN: b}); err != nil {
+		panic(err)
+	}
+
+	w := tst.RegisterExecutionComplete(t, func(state *model.WorkflowState, vars model.Vars) error {
+		close(d.finished)
+		return nil
+
+	})
+	defer w.Close(t)
+
+	// Listen for service tasks and process completion events
+	err = cl.Listen(ctx)
+	require.NoError(t, err)
+
+	// Launch the workflow
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_162flm2"})
+	require.NoError(t, err)
+
+	// wait for the workflow to complete
+	support.WaitForChan(t, d.finished, support.DefaultWait)
+	tst.AssertCleanKV(ns, t, 60*time.Second)
+}
+
+type testErrorScenario1Def struct {
+	finished chan struct{}
+	t        *testing.T
+}
+
+// A "Hello World" service task
+func (d *testErrorScenario1Def) mayFail3(ctx context.Context, client task.JobClient, _ model.Vars) (model.Vars, error) { // nolint:ireturn
+	logger := client.Logger()
+	logger.Info("service task call completed successfully")
+	return nil, &workflow.Error{Code: "501", WrappedError: errors.New("things went badly")}
+}
+
+// A "Hello World" service task
+func (d *testErrorScenario1Def) fixSituation(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+	fmt.Println("Handled")
+	return model.NewVars(), nil
+}

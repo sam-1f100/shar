@@ -7,6 +7,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client"
 	task2 "gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/client/taskutil"
@@ -688,26 +689,25 @@ func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key s
 
 // ExecutionWatch contains the context and jetstream for watching execution complete events.
 type ExecutionWatch struct {
-	cctx jetstream.ConsumeContext
-	js   jetstream.JetStream
+	consumeContext jetstream.ConsumeContext
+	js             jetstream.JetStream
+	name           string
 }
 
 // Close shuts down the execution watch.
-func (w *ExecutionWatch) Close(ctx context.Context) {
-	if err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", "execWatch", w.cctx); err != nil {
-		panic(err)
-	}
+func (w *ExecutionWatch) Close(t *testing.T) {
+	ctx := context.Background()
+	err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", w.name, w.consumeContext)
+	require.NoError(t, err, "failed to remove execution complete watch")
 }
 
 // RegisterExecutionComplete registers a callback for execution complete events.
-func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error) (*ExecutionWatch, error) {
+func (s *Integration) RegisterExecutionComplete(t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error) *ExecutionWatch {
+	ctx := context.Background()
 	js, err := s.GetJetstream()
-	if err != nil {
-		t.Fatalf("failed to get jetstream: %v", err)
-	}
-	cctx, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execWatch", fn)
-	if err != nil {
-		return nil, fmt.Errorf("failed to register execution complete: %w", err)
-	}
-	return &ExecutionWatch{cctx: cctx, js: js}, nil
+	name := ksuid.New().String()
+	require.NoError(t, err, "failed to get jetstream")
+	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", name, fn)
+	require.NoError(t, err, "failed to add execution complete watch")
+	return &ExecutionWatch{consumeContext: consumeContext, js: js, name: name}
 }

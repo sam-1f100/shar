@@ -355,7 +355,7 @@ func staticAnalyze(ctx context.Context, eng expression.Engine, wf *model.Workflo
 						}
 						// Then test the input variables into the start element.
 						if err := validateInputVariables(ctx, eng, el.InputTransform, [][]string{startVars}, el.Id); err != nil {
-							return fmt.Errorf("validate subprocess \"%s\"start event input variables: %w", spc.Execute, err)
+							return fmt.Errorf("validate subprocess \"%s\"start event input variables from \"%s\": %w", spc.Execute, spc.Id, err)
 						}
 					}
 				}

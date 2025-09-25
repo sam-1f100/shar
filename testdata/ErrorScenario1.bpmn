@@ -2,15 +2,36 @@
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_154h7xt" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.34.0" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.7.0">
   <bpmn:process id="Process_162flm2" isExecutable="true">
     <bpmn:startEvent id="StartEvent_1">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=10" target="PassedVal" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
       <bpmn:outgoing>Flow_13l0rtu</bpmn:outgoing>
     </bpmn:startEvent>
     <bpmn:subProcess id="Activity_0rclt6z">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:input source="=PassedVal" target="procVal" />
+          <zeebe:output source="=exitVal" target="newVal" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_13l0rtu</bpmn:incoming>
       <bpmn:outgoing>Flow_08oiq3w</bpmn:outgoing>
       <bpmn:startEvent id="Event_1xkbad0">
+        <bpmn:extensionElements>
+          <zeebe:ioMapping>
+            <zeebe:output source="=procVal" target="innerVal" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
         <bpmn:outgoing>Flow_07aroxe</bpmn:outgoing>
       </bpmn:startEvent>
       <bpmn:endEvent id="Event_0fsc29j">
+        <bpmn:extensionElements>
+          <zeebe:ioMapping>
+            <zeebe:output source="=innerVal" target="exitVal" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
         <bpmn:incoming>Flow_0n47v6j</bpmn:incoming>
       </bpmn:endEvent>
       <bpmn:sequenceFlow id="Flow_07aroxe" sourceRef="Event_1xkbad0" targetRef="Activity_1k0irb2" />
@@ -41,6 +62,11 @@
     </bpmn:subProcess>
     <bpmn:sequenceFlow id="Flow_13l0rtu" sourceRef="StartEvent_1" targetRef="Activity_0rclt6z" />
     <bpmn:endEvent id="Event_1mk6mbz">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=newVal" target="outputVal" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_08oiq3w</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_08oiq3w" sourceRef="Activity_0rclt6z" targetRef="Event_1mk6mbz" />
@@ -50,9 +76,6 @@
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_162flm2">
       <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
         <dc:Bounds x="182" y="162" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Event_1mk6mbz_di" bpmnElement="Event_1mk6mbz">
-        <dc:Bounds x="662" y="162" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Activity_0rclt6z_di" bpmnElement="Activity_0rclt6z" isExpanded="true">
         <dc:Bounds x="260" y="80" width="350" height="300" />
@@ -93,6 +116,9 @@
         <di:waypoint x="480" y="310" />
         <di:waypoint x="522" y="310" />
       </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Event_1mk6mbz_di" bpmnElement="Event_1mk6mbz">
+        <dc:Bounds x="662" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_13l0rtu_di" bpmnElement="Flow_13l0rtu">
         <di:waypoint x="218" y="180" />
         <di:waypoint x="260" y="180" />

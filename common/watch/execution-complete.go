@@ -24,6 +24,12 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, s
 		return nil, fmt.Errorf("create/update execution complete consumer: %w", err)
 	}
 	consumeContext, err := consumer.Consume(func(msg jetstream.Msg) {
+		defer func() {
+			err := msg.Ack()
+			if err != nil {
+				slog.Error("error acking execution complete: " + err.Error())
+			}
+		}()
 		state := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), state); err != nil {
 			return
@@ -34,9 +40,6 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, s
 		}
 		if err := fn(state, vars); err != nil {
 			slog.Error("error processing execution complete: " + err.Error())
-		}
-		if err := msg.Ack(); err != nil {
-			panic(err)
 		}
 	})
 	if err != nil {
