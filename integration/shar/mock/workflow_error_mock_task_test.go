@@ -32,8 +32,12 @@ func TestWorkflowErrorMockTask(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_mock_task_test.yaml", nil)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+
+	tst.RegisterExecutionComplete(t, ns, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
+		close(d.finished)
+		assert.Equal(d.t, "101", state.Error.Code)
+		return nil
+	})
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow-mock-task.bpmn")
@@ -59,9 +63,4 @@ func TestWorkflowErrorMockTask(t *testing.T) {
 type testWorkflowErrorMockTaskHandlerDef struct {
 	t        *testing.T
 	finished chan struct{}
-}
-
-func (d *testWorkflowErrorMockTaskHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	close(d.finished)
-	assert.Equal(d.t, "101", wfError.Code)
 }
