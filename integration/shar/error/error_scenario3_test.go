@@ -48,13 +48,7 @@ func TestErrorScenario3(t *testing.T) {
 
 	exec := new(string)
 
-	tst.RegisterExecutionComplete(t, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
-		if *exec != state.ExecutionId {
-
-			fmt.Println("***Wrong Execution" + state.ExecutionId)
-		}
-		fmt.Println("***Close Called")
-		fmt.Printf("%+v\n", state)
+	tst.RegisterExecutionComplete(t, ns, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
 		close(d.finished)
 		return nil
 	})

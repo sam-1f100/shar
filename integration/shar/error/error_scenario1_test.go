@@ -44,7 +44,7 @@ func TestErrorScenario1(t *testing.T) {
 		panic(err)
 	}
 	execId := new(string)
-	w := tst.RegisterExecutionComplete(t, "TestErrorScenario1", true, func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterExecutionComplete(t, ns, "TestErrorScenario1", true, func(state *model.WorkflowState, vars model.Vars) error {
 		if *execId != state.ExecutionId {
 			fmt.Println("wrong execution")
 		}
