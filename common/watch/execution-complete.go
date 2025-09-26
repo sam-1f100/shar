@@ -13,12 +13,13 @@ import (
 )
 
 // AddOrUpdateExecutionComplete - adds a durable consumer for the execution complete subject.
-func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, fn func(state *model.WorkflowState, vars model.Vars) error) (jetstream.ConsumeContext, error) { // nolint:ireturn
+func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, memoryStorage bool, fn func(state *model.WorkflowState, vars model.Vars) error) (jetstream.ConsumeContext, error) { // nolint:ireturn
 	consumer, err := js.CreateOrUpdateConsumer(ctx, stream, jetstream.ConsumerConfig{
 		Name:          durableName,
 		Durable:       durableName,
 		Description:   "A durable consumer for the execution complete subject",
 		FilterSubject: subj.NS(messages.WorkflowExecutionComplete, "*"),
+		MemoryStorage: memoryStorage,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create/update execution complete consumer: %w", err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client"
 	task2 "gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/client/taskutil"
@@ -702,12 +701,11 @@ func (w *ExecutionWatch) Close(t *testing.T) {
 }
 
 // RegisterExecutionComplete registers a callback for execution complete events.
-func (s *Integration) RegisterExecutionComplete(t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error) *ExecutionWatch {
+func (s *Integration) RegisterExecutionComplete(t *testing.T, name string, memoryStorage bool, fn func(state *model.WorkflowState, vars model.Vars) error) *ExecutionWatch {
 	ctx := context.Background()
 	js, err := s.GetJetstream()
-	name := ksuid.New().String()
 	require.NoError(t, err, "failed to get jetstream")
-	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", name, fn)
+	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", name, memoryStorage, fn)
 	require.NoError(t, err, "failed to add execution complete watch")
 	return &ExecutionWatch{consumeContext: consumeContext, js: js, name: name}
 }

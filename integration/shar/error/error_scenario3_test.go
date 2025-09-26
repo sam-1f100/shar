@@ -46,7 +46,7 @@ func TestErrorScenario3(t *testing.T) {
 		panic(err)
 	}
 
-	tst.RegisterExecutionComplete(t, func(state *model.WorkflowState, vars model.Vars) error {
+	tst.RegisterExecutionComplete(t, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
 		fmt.Println("***Close Called")
 		fmt.Printf("%+v\n", state)
 		close(d.finished)

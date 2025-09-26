@@ -43,11 +43,13 @@ func TestErrorScenario1(t *testing.T) {
 	if _, err := cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ErrorScenario3", WorkflowBPMN: b}); err != nil {
 		panic(err)
 	}
-
-	w := tst.RegisterExecutionComplete(t, func(state *model.WorkflowState, vars model.Vars) error {
+	execId := new(string)
+	w := tst.RegisterExecutionComplete(t, "TestErrorScenario1", true, func(state *model.WorkflowState, vars model.Vars) error {
+		if *execId != state.ExecutionId {
+			fmt.Println("wrong execution")
+		}
 		close(d.finished)
 		return nil
-
 	})
 	defer w.Close(t)
 
@@ -56,7 +58,8 @@ func TestErrorScenario1(t *testing.T) {
 	require.NoError(t, err)
 
 	// Launch the workflow
-	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_162flm2"})
+	*execId, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_162flm2"})
+
 	require.NoError(t, err)
 
 	// wait for the workflow to complete
