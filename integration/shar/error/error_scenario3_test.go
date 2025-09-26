@@ -46,7 +46,13 @@ func TestErrorScenario3(t *testing.T) {
 		panic(err)
 	}
 
+	exec := new(string)
+
 	tst.RegisterExecutionComplete(t, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
+		if *exec != state.ExecutionId {
+
+			fmt.Println("***Wrong Execution" + state.ExecutionId)
+		}
 		fmt.Println("***Close Called")
 		fmt.Printf("%+v\n", state)
 		close(d.finished)
@@ -58,7 +64,7 @@ func TestErrorScenario3(t *testing.T) {
 	require.NoError(t, err)
 
 	// Launch the workflow
-	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_162flm2"})
+	*exec, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_162flm2"})
 	require.NoError(t, err)
 
 	// wait for the workflow to complete
