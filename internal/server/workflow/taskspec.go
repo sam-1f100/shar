@@ -212,9 +212,9 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 	vers := &model.TaskSpecVersions{}
 	if err := common.UpdateObj(ctx, nsKVs.WfTaskSpecVer, spec.Metadata.Type, vers, func(v *model.TaskSpecVersions) (*model.TaskSpecVersions, error) {
 		v.Id = append(v.Id, uid)
-		sub := subj.NS(messages.WorkflowSystemTaskCreate, ns)
+		sub := messages.WorkflowSystemTaskCreate
 		if len(v.Id) == 0 {
-			sub = subj.NS(messages.WorkflowSystemTaskUpdate, ns)
+			sub = messages.WorkflowSystemTaskUpdate
 		}
 		msg := nats.NewMsg(sub)
 		b, err := proto.Marshal(spec)

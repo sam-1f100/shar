@@ -5,6 +5,11 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+
 	"github.com/antchfx/xmlquery"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
@@ -13,10 +18,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"golang.org/x/exp/slices"
-	"io"
-	"os"
-	"strconv"
-	"strings"
 
 	"github.com/relvacode/iso8601"
 )
@@ -58,7 +59,6 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		}
 		msgXML := bpmnDoc.SelectElements("//bpmn:message")
 		errXML := bpmnDoc.SelectElements("//bpmn:error")
-		pr.Id = prXML.SelectAttr("id")
 		if err := parseProcess(bpmnDoc, wf, prXML, pr, msgXML, errXML, msgs, errs); err != nil {
 			return nil, fmt.Errorf("parse process: %w", err)
 		}
@@ -102,6 +102,11 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 	}
 	wf.GzipSource = compressed
 	wf.Name = name
+
+	if err := staticAnalyze(ctx, &expression.ExprEngine{}, wf); err != nil {
+		return nil, fmt.Errorf("static analysis failed: %w", err)
+	}
+
 	return wf, nil
 }
 
@@ -186,7 +191,7 @@ func processElements(elesById map[string]*model.Element) error {
 }
 
 func traverse(ele *model.Element, elesById map[string]*model.Element, visitedElements map[string]visitedElement, ec elementContext, elementHandler elementHandler) error {
-	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent {
+	if ele.Type == element.EndEvent || ele.Type == element.CompensateEndEvent || ele.Type == element.ErrorEndEvent {
 		return nil
 	}
 	if visited, alreadyVisited := visitedElements[ele.Id]; alreadyVisited && visited.elementType != element.Gateway { //handle cycles
@@ -248,11 +253,13 @@ func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error 
 }
 
 func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.Node, pr *model.Process, msgXML []*xmlquery.Node, errXML []*xmlquery.Node, msgs map[string]string, errs map[string]string) error {
+	pr.Id = prXML.SelectAttr("id")
 	if msgXML != nil {
 		if err := parseMessages(bpmnDoc, wf, msgXML, msgs); err != nil {
 			return fmt.Errorf("parse messages: %w", err)
 		}
 	}
+	pr.Executable = prXML.SelectAttr("isExecutable") == "true"
 	for _, processElement := range prXML.SelectElements("*") {
 		if err := parseElements(bpmnDoc, wf, pr, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("failed to parse elements: %w", err)
@@ -262,7 +269,7 @@ func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.No
 	if errXML != nil {
 		parseErrors(bpmnDoc, wf, errXML, errs)
 	}
-	for _, boundaryEvent := range prXML.SelectElements("//bpmn:boundaryEvent") {
+	for _, boundaryEvent := range prXML.SelectElements("./bpmn:boundaryEvent") {
 		els := make(map[string]*model.Element)
 		common.IndexProcessElements(pr.Elements, els)
 		if err := parseBoundaryEvent(bpmnDoc, boundaryEvent, pr, els); err != nil {
@@ -363,11 +370,11 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 		case "intermediateThrowEvent":
 			parseIntermediateThrowEvent(processElement, el)
 		case "startEvent":
-			if err := parseStartEvent(processElement, el, msgs, pr.Id, wf); err != nil {
+			if err := parseStartEvent(processElement, el, msgs, errs, pr.Id, wf); err != nil {
 				return fmt.Errorf("parse start event: %w", err)
 			}
 		case "endEvent":
-			if err := parseEndEvent(processElement, el); err != nil {
+			if err := parseEndEvent(doc, processElement, el); err != nil {
 				return fmt.Errorf("parse end event: %w", err)
 			}
 		case "exclusiveGateway":
@@ -399,10 +406,14 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 	return nil
 }
 
-func parseEndEvent(i *xmlquery.Node, el *model.Element) error {
+func parseEndEvent(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) error {
 	el.Type = element.EndEvent
 	if compRef := i.SelectElement("//bpmn:compensateEventDefinition/@id"); compRef != nil {
 		el.Type = element.CompensateEndEvent
+	}
+	if errRef := i.SelectElement("//bpmn:errorEventDefinition/@id"); errRef != nil {
+		el.Type = element.ErrorEndEvent
+		parseElementErrors(doc, i, el)
 	}
 	return nil
 }
@@ -419,7 +430,7 @@ func parseIntermediateThrowEvent(i *xmlquery.Node, el *model.Element) {
 	}
 }
 
-func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string, processId string, wf *model.Workflow) error {
+func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string, errs map[string]string, processId string, wf *model.Workflow) error {
 	if def := n.SelectElement("bpmn:timerEventDefinition"); def != nil {
 		timeCycle := def.SelectElement("bpmn:timeCycle/text()")
 		timeDate := def.SelectElement("bpmn:timeDate/text()")
@@ -465,6 +476,9 @@ func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string
 		el.Msg = messageName
 		el.Type = element.StartEvent
 		addReceiverForMessage(wf.MessageReceivers, wf.Name, messageName, &model.MessageReceiver{Id: n.SelectAttr("id"), ProcessIdToStart: processId})
+	}
+	if def := n.SelectElement("bpmn:errorEventDefinition"); def != nil {
+		el.Type = element.ErrorStartEvent
 	}
 	return nil
 }
@@ -639,12 +653,15 @@ func getCorrelation(messages []*model.Element, msg string) (string, error) {
 func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, el *model.Element, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
 	if i.Data == "subProcess" {
 		pr := &model.Process{
-			Elements: make([]*model.Element, 0),
+			Executable: false,
+			SubProcess: true,
+			Elements:   make([]*model.Element, 0),
 		}
 		if err := parseProcess(doc, wf, i, pr, nil, nil, msgs, errs); err != nil {
 			return fmt.Errorf("parse process: %w", err)
 		}
-		el.Process = pr
+		wf.Process[pr.Id] = pr
+		el.Execute = pr.Id
 	}
 	return nil
 }

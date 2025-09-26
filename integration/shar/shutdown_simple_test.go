@@ -3,11 +3,12 @@ package intTest
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 
@@ -56,8 +57,8 @@ func TestShutdownSimple(t *testing.T) {
 	stopwatch := time.Now()
 	cl.Shutdown()
 	assert.Greater(t, time.Since(stopwatch), time.Millisecond*2500)
-	// support.WaitForChan(t, d.finished, 20*time.Second)
-	tst.AssertCleanKV(ns, t, 120*time.Second)
+	// support.WaitForChan(t, d.finished, support.DefaultWait)
+	tst.AssertCleanKV(ns, t, integration_support.DefaultWait)
 }
 
 type testShutdownHandlerDef struct {

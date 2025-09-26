@@ -59,7 +59,7 @@ func TestParallelGateway(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0ljss15", Vars: newVars})
 	require.NoError(t, err)
 
-	support.WaitForChan(t, g.finished, 20*time.Second)
+	support.WaitForChan(t, g.finished, support.DefaultWait)
 	assert.True(t, g.stg1)
 	assert.True(t, g.stg2)
 	assert.True(t, g.stg3)
@@ -117,7 +117,7 @@ func TestParallelJoiningGateway(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	support.WaitForChan(t, g.finished, 20*time.Second)
+	support.WaitForChan(t, g.finished, support.DefaultWait)
 	assert.True(t, g.stg1)
 	assert.True(t, g.stg2)
 	assert.True(t, g.stg3)
@@ -190,7 +190,7 @@ func TestParallelJoiningGatewayWithDelay(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	support.WaitForChan(t, g.finished, 20*time.Second)
+	support.WaitForChan(t, g.finished, support.DefaultWait)
 	assert.True(t, g.stg1)
 	assert.True(t, g.stg2)
 	assert.True(t, g.stg3)

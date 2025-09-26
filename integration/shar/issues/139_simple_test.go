@@ -54,8 +54,8 @@ func TestSimple139(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 	require.NoError(t, err)
 
-	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, support.DefaultWait)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }

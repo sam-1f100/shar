@@ -34,6 +34,7 @@ streams:
         - WORKFLOW.*.State.Log.*
         - WORKFLOW.*.Message
         - WORKFLOW.*.State.Process.Complete
+        - WORKFLOW.*.State.Process.Abort
         - WORKFLOW.*.State.Process.Compensate
         - WORKFLOW.*.State.Process.Execute
         - WORKFLOW.*.State.Process.Terminated.*
@@ -55,6 +56,14 @@ streams:
           ack_policy: 0
           ack_wait: 30s
           filter_subject: WORKFLOW.*.State.Job.Abort.*
+          max_ack_pending: 65535
+      - nats-config:
+          durable_name: ProcessAbortConsumer
+          description: Abort process message queue
+          deliver_policy: 0
+          ack_policy: 0
+          ack_wait: 30s
+          filter_subject: WORKFLOW.*.State.Process.Abort
           max_ack_pending: 65535
       - nats-config:
           durable_name: GeneralAbortConsumer

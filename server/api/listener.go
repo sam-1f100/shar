@@ -11,6 +11,7 @@ import (
 
 	version2 "github.com/hashicorp/go-version"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/middleware"
@@ -62,7 +63,7 @@ var shutdownOnce sync.Once
 
 // Shutdown gracefully shuts down the SHAR API server
 func (s *Listener) Shutdown() {
-	slog.Info("stopping shar api listener")
+	slog.Debug("stopping shar api listener")
 	shutdownOnce.Do(func() {
 		s.subs.Range(func(key, _ any) bool {
 			sub := key.(*nats.Subscription)
@@ -72,7 +73,7 @@ func (s *Listener) Shutdown() {
 			}
 			return true
 		})
-		slog.Info("shar api listener stopped")
+		slog.Debug("shar api listener stopped")
 	})
 }
 
@@ -94,7 +95,7 @@ func RegisterEndpointFn[Req proto.Message, Res proto.Message](l *Listener, name 
 }
 
 // RegisterEndpointStreamingFn define an endpoint with request/ streaming reply behaviour
-func RegisterEndpointStreamingFn[Req proto.Message, Res proto.Message](l *Listener, name string, endpointSubject string, reqBuilderFn func() Req, endpointStreamingFn func(ctx context.Context, req Req, res chan<- Res, errs chan<- error)) {
+func RegisterEndpointStreamingFn[Req proto.Message, Res proto.Message](l *Listener, name string, endpointSubject string, reqBuilderFn func() Req, endpointStreamingFn func(ctx context.Context, req Req) <-chan data.Result[Res]) {
 	l.endpointDefs = append(l.endpointDefs, endpointDef{
 		name:            name,
 		endpointSubject: endpointSubject,
@@ -112,7 +113,7 @@ func (s *Listener) StartListening() error {
 		}
 	}
 
-	slog.Info("listener started")
+	slog.Debug("listener started")
 	return nil
 }
 
@@ -120,7 +121,7 @@ func (s *Listener) StartListening() error {
 // It executes the provided function to process the request and send the response messages.
 // The function runs in a separate goroutine that continuously listens for return messages and error messages, and publishes them to the reply inbox.
 // the function exits when an error or cancellation occurs.
-func ListenReturnStream[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery bool, subList *sync.Map, subject string, receiveAPIMiddleware []middleware.Receive, req T, fn func(ctx context.Context, req T, res chan<- U, errs chan<- error)) error {
+func ListenReturnStream[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery bool, subList *sync.Map, subject string, receiveAPIMiddleware []middleware.Receive, req T, fn func(ctx context.Context, req T) <-chan data.Result[U]) error {
 	sub, err := common.StreamingReplyServer(con, subject, func(msg *nats.Msg, retMsgs chan *nats.Msg, retErrs chan error) {
 		if msg.Subject != messages.APIGetVersionInfo {
 			callerVersion, err := version2.NewVersion(msg.Header.Get(header.NatsCompatHeader))
@@ -157,7 +158,7 @@ func ListenReturnStream[T proto.Message, U proto.Message](con common.NatsConn, p
 	return nil
 }
 
-func callAPIReturnStream[T proto.Message, U proto.Message](ctx context.Context, panicRecovery bool, container T, msg *nats.Msg, res chan<- *nats.Msg, errs chan<- error, fn func(ctx context.Context, req T, res chan<- U, errs chan<- error)) error {
+func callAPIReturnStream[T proto.Message, U proto.Message](ctx context.Context, panicRecovery bool, container T, msg *nats.Msg, res chan<- *nats.Msg, errs chan<- error, fn func(ctx context.Context, req T) <-chan data.Result[U]) error {
 	if panicRecovery {
 		defer recoverAPIpanic(msg)
 	}
@@ -170,31 +171,27 @@ func callAPIReturnStream[T proto.Message, U proto.Message](ctx context.Context, 
 		return errors2.ErrWorkflowFatal{Err: fmt.Errorf("decode context value from NATS message for API call: %w", err)}
 	}
 	ctx = context.WithValue(ctx, ctxkey.APIFunc, msg.Subject)
-	iRes := make(chan U)
-	iErrs := make(chan error, 1)
-	go func() {
-		fn(ctx, container, iRes, iErrs)
-		close(iErrs)
-	}()
-	for {
-		select {
-		case e := <-iErrs:
-			if e != nil {
-				svrErr := errors.New(string(apiError(codes.Internal, e.Error())))
-				errs <- svrErr
-			}
-			return e
-		case r := <-iRes:
-			b, err := proto.Marshal(r)
-			if err != nil {
-				// TODO: DEAL WITH WORKFLOW FATAL
-				return fmt.Errorf("marshal streaming result: %w", err)
-			}
-			retMsg := nats.NewMsg("return")
-			retMsg.Data = b
-			res <- retMsg
+
+	resultChan := fn(ctx, container)
+
+	for result := range resultChan {
+		if result.Err != nil {
+			svrErr := errors.New(string(apiError(codes.Internal, result.Err.Error())))
+			errs <- svrErr
+			return result.Err
 		}
+
+		b, err := proto.Marshal(result.Value)
+		if err != nil {
+			// TODO: DEAL WITH WORKFLOW FATAL
+			return fmt.Errorf("marshal streaming result: %w", err)
+		}
+		retMsg := nats.NewMsg("return")
+		retMsg.Data = b
+		res <- retMsg
 	}
+
+	return nil
 }
 
 func listen[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery bool, subList *sync.Map, subject string, receiveApiMiddleware []middleware.Receive, req T, fn func(ctx context.Context, req T) (U, error)) error {
@@ -214,7 +211,7 @@ func listen[T proto.Message, U proto.Message](con common.NatsConn, panicRecovery
 		}
 		ctx, log := logx.NatsMessageLoggingEntrypoint(ctx, "server", msg.Header)
 		ctx = subj.SetNS(ctx, msg.Header.Get(header.SharNamespace))
-		log.Info("received message", "subject", msg.Subject)
+		log.DebugContext(ctx, "received message", "subject", msg.Subject)
 		for _, i := range receiveApiMiddleware {
 			var err error
 			ctx, err = i(ctx, common.NewNatsMsgWrapper(msg))

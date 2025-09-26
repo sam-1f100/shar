@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 )
@@ -13,6 +14,7 @@ var tst *support.Integration
 type Empty struct{}
 
 func TestMain(m *testing.M) {
+	startTime := time.Now()
 	packageNameStruct := Empty{}
 
 	packageName := support.GetPackageName(packageNameStruct)
@@ -23,8 +25,12 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 	defer func() {
+		tearDownStartTime := time.Now()
 		tst.Teardown()
-		fmt.Printf("\033[1;36m%s\033[0m", "> end tests for "+packageName+"\n")
+		tearDownDuration := time.Since(tearDownStartTime)
+		packageTestDuration := time.Since(startTime)
+
+		fmt.Printf("\033[1;36m%s\033[0m", ">"+fmt.Sprintf("test duration: %s, teardown duration: %s", packageTestDuration, tearDownDuration)+" end tests for "+packageName+"\n")
 		os.Exit(code)
 	}()
 }
