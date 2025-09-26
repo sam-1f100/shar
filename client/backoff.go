@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"log/slog"
 	"math"
 	"strconv"
 	"strings"
 	"time"
+
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -71,7 +72,7 @@ func (c *Client) backoff(ctx context.Context, msg jetstream.Msg) error {
 		case model.RetryErrorAction_ThrowWorkflowError:
 			trackingID := common.TrackingID(state.Id).ID()
 			res := &model.HandleWorkflowErrorResponse{}
-			req := &model.HandleWorkflowErrorRequest{TrackingId: trackingID, ErrorCode: retryBehaviour.DefaultExceeded.ErrorCode, Vars: []byte{}}
+			req := &model.HandleWorkflowErrorRequest{TrackingId: trackingID, ErrorCode: retryBehaviour.DefaultExceeded.ErrorCode, Vars: []byte{}, Source: model.WorkflowErrorSource_retryFramework}
 			if err2 := api2.Call(ctx, c.txCon, messages.APIHandleWorkflowError, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err2 != nil {
 				// TODO: This isn't right.  If this call fails it assumes it is handled!
 				reterr := fmt.Errorf("retry workflow error handle: %w", err2)

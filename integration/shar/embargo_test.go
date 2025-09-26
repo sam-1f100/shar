@@ -2,19 +2,19 @@ package intTest
 
 import (
 	"context"
+	"os"
+	"testing"
+	"time"
+
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"os"
-	"testing"
-	"time"
 )
 
 func TestEmbargo(t *testing.T) {
-	t.Parallel()
 	ns := ksuid.New().String()
 
 	// Create a starting context
@@ -49,7 +49,7 @@ func TestEmbargo(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0cxoltv"})
 	require.NoError(t, err)
 
-	support.WaitForChan(t, finished, 20*time.Second)
+	support.WaitForChan(t, finished, support.DefaultWait)
 	d := time.Duration(time.Now().UnixNano() - sw)
 	assert.Equal(t, 2, int(d.Seconds()))
 	tst.AssertCleanKV(ns, t, 60*time.Second)

@@ -3,7 +3,7 @@ package cache
 import (
 	"fmt"
 
-	"github.com/dgraph-io/ristretto"
+	"github.com/dgraph-io/ristretto/v2"
 )
 
 // Backend defines interface for a Backend

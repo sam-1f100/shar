@@ -3,18 +3,17 @@ package simple
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"log/slog"
 	"os"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -54,8 +53,8 @@ func TestSimpleProcessStatus(t *testing.T) {
 
 	d.execId <- executionId
 
-	support.WaitForChan(t, d.finished, 20*time.Second)
-	tst.AssertCleanKV(ns, t, 120*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
+	tst.AssertCleanKV(ns, t, support.DefaultWait)
 }
 
 type testSimpleProcessStatsHandlerDef struct {

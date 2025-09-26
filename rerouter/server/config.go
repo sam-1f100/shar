@@ -3,16 +3,17 @@ package server
 import (
 	"context"
 	"fmt"
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/prototransform"
-	"gitlab.com/shar-workflow/shar/model"
-	"google.golang.org/protobuf/proto"
 	"log/slog"
 	"maps"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/prototransform"
+	"gitlab.com/shar-workflow/shar/model"
+	"google.golang.org/protobuf/proto"
 )
 
 // TransformConfig represents a configuration for managing message transformations and model mappings.
@@ -237,6 +238,8 @@ func (t *Transform) Execute(ctx context.Context, msg jetstream.Msg) *nats.Msg {
 			}
 		case ProcessInstanceHeader:
 			part = []rune(piHeaders[string(i.StringParam)])
+		default:
+			slog.Error("unknown transform type", slog.Int("pos", pos), slog.String("input", msg.Subject()))
 		}
 		if len(part) == 0 {
 			slog.Error("creating subject part", slog.String("output", t.Output.Subject), slog.Int("pos", pos), slog.String("input", msg.Subject()))

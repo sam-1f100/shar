@@ -21,11 +21,11 @@ import (
 
 func TestBankAccountCompensation(t *testing.T) {
 	t.Parallel()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
@@ -44,8 +44,21 @@ func TestBankAccountCompensation(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "compensateRecipient.yaml", d.compensateRecipient)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("BankTransfer", d.processEnd)
+	excom, err := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState) error {
+		var err error
+		vars := model.NewVars()
+		err = vars.Decode(ctx, state.Vars)
+		assert.NoError(t, err)
+		d.finalPayeeBalance, err = vars.GetFloat64("finalAccountBalance")
+		require.NoError(d.t, err)
+		d.finalRecipientBalance, err = vars.GetFloat64("finalRecipientAccountBalance")
+		require.NoError(d.t, err)
+		assert.Equal(d.t, 2, vars.Len())
+		close(d.finished)
+		return nil
+	})
 	require.NoError(t, err)
+	defer excom.Close(ctx)
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/bankTransfer.bpmn")
@@ -68,8 +81,8 @@ func TestBankAccountCompensation(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
 
-	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, support.DefaultWait)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	assert.Equal(t, 125.0, d.finalPayeeBalance)
@@ -100,9 +113,21 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "compensateRecipient.yaml", d.compensateRecipient)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("BankTransfer", d.processEnd)
+	excom, err := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState) error {
+		var err error
+		vars := model.NewVars()
+		err = vars.Decode(ctx, state.Vars)
+		assert.NoError(t, err)
+		d.finalPayeeBalance, err = vars.GetFloat64("finalAccountBalance")
+		require.NoError(d.t, err)
+		d.finalRecipientBalance, err = vars.GetFloat64("finalRecipientAccountBalance")
+		require.NoError(d.t, err)
+		assert.Equal(d.t, 2, vars.Len())
+		close(d.finished)
+		return nil
+	})
 	require.NoError(t, err)
-
+	defer excom.Close(ctx)
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/bankTransfer.bpmn")
 	require.NoError(t, err)
@@ -124,8 +149,8 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "BankTransfer", Vars: launchVars})
 	require.NoError(t, err)
 
-	//support.WaitForChan(t, d.trackingReceived, 20*time.Second)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	//support.WaitForChan(t, d.trackingReceived, support.DefaultWait)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	assert.Equal(t, 118.5, d.finalPayeeBalance)
@@ -175,13 +200,4 @@ func (d *testBankAccount) compensatePayee(_ context.Context, c task.JobClient, v
 	require.NoError(d.t, err)
 	vars.SetFloat64("payeeAccountBalance", balance+amount)
 	return vars, nil
-}
-func (d *testBankAccount) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
-	var err error
-	d.finalPayeeBalance, err = vars.GetFloat64("finalAccountBalance")
-	require.NoError(d.t, err)
-	d.finalRecipientBalance, err = vars.GetFloat64("finalRecipientAccountBalance")
-	require.NoError(d.t, err)
-	assert.Equal(d.t, 2, vars.Len())
-	close(d.finished)
 }

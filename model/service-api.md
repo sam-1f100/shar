@@ -64,6 +64,8 @@
 | elements | Element | Elements describes each state in the state machine. |  -  |
 | Id | string | Id - the id of the process . |   |
 | metadata | Metadata | Metadata created by SHAR to describe process behavior. |  -  |
+| subProcess | bool | SubProcess flag identifies sub-processes and prevents direct launch. |   |
+| executable | bool | Executable flag indicates that this process can be started by the engine. |   |
 ### Element
 
 | name | type | description | validation |
@@ -75,7 +77,6 @@
 | execute | string | Execute - describes the execution parameter,  This is used for different purposes depending on the type. |   |
 | outbound | Targets | Outbound - a number of possible transitions to other state machine state elements.s |  -  |
 | compensateWith | string | CompensateWith defines the element used for compensation. |   |
-| process | Process | Process - defines any subprocesses contained within this state machine. |  -  |
 | msg | string | TODO: Document |   |
 | candidates | string | Candidates - used for user related state machine types to define users that may complete the task. |   |
 | candidateGroups | string | CandidateGroups - used for user related state machine types to define groups that may complete a task. |   |
@@ -90,8 +91,9 @@
 | version | string | Version - provides version information about a resource such as a task. |   |
 | retryBehaviour | DefaultTaskRetry | RetryBehaviour - the style and type of retry associated with a service task. |  -  |
 | isForCompensation | bool | IsForCompensation - this element is used for compensation activities. |   |
-| withinGateways | map[string]string | withinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
-| serviceTaskSetName | string | serviceTaskSetName is the unique identifier for a particular service task set |   |
+| withinGateways | map[string]string | WithinGateways contains the convergentGateway element Ids that this particular element is on a branch of |   |
+| serviceTaskSetName | string | ServiceTaskSetName is the unique identifier for a particular service task set |   |
+| callBehavior | CallBehavior | CallBehavior specifies behaviours of a call |  -  |
 ### Targets
 
 | name | type | description | validation |
@@ -212,6 +214,12 @@
 | ThrowWorkflowError | 1 | ThrowWorkflowError - throw a workflow error. |
 | SetVariableValue | 2 | SetVariableValue - set a workflow variable value. |
 | FailWorkflow | 3 | FailWorkflow - exhausting retries will fail the workflow. |
+### CallBehavior
+
+| name | type | description | validation |
+|------|------|-------------|------------|
+| sendAllParentVariables | bool | SendAllParentVariables specifies that parent variables should be sent as-is. |   |
+| returnAllChildVariables | bool | ReturnAllChildVariables specifies that child variables should be returned as-is. |   |
 ### Metadata
 
 | name | type | description | validation |
@@ -437,6 +445,13 @@
 | errorCode | string |  |   |
 | message | string |  |   |
 | vars | bytes |  |   |
+| source | WorkflowErrorSource |  |  enum  |
+### WorkflowErrorSource (Enum)
+
+| name | value | description |
+|------|------|-------------|
+| processJob | 0 |  |
+| retryFramework | 1 |  |
 ### HandleWorkflowErrorResponse
 
 | name | type | description | validation |

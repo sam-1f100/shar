@@ -68,7 +68,7 @@ func TestSimpleHeaders(t *testing.T) {
 	assert.True(t, hasProcessHeader)
 	assert.Equal(t, processHeaderVal, actualProcessHeaderVal)
 
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }

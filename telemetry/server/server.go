@@ -90,8 +90,8 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 	if err := global_telemetry.Setup(ctx, "shar-telemetry"); err != nil {
 		panic(err)
 	}
-	slog := logx.FromContext(ctx)
-	slog.Info("starting telemetry server", "version", VersionTag, "commit", CommitHash, "build date", BuildDate, "environment", cfg.Environment, "host", cfg.HostID)
+	l := logx.FromContext(ctx)
+	l.Info("starting telemetry server", "version", VersionTag, "commit", CommitHash, "build date", BuildDate, "environment", cfg.Environment, "host", cfg.HostID)
 	// Print the details to stdout of the current SHAR telemetry server if splash is enabled:
 	if cfg.SplashEnabled {
 		fmt.Printf(`
@@ -131,7 +131,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 		panic(err)
 	}
 	time.Sleep(1 * time.Second)
-	slog.InfoContext(ctx, "set up telemetry metrics")
+	l.DebugContext(ctx, "set up telemetry metrics")
 	wfStateCounter, err := global_telemetry.Get(ctx).MeterProvider.
 		Meter(
 			"instrumentation/server",
@@ -155,7 +155,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 			metric.WithDescription("how many workflow state messages are active, tagged by action"),
 		)
 	if err != nil {
-		slog.Error("err getting meter provider meter up down counter", "err", err.Error())
+		l.Error("err getting meter provider meter up down counter", "err", err.Error())
 	}
 
 	return &Server{
@@ -194,16 +194,18 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	for {
 		callCtx2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel2()
 		inf, err := con.Info(callCtx2)
 		if err != nil {
+			cancel2()
 			return fmt.Errorf("failed to get trace consumer info: %w", err)
 		}
 		if inf.NumPending > 0 || inf.NumAckPending > 0 {
-			slog.Info("waiting for trace consumer to drain", "num_pending", inf.NumPending, "num_ack_pending", inf.NumAckPending)
+			slog.Debug("waiting for trace consumer to drain", "num_pending", inf.NumPending, "num_ack_pending", inf.NumAckPending)
 			time.Sleep(1 * time.Second)
+			cancel2()
 			continue
 		}
+		cancel2()
 		return nil
 	}
 }
@@ -291,7 +293,7 @@ func (s *Server) workflowTrace(ctx context.Context, log *slog.Logger, msg jetstr
 			}
 			return true, nil
 		}
-	case strings.Contains(msg.Subject(), messages.StateExecutionComplete),
+	case strings.Contains(msg.Subject(), messages.WorkflowExecutionTerminated),
 		strings.Contains(msg.Subject(), messages.StateProcessTerminated):
 
 		endAction := actionFrom(msg.Subject(), endActions)

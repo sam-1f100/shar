@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
@@ -84,6 +85,11 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 func (s *pgHistoryStore) Record(ctx context.Context, ns string, state *model.WorkflowState, action model.ProcessHistoryType) error {
 	id := common.TrackingID(state.Id)
 	trackingId := id.ID()
+	if action == model.ProcessHistoryType_processExecute ||
+		action == model.ProcessHistoryType_processComplete ||
+		action == model.ProcessHistoryType_processAbort {
+		trackingId = state.ProcessInstanceId
+	}
 	e := &model.ProcessHistoryEntry{
 		ItemType:      action,
 		WorkflowState: state,
@@ -169,49 +175,58 @@ func rowToHistoryEntry(row pgx.Rows, index int) (*model.ProcessHistoryEntry, err
 	return ret, nil
 }
 
-func (s *pgHistoryStore) Get(ctx context.Context, ns string, processInstanceID string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	rows, err := s.conn.Query(ctx, `SELECT state FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2`, processInstanceID, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get history items: %w", err)
-		close(errs)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		elem, err := rowToHistoryEntry(rows, 0)
+func (s *pgHistoryStore) Get(ctx context.Context, ns string, processInstanceID string) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		rows, err := s.conn.Query(ctx, `SELECT state FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2`, processInstanceID, ns)
 		if err != nil {
-			errs <- fmt.Errorf("extract history entry: %w", err)
-			close(errs)
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get history items: %w", err)}
 			return
 		}
-		wch <- elem
-	}
+		defer rows.Close()
+		for rows.Next() {
+			elem, err := rowToHistoryEntry(rows, 0)
+			if err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("extract history entry: %w", err)}
+				return
+			}
+			ret <- data.Result[*model.ProcessHistoryEntry]{Value: elem}
+		}
+	}()
+	return ret
 }
-func (s *pgHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	rows, err := s.conn.Query(ctx, `
+func (s *pgHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		rows, err := s.conn.Query(ctx, `
 SELECT state FROM shar_store.history 
 WHERE processinstanceid = $1 AND compensable = true AND compensating = false AND entrytype = $2 AND ns = $3
 ORDER BY timestamp DESC
 `, processInstanceId, model.ProcessHistoryType_jobExecute, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get compensable history items: %w", err)
-		close(errs)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		elem, err := rowToHistoryEntry(rows, 0)
 		if err != nil {
-			errs <- fmt.Errorf("extract history entry: %w", err)
-			close(errs)
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get compensable history items: %w", err)}
 			return
 		}
-		fmt.Println("Compensable:", elem.ItemType, elem.WorkflowState.ElementId, elem.WorkflowState.ProcessInstanceId, elem.WorkflowState.Id)
-		wch <- elem
-	}
+		defer rows.Close()
+		for rows.Next() {
+			elem, err := rowToHistoryEntry(rows, 0)
+			if err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("extract history entry: %w", err)}
+				return
+			}
+			fmt.Println("Compensable:", elem.ItemType, elem.WorkflowState.ElementId, elem.WorkflowState.ProcessInstanceId, elem.WorkflowState.Id)
+			ret <- data.Result[*model.ProcessHistoryEntry]{Value: elem}
+		}
+	}()
+	return ret
 }
-func (s *pgHistoryStore) GetActiveStates(ctx context.Context, ns string, processInstanceId string, result chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	rows, err := s.conn.Query(ctx, `
+func (s *pgHistoryStore) GetActiveStates(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		rows, err := s.conn.Query(ctx, `
 SELECT h1.state 
 FROM shar_store.history h1
 LEFT JOIN shar_store.history h2 ON h1.processinstanceid = h2.processinstanceid 
@@ -227,26 +242,27 @@ WHERE (h1.entrytype = $3 OR h1.entrytype = $4)
 	AND h1.ns = $2
 ORDER BY h1.timestamp DESC;
 `, processInstanceId,
-		ns,
-		model.ProcessHistoryType_activityExecute,
-		model.ProcessHistoryType_jobExecute,
-		model.ProcessHistoryType_activityComplete,
-		model.ProcessHistoryType_activityAbort,
-		model.ProcessHistoryType_jobComplete,
-		model.ProcessHistoryType_jobAbort,
-	)
-	if err != nil {
-		errs <- fmt.Errorf("get history items: %w", err)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		elem, err := rowToHistoryEntry(rows, 0)
+			ns,
+			model.ProcessHistoryType_activityExecute,
+			model.ProcessHistoryType_jobExecute,
+			model.ProcessHistoryType_activityComplete,
+			model.ProcessHistoryType_activityAbort,
+			model.ProcessHistoryType_jobComplete,
+			model.ProcessHistoryType_jobAbort,
+		)
 		if err != nil {
-			errs <- fmt.Errorf("extract history entry: %w", err)
-			close(errs)
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get history items: %w", err)}
 			return
 		}
-		result <- elem
-	}
+		defer rows.Close()
+		for rows.Next() {
+			elem, err := rowToHistoryEntry(rows, 0)
+			if err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("extract history entry: %w", err)}
+				return
+			}
+			ret <- data.Result[*model.ProcessHistoryEntry]{Value: elem}
+		}
+	}()
+	return ret
 }

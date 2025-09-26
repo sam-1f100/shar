@@ -15,6 +15,7 @@ func TestHigherClientVersion(t *testing.T) {
 	natsURL := ns.GetEndPoint()
 	require.NoError(t, err)
 	defer ns.Shutdown()
+	defer ss.Shutdown()
 	go func() {
 		if err := ss.Listen(); err != nil {
 			panic(fmt.Errorf("server listen: %w", err))

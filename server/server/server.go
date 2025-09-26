@@ -174,7 +174,7 @@ func (s *Server) Listen() error {
 			}
 			close(errs)
 		}()
-		slog.Info("shar grpc health started")
+		slog.Debug("shar grpc health started")
 	} else {
 		// Create private health server
 		s.healthService.SetStatus(grpcHealth.HealthCheckResponse_NOT_SERVING)
@@ -194,7 +194,7 @@ func (s *Server) Listen() error {
 	if s.serverOptions.HealthServiceEnabled {
 		s.healthService.SetStatus(grpcHealth.HealthCheckResponse_SERVING)
 	}
-
+	slog.InfoContext(ctx, "SHAR server started", "version", version2.Version)
 	// Log or exit
 	select {
 	case err := <-errs:
@@ -217,7 +217,7 @@ func (s *Server) Shutdown() {
 
 	if s.serverOptions.HealthServiceEnabled {
 		s.grpcServer.GracefulStop()
-		slog.Info("shar grpc health stopped")
+		slog.Debug("shar grpc health stopped")
 	}
 }
 
@@ -262,14 +262,14 @@ func ConnectNats(jetstreamDomain string, natsUrl string, natsConnOptions []nats.
 			return nil, fmt.Errorf("get NATS account information: %w", err)
 		}
 	}
-	store := jetstream.FileStorage
+	st := jetstream.FileStorage
 	if ephemeralStorage {
-		store = jetstream.MemoryStorage
+		st = jetstream.MemoryStorage
 	}
 	return &natz.NatsConnConfiguration{
 		Conn:            conn,
 		TxConn:          txConn,
-		StorageType:     store,
+		StorageType:     st,
 		JetStreamDomain: jetstreamDomain,
 	}, nil
 }
