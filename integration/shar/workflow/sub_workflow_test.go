@@ -51,7 +51,7 @@ func GTestSubWorkflow(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SubWorkflowDemo", WorkflowBPMN: w2})
 	require.NoError(t, err)
 
-	w := tst.RegisterExecutionComplete(t, "SubWorkflowTest", true, func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterExecutionComplete(t, ns, "SubWorkflowTest", true, func(state *model.WorkflowState, vars model.Vars) error {
 		x, err := vars.GetInt64("parentOutVar")
 		require.NoError(d.t, err)
 		assert.Equal(d.t, int64(42), x)

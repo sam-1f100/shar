@@ -89,6 +89,6 @@ func (d *enableDisableWorkflowHandlerDef) processCompleteFn(_ context.Context, _
 	d.finished <- struct{}{}
 }
 
-func simpleTestSvcTaskFn(ctx context.Context, client task.JobClient, vars model.Vars) (model.Vars, error) {
+func simpleTestSvcTaskFn(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	return vars, nil
 }
