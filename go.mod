@@ -6,7 +6,7 @@ require (
 	github.com/antchfx/xmlquery v1.4.4
 	github.com/caarlos0/env/v6 v6.10.1
 	github.com/dgraph-io/badger/v4 v4.8.0
-	github.com/dgraph-io/ristretto v1.0.0
+	github.com/dgraph-io/ristretto v0.2.0
 	github.com/docker/docker v28.4.0+incompatible
 	github.com/docker/go-connections v0.6.0
 	github.com/expr-lang/expr v1.17.6
