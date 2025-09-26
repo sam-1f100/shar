@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -52,23 +51,14 @@ func GTestSubWorkflow(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SubWorkflowDemo", WorkflowBPMN: w2})
 	require.NoError(t, err)
 
-	js, err := tst.GetJetstream()
-	assert.NoError(t, err)
-
-	w, err := watch.AddOrUpdateExecutionComplete(ctx, js, "WORKFLOW", "execComplete", func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterExecutionComplete(t, "SubWorkflowTest", true, func(state *model.WorkflowState, vars model.Vars) error {
 		x, err := vars.GetInt64("parentOutVar")
 		require.NoError(d.t, err)
 		assert.Equal(d.t, int64(42), x)
 		close(d.finished)
 		return nil
 	})
-	assert.NoError(t, err)
-	defer func() {
-		err := watch.RemoveExecutionComplete(ctx, js, "WORKFLOW", "execComplete", w)
-		if err != nil {
-			panic(err)
-		}
-	}()
+	defer w.Close(t)
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
