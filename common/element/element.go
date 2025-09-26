@@ -1,7 +1,6 @@
 package element
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
@@ -64,11 +63,11 @@ func AttachLinkElementOutbounds(el *model.Element, els map[string]*model.Element
 }
 
 // CalculateStartPoints returns the start elements for execution.
-func CalculateStartPoints(ctx context.Context, pr *model.Process) ([]*model.Element, error) {
+func CalculateStartPoints(pr *model.Process) ([]*model.Element, error) {
 	var els []*model.Element
 	switch {
 	case pr.SubProcess:
-		startEls, err := GetExecutableStartElements(ctx, pr)
+		startEls, err := GetExecutableStartElements(pr)
 		if err != nil {
 			return nil, fmt.Errorf("get executable start elements for subprocess: %w", err)
 		}
@@ -76,14 +75,14 @@ func CalculateStartPoints(ctx context.Context, pr *model.Process) ([]*model.Elem
 			els = startEls
 			break
 		}
-		calcStartEls, err := GetCalculatedStartElements(ctx, pr)
+		calcStartEls, err := GetCalculatedStartElements(pr)
 		if err != nil {
 			return nil, fmt.Errorf("get calculated start elements: %w", err)
 		}
 		els = calcStartEls
 
 	default:
-		startEls, err := GetExecutableStartElements(ctx, pr)
+		startEls, err := GetExecutableStartElements(pr)
 		if err != nil {
 			return nil, fmt.Errorf("get executable start elements: %w", err)
 		}
@@ -93,7 +92,7 @@ func CalculateStartPoints(ctx context.Context, pr *model.Process) ([]*model.Elem
 }
 
 // GetCalculatedStartElements returns the inferred start elements for execution.
-func GetCalculatedStartElements(ctx context.Context, pr *model.Process) ([]*model.Element, error) {
+func GetCalculatedStartElements(pr *model.Process) ([]*model.Element, error) {
 	outgoing := make(map[string]struct{})
 	els := make([]*model.Element, 0)
 	for _, i := range pr.Elements {
@@ -112,7 +111,7 @@ func GetCalculatedStartElements(ctx context.Context, pr *model.Process) ([]*mode
 }
 
 // GetExecutableStartElements returns the start elements for execution.
-func GetExecutableStartElements(ctx context.Context, pr *model.Process) ([]*model.Element, error) {
+func GetExecutableStartElements(pr *model.Process) ([]*model.Element, error) {
 	els := make([]*model.Element, 0)
 	for _, el := range pr.Elements {
 		if IsStartElement(el.Type) {
