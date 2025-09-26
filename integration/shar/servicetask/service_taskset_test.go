@@ -10,7 +10,6 @@ import (
 	"gitlab.com/shar-workflow/shar/client/taskutil"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"os"
 	"testing"
 	"time"
@@ -96,9 +95,6 @@ func TestServiceTaskMovedIntoSetIsInvoked(t *testing.T) {
 	ctx := context.Background()
 	ns := ksuid.New().String()
 	bpmn := "../../../testdata/simple-service-task-set-workflow.bpmn"
-
-	trace := tracer.Trace(tst.NatsURL)
-	defer trace.Close()
 
 	serviceTaskNotInSet := "service_task_one_not_yet_in_setv0.1.yaml"
 	svcTaskFn := taskOne

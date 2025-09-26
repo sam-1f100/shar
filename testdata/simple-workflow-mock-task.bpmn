@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_1ghx6ki" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.15.1" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="1.1.0">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_1ghx6ki" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.34.0" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="1.1.0">
   <bpmn:process id="SimpleProcess" name="WorkflowDemo" isExecutable="true">
     <bpmn:startEvent id="StartEvent" name="StartEvent">
       <bpmn:extensionElements>
@@ -27,6 +27,13 @@
       <bpmn:outgoing>Flow_0ot1m1x</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:endEvent id="EndEvent" name="EndEvent">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=processVar" target="processVar" />
+          <zeebe:output source="=carried" target="carried" />
+          <zeebe:output source="=localVar" target="localVar" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_0ot1m1x</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:endEvent id="Event_0bmbose">
@@ -34,6 +41,11 @@
       <bpmn:errorEventDefinition id="ErrorEventDefinition_0iu22ad" errorRef="Error_05nsurw" />
     </bpmn:endEvent>
     <bpmn:boundaryEvent id="Event_0ia4ctv" name="Error" attachedToRef="Step1">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=localVar" target="newVar" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
       <bpmn:outgoing>Flow_1a1anr5</bpmn:outgoing>
       <bpmn:errorEventDefinition id="ErrorEventDefinition_1p685y2" errorRef="Error_05nsurw" />
     </bpmn:boundaryEvent>

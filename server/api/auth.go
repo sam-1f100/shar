@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"log/slog"
+
 	"gitlab.com/shar-workflow/shar/common/authn"
 	"gitlab.com/shar-workflow/shar/common/authz"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
@@ -10,7 +12,6 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
-	"log/slog"
 )
 
 // Auth is a struct with various methods to provide authentication and authorisation capabilities for the api
@@ -130,11 +131,11 @@ func (a *sharAuth) authForNamedWorkflow(ctx context.Context, name string) (conte
 }
 
 func (a *sharAuth) authForWorkflowId(ctx context.Context, workflowId string) (context.Context, error) {
-	workflow, err := a.workflowOperations.GetWorkflow(ctx, workflowId)
+	wf, err := a.workflowOperations.GetWorkflow(ctx, workflowId)
 	if err != nil {
 		return ctx, fmt.Errorf("get workflow for authorization: %w", err)
 	}
-	ctx, auth := a.authorize(ctx, workflow.Name)
+	ctx, auth := a.authorize(ctx, wf.Name)
 	if auth != nil {
 		return ctx, fmt.Errorf("authorize: %w", &errors2.ErrWorkflowFatal{Err: auth})
 	}

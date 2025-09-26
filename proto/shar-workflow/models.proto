@@ -191,6 +191,8 @@ message Process {
   repeated Element elements = 1; // Elements describes each state in the state machine.
   string Id = 2; // Id - the id of the process .
   optional Metadata metadata = 6; // Metadata created by SHAR to describe process behavior.
+  bool subProcess = 7; // SubProcess flag identifies sub-processes and prevents direct launch.
+  bool executable = 8; // Executable flag indicates that this process can be started by the engine.
 }
 
 // WorkflowVersions describes the version history.
@@ -206,6 +208,11 @@ message WorkflowVersion {
   int32 number = 3; // Number - the version number of the workflow
 }
 
+message CallBehavior {
+  bool sendAllParentVariables = 1; // SendAllParentVariables specifies that parent variables should be sent as-is.
+  bool returnAllChildVariables = 2; // ReturnAllChildVariables specifies that child variables should be returned as-is.
+}
+
 // Element describes a single state machine state.
 message Element {
   string id = 1; // Id - the unique identifier for the workflow state machine element.
@@ -215,7 +222,6 @@ message Element {
   string execute = 5;  // Execute - describes the execution parameter,  This is used for different purposes depending on the type.
   Targets outbound = 6; // Outbound - a number of possible transitions to other state machine state elements.s
   optional string compensateWith = 22; // CompensateWith defines the element used for compensation.
-  Process process = 7; // Process - defines any subprocesses contained within this state machine.
   string msg = 8; // TODO: Document
   string candidates = 10; // Candidates - used for user related state machine types to define users that may complete the task.
   string candidateGroups = 11; // CandidateGroups - used for user related state machine types to define groups that may complete a task.
@@ -230,8 +236,9 @@ message Element {
   optional string version = 20; // Version - provides version information about a resource such as a task.
   optional DefaultTaskRetry retryBehaviour = 21; // RetryBehaviour - the style and type of retry associated with a service task.
   bool isForCompensation = 23; // IsForCompensation - this element is used for compensation activities.
-  map<string, string> withinGateways = 24; // withinGateways contains the convergentGateway element Ids that this particular element is on a branch of
-  optional string serviceTaskSetName = 25; // serviceTaskSetName is the unique identifier for a particular service task set
+  map<string, string> withinGateways = 24; // WithinGateways contains the convergentGateway element Ids that this particular element is on a branch of
+  optional string serviceTaskSetName = 25; // ServiceTaskSetName is the unique identifier for a particular service task set
+  optional CallBehavior callBehavior = 26; // CallBehavior specifies behaviours of a call
 }
 
 enum ThreadingType {
@@ -620,11 +627,17 @@ message GetUserTaskResponse {
   bytes vars = 5;
 }
 
+enum WorkflowErrorSource {
+  processJob = 0;
+  retryFramework = 1;
+}
+
 message HandleWorkflowErrorRequest {
   string trackingId = 1;
   string errorCode = 2;
   string message = 3;
   bytes vars = 4;
+  WorkflowErrorSource source = 5;
 }
 
 message HandleWorkflowErrorResponse {

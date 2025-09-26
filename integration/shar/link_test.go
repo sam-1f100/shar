@@ -58,7 +58,7 @@ func TestLink(t *testing.T) {
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0e9etnb"})
 	require.NoError(t, err)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	assert.True(t, d.hitEnd)
 	assert.True(t, d.hitResponse)
 	tst.AssertCleanKV(ns, t, 60*time.Second)

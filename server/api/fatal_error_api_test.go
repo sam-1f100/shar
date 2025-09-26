@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gitlab.com/shar-workflow/shar/common/data"
+	"testing"
+
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
-	"testing"
 )
 
 func TestFatalErrorKeyPrefixBuilderWithAllSegments(t *testing.T) {
@@ -81,17 +82,12 @@ func TestGetFatalErrorValidation(t *testing.T) {
 
 			req := tc.getFatalErrorRequest
 
-			respChan := make(chan *model.FatalError)
-			errChan := make(chan error)
-
 			//when
-			go func() {
-				endpoints.getFatalErrors(ctx, req, respChan, errChan)
-			}()
+			gfe := endpoints.getFatalErrors(ctx, req)
 
-			expectedErr := <-errChan
+			expectedErr := <-gfe
 			//then
-			assert.ErrorContains(t, expectedErr, tc.expectedError)
+			assert.ErrorContains(t, expectedErr.Err, tc.expectedError)
 
 			mockOperations.AssertNotCalled(t, "GetFatalErrors")
 		})
@@ -178,30 +174,30 @@ func TestFatalErrorAuth(t *testing.T) {
 			endpoints := NewEndpoints(mockOperations, nil, nil, mockAuth, nil)
 
 			ctx := context.Background()
-			respCh := make(chan *model.FatalError)
-			errsCh := make(chan error)
 
 			req := testParams.getFatalErrorRequest
 
 			authCtx := testParams.authMethodCallMockFn(mockAuth, ctx, req)
 
 			expectedFatalErr := &model.FatalError{}
-			mockOperations.On("GetFatalErrors", authCtx, fatalErrorKeyPrefixBuilder(req), (chan<- *model.FatalError)(respCh), (chan<- error)(errsCh)).
-				Run(func(args mock.Arguments) {
-					rCh := args.Get(2).(chan<- *model.FatalError)
-					rCh <- expectedFatalErr
+			mockOperations.EXPECT().GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req)).
+				RunAndReturn(func(ctx context.Context, keyPrefix string) <-chan data.Result[*model.FatalError] {
+					ch := make(chan data.Result[*model.FatalError])
+					go func() {
+						defer close(ch)
+						ch <- data.Result[*model.FatalError]{Value: expectedFatalErr}
+					}()
+					return ch
 				})
 
-			go func() {
-				endpoints.getFatalErrors(ctx, req, respCh, errsCh)
-			}()
+			gfe := endpoints.getFatalErrors(ctx, req)
 
-			actualFatalErrResponse := <-respCh
+			actualFatalErrResponse := <-gfe
 
 			mockAuth.AssertExpectations(t)
 			mockOperations.AssertExpectations(t)
 
-			assert.Equal(t, expectedFatalErr, actualFatalErrResponse)
+			assert.Equal(t, expectedFatalErr, actualFatalErrResponse.Value)
 		})
 	}
 }
@@ -252,24 +248,20 @@ func TestReturnsAuthErrorWhenAuthFails(t *testing.T) {
 			endpoints := NewEndpoints(mockOperations, nil, nil, mockAuth, nil)
 
 			ctx := context.Background()
-			respCh := make(chan *model.FatalError)
-			errsCh := make(chan error)
 
 			req := testParams.getFatalErrorRequest
 
 			expectedErr := errors.New("auth error")
 			testParams.authMethodCallMockFn(mockAuth, ctx, req, expectedErr)
 
-			go func() {
-				endpoints.getFatalErrors(ctx, req, respCh, errsCh)
-			}()
+			gfe := endpoints.getFatalErrors(ctx, req)
 
-			actualErrResponse := <-errsCh
+			actualErrResponse := <-gfe
 
 			mockAuth.AssertExpectations(t)
 			mockOperations.AssertNotCalled(t, "GetFatalErrors")
 
-			assert.True(t, errors.Is(actualErrResponse, expectedErr))
+			assert.True(t, errors.Is(actualErrResponse.Err, expectedErr))
 		})
 	}
 }

@@ -136,7 +136,7 @@ func GetServers(sharConcurrency int, apiAuth authz.APIFunc, authN authn.Check, o
 		ssvr = inProcessSharServer(sharConcurrency, apiAuth, authN, nHost, nPort, defaults.showSplash, defaults.noRecovery)
 	}
 
-	slog.Info("Setup completed", "nats port", nPort)
+	slog.Debug("Setup completed", "nats port", nPort)
 	return ssvr, nsvr, nil
 }
 
@@ -234,7 +234,7 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 	if store := os.Getenv("SHAR_HISTORY_STORE"); store != "" && store != "nats" {
 		con := os.Getenv("SHAR_HISTORY_STORE_CONNECTION")
 		if con == "" {
-			con = "postgres://postgres:postgres@localhost:5432/shar_db?sslmode=disable"
+			con = "postgres://shar_user:shar_user@localhost:5432/shar_db?sslmode=disable"
 		}
 		options = append(options, options2.WithHistoryStore(options2.StoreType(store), con))
 	}
@@ -266,11 +266,12 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 			panic(fmt.Errorf("server listen: %w", err))
 		}
 	}()
+
 	for {
 		if ssvr.Ready() {
 			break
 		}
-		slog.Info("waiting for shar")
+		slog.Debug("waiting for shar")
 		time.Sleep(500 * time.Millisecond)
 	}
 	return ssvr
@@ -333,9 +334,10 @@ func (natserver *NatsServer) Listen() error {
 	natsOptions.Host = natserver.host
 	natsOptions.Port = natserver.port
 
+	slog.Debug("NATS starting")
 	natsSvr, actualNatsPort := tryStartingNats(natsOptions, natserver.port, 1)
 
-	slog.Info("NATS started")
+	slog.Info("NATS started", "address", natsSvr.Addr().String(), "port", actualNatsPort)
 
 	natserver.port = actualNatsPort
 	natserver.nsvr = natsSvr
@@ -352,7 +354,7 @@ func tryStartingNats(natsOptions *server.Options, natsPort int, attempt int) (*s
 	//nl := &NatsLogger{}
 	//natsSvr.SetLogger(nl, true, false)
 
-	go natsSvr.Start()
+	natsSvr.Start()
 	if natsSvr.ReadyForConnections(5 * time.Second) {
 		return natsSvr, natsPort
 	} else {
@@ -403,7 +405,7 @@ type containerisedServer struct {
 // Listen will start up the server in a container
 func (cp *containerisedServer) Listen() error {
 	ctx := context.Background()
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+	cntr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: cp.req,
 		Started:          true,
 	})
@@ -412,11 +414,11 @@ func (cp *containerisedServer) Listen() error {
 		return fmt.Errorf("failed to start container for request %+v: %w", cp.req, err)
 	}
 
-	cp.container = container
+	cp.container = cntr
 
 	if len(cp.req.ExposedPorts) > 0 {
 		for _, exposedPort := range cp.req.ExposedPorts {
-			natPort, err := container.MappedPort(ctx, nat.Port(exposedPort))
+			natPort, err := cntr.MappedPort(ctx, nat.Port(exposedPort))
 			if err != nil {
 				return fmt.Errorf("failed to get exposed port %s: %w", exposedPort, err)
 			}

@@ -2,10 +2,11 @@ package parser
 
 import (
 	"fmt"
-	"github.com/antchfx/xmlquery"
-	"gitlab.com/shar-workflow/shar/model"
 	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"gitlab.com/shar-workflow/shar/model"
 )
 
 func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlquery.Node) error {
@@ -96,6 +97,24 @@ func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlqu
 				}
 			}
 
+			// <zeebe:calledElement propagateAllChildVariables="true" propagateAllParentVariables="true" />
+			if e := x.SelectElement("zeebe:calledElement"); e != nil {
+				el.CallBehavior = &model.CallBehavior{}
+				if e := x.SelectElement("zeebe:calledElement/@propagateAllParentVariables"); e != nil {
+					v, err := strconv.ParseBool(e.InnerText())
+					if err != nil {
+						return fmt.Errorf("parse propagateAllParentVariables: %w", err)
+					}
+					el.CallBehavior.SendAllParentVariables = v
+				}
+				if e := x.SelectElement("zeebe:calledElement/@propagateAllChildVariables"); e != nil {
+					v, err := strconv.ParseBool(e.InnerText())
+					if err != nil {
+						return fmt.Errorf("parse propagateAllChildVariables: %w", err)
+					}
+					el.CallBehavior.ReturnAllChildVariables = v
+				}
+			}
 		}
 	case *model.CatchError:
 		if x := i.SelectElement("bpmn:extensionElements"); x != nil {

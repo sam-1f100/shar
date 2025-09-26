@@ -104,7 +104,7 @@ func TestDeprecateExecuting(t *testing.T) {
 	require.ErrorAs(t, err, &inUseError)
 	t.Log(inUseError.Usage.ExecutingProcessInstance)
 	close(d.wait)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
 

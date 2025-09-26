@@ -61,7 +61,7 @@ func TestMessaging(t *testing.T) {
 		return
 	}
 
-	support.WaitForChan(t, handlers.finished, 20*time.Second)
+	support.WaitForChan(t, handlers.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
