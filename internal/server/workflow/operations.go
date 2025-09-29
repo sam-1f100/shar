@@ -326,7 +326,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 	//}
 
 	if startPoints == nil {
-		stp, err := element.CalculateStartPoints(ctx, pr)
+		stp, err := element.CalculateStartPoints(pr)
 		if err != nil {
 			return fmt.Errorf("calculate process start points: %w", err)
 		}
@@ -1631,86 +1631,30 @@ func (s *Operations) GetCompensationOutputVariables(ctx context.Context, process
 // It returns an error if there was an issue retrieving the workflow definition, if the workflow
 // doesn't support the specified error code.
 func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState, errorIfUnhandled bool, source model.WorkflowErrorSource) error {
-	ns := subj.GetNS(ctx)
-	target, wfErr, err := c.locateHandler(ctx, state, errorCode)
+	errHandler, wfErr, err := c.locateHandler(ctx, state, errorCode)
 	if err != nil {
-		if errors2.Is(err, errors.ErrUnhandledWorkflowError) {
-			if errorIfUnhandled {
-				return err
-			}
-			taskDef, err2 := c.GetTaskSpecByUID(ctx, state.ExecuteVersion)
-			if err2 != nil {
-				return fmt.Errorf("get task spec by uid: %w", err2)
-			}
-			fatalBehaviour := model.HandlingStrategy_Pause
-			if taskDef.Behaviour != nil && taskDef.Behaviour.DefaultRetry != nil && taskDef.Behaviour.DefaultRetry.DefaultExceeded != nil {
-				switch taskDef.Behaviour.DefaultRetry.DefaultExceeded.Action {
-				case model.RetryErrorAction_FailWorkflow:
-					fatalBehaviour = model.HandlingStrategy_TearDown
-				}
-			}
-			state.State = model.CancellationState_errored
-			c.signaFatalError(ctx, state, slog.Default(), fatalBehaviour)
-			return &errors.ErrWorkflowFatal{Err: err}
-		}
-		return fmt.Errorf("locate error handler: %w", err)
+		return c.noErrorHandlerFound(ctx, err, errorIfUnhandled, state)
 	}
-	wf, err := c.workflowOperations.GetWorkflow(ctx, target.workflowId)
+	wf, err := c.workflowOperations.GetWorkflow(ctx, errHandler.workflowId)
 	if err != nil {
 		return fmt.Errorf("get workflow definition for handle workflow error: %w", err)
 	}
 
-	process := wf.Process[target.processId]
-	elem := common.SeekElement(wf, target.elementId)
-	fmt.Println("wf", process.Id, elem.Name)
-	fmt.Println("target", target, err)
-	oldPi, err := c.GetProcessInstance(ctx, state.ProcessInstanceId)
-	if err != nil {
-		return fmt.Errorf("get process instance: %w", err)
-	}
-	newState := common.CopyWorkflowState(state)
+	process := wf.Process[errHandler.processId]
+	elem := common.SeekElement(wf, errHandler.elementId)
 
-	if target.processInstanceId == "" {
-		slog.InfoContext(ctx, "workflow process error traversal to ", "elementId", target.elementId)
+	slog.InfoContext(ctx, "handling workflow error", "process.Id", process.Id, "elem.Name", elem.Name, "errHandler", errHandler)
+
+	if isSubProcessErrorHandler(errHandler) {
+		slog.InfoContext(ctx, "workflow process error traversal to ", "elementId", errHandler.elementId)
+		err := c.runProcessErrorHandler(ctx, state, errHandler, process, wf, elem)
 		if err != nil {
-			return fmt.Errorf("get process instance: %w", err)
-		}
-
-		if err := c.launchProcess(ctx, common.TrackingID(state.Id).Pop().Pop(), target.processId, process, wf.Name, target.workflowId, oldPi.ExecutionId, state.Vars, "", "", oldPi.Headers, []*model.Element{elem}); err != nil {
-			return fmt.Errorf("launch process: %w", err)
+			return fmt.Errorf("fun sub process error handler: %w ", err)
 		}
 	} else {
-		slog.InfoContext(ctx, "workflow element error traversal to ", "elementId", target.elementId)
-		newState.Id = common.TrackingID(state.Id).Pop().Pop()
-		newState.WorkflowId = target.workflowId
-		newState.ProcessInstanceId = target.processInstanceId
-		newState.ElementId = target.elementId
-		newState.ProcessId = target.processId
-		newState.ElementType = elem.Type
-		newState.WorkflowName = wf.Name
-		newState.ElementName = elem.Name
-		newState.Error = wfErr
-		newState.State = model.CancellationState_errored
-		if source == model.WorkflowErrorSource_retryFramework {
-			oldState, err := c.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, common.TrackingID(state.Id).ParentID(), model.ProcessHistoryType_activityExecute)
-			if err != nil {
-				return fmt.Errorf("get parent activity history entry: %w", err)
-			}
-			newState.Vars = oldState.WorkflowState.Vars
-		} else {
-			if element.IsStartElement(elem.Type) {
-				if err := vars.OutputVars(ctx, c.exprEngine, inVars, &newState.Vars, target.outputTransform); err != nil {
-					return fmt.Errorf("transform input variables: %w", err)
-				}
-			} else {
-				if err := vars.InputVars(ctx, c.exprEngine, inVars, &newState.Vars, target.outputTransform); err != nil {
-					return fmt.Errorf("transform input variables: %w", err)
-				}
-			}
-		}
-
-		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowTraversalExecute, subj.GetNS(ctx)), newState); err != nil {
-			return fmt.Errorf("publish workflow state: %w", err)
+		err := c.runElementErrorHandler(ctx, errHandler, state, elem, wf, wfErr, source, inVars)
+		if err != nil {
+			return fmt.Errorf("run element error handler: %w ", err)
 		}
 	}
 	// Abort job and activity.
@@ -1718,10 +1662,88 @@ func (c *Operations) HandleWorkflowError(ctx context.Context, errorCode string, 
 		return fmt.Errorf("abort job: %w", err)
 	}
 	// Abort the current process instance if we are not starting a new one.
-	if err := c.AbortProcess(ctx, state, target.processInstanceId); err != nil {
+	if err := c.AbortProcess(ctx, state, errHandler.processInstanceId); err != nil {
 		return fmt.Errorf("abort process: %w", err)
 	}
 	return nil
+}
+
+func (c *Operations) noErrorHandlerFound(ctx context.Context, err error, errorIfUnhandled bool, state *model.WorkflowState) error {
+	if errors2.Is(err, errors.ErrUnhandledWorkflowError) {
+		if errorIfUnhandled {
+			return err
+		}
+		taskDef, err2 := c.GetTaskSpecByUID(ctx, state.ExecuteVersion)
+		if err2 != nil {
+			return fmt.Errorf("get task spec by uid: %w", err2)
+		}
+		handlingStrategy := model.HandlingStrategy_Pause
+		if taskDef.Behaviour != nil && taskDef.Behaviour.DefaultRetry != nil && taskDef.Behaviour.DefaultRetry.DefaultExceeded != nil {
+			switch taskDef.Behaviour.DefaultRetry.DefaultExceeded.Action {
+			case model.RetryErrorAction_FailWorkflow:
+				handlingStrategy = model.HandlingStrategy_TearDown
+			}
+		}
+		state.State = model.CancellationState_errored
+		c.signaFatalError(ctx, state, slog.Default(), handlingStrategy)
+		return &errors.ErrWorkflowFatal{Err: err}
+	}
+	return fmt.Errorf("locate error handler: %w", err)
+}
+
+func (c *Operations) runProcessErrorHandler(ctx context.Context, state *model.WorkflowState, errHandler *errorHandler, process *model.Process, wf *model.Workflow, elem *model.Element) error {
+	oldPi, err := c.GetProcessInstance(ctx, state.ProcessInstanceId)
+	if err != nil {
+		return fmt.Errorf("get process instance: %w", err)
+	}
+
+	if err := c.launchProcess(ctx, common.TrackingID(state.Id).Pop().Pop(), errHandler.processId, process, wf.Name, errHandler.workflowId, oldPi.ExecutionId, state.Vars, "", "", oldPi.Headers, []*model.Element{elem}); err != nil {
+		return fmt.Errorf("launch process: %w", err)
+	}
+	return nil
+}
+
+func (c *Operations) runElementErrorHandler(ctx context.Context, errHandler *errorHandler, state *model.WorkflowState, elem *model.Element, wf *model.Workflow, wfErr *model.Error, source model.WorkflowErrorSource, inVars []byte) error {
+	slog.InfoContext(ctx, "workflow element error traversal to ", "elementId", errHandler.elementId)
+
+	newState := common.CopyWorkflowState(state)
+	newState.Id = common.TrackingID(state.Id).Pop().Pop()
+	newState.WorkflowId = errHandler.workflowId
+	newState.ProcessInstanceId = errHandler.processInstanceId
+	newState.ElementId = errHandler.elementId
+	newState.ProcessId = errHandler.processId
+	newState.ElementType = elem.Type
+	newState.WorkflowName = wf.Name
+	newState.ElementName = elem.Name
+	newState.Error = wfErr
+	newState.State = model.CancellationState_errored
+	if source == model.WorkflowErrorSource_retryFramework {
+		ns := subj.GetNS(ctx)
+		oldState, err := c.historyOperations.GetItem(ctx, ns, state.ProcessInstanceId, common.TrackingID(state.Id).ParentID(), model.ProcessHistoryType_activityExecute)
+		if err != nil {
+			return fmt.Errorf("get parent activity history entry: %w", err)
+		}
+		newState.Vars = oldState.WorkflowState.Vars
+	} else {
+		if element.IsStartElement(elem.Type) {
+			if err := vars.OutputVars(ctx, c.exprEngine, inVars, &newState.Vars, errHandler.outputTransform); err != nil {
+				return fmt.Errorf("transform input variables: %w", err)
+			}
+		} else {
+			if err := vars.InputVars(ctx, c.exprEngine, inVars, &newState.Vars, errHandler.outputTransform); err != nil {
+				return fmt.Errorf("transform input variables: %w", err)
+			}
+		}
+	}
+
+	if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowTraversalExecute, subj.GetNS(ctx)), newState); err != nil {
+		return fmt.Errorf("publish workflow state: %w", err)
+	}
+	return nil
+}
+
+func isSubProcessErrorHandler(errHandler *errorHandler) bool {
+	return errHandler.processInstanceId == ""
 }
 
 // GetFatalErrors queries the fatal error KV with a key prefix of the format <workflowName>.<executionId>.<processInstanceId>.
@@ -1924,7 +1946,7 @@ func (s *Operations) DeleteFatalError(ctx context.Context, state *model.Workflow
 	return nil
 }
 
-type stateInfo struct {
+type activityInfo struct {
 	workflow          *model.Workflow
 	process           *model.Process
 	element           *model.Element
@@ -1933,7 +1955,7 @@ type stateInfo struct {
 	processInstanceID string
 }
 
-type jumpTarget struct {
+type errorHandler struct {
 	workflowId        string
 	processId         string
 	elementId         string
@@ -1941,87 +1963,53 @@ type jumpTarget struct {
 	outputTransform   map[string]string
 }
 
-func (c *Operations) locateHandler(ctx context.Context, state *model.WorkflowState, code string) (*jumpTarget, *model.Error, error) {
-	var wfErr *model.Error
-	exec, err := c.GetExecution(ctx, state.ExecutionId)
+func (c *Operations) locateHandler(ctx context.Context, state *model.WorkflowState, code string) (*errorHandler, *model.Error, error) {
+	activityInfos, err := c.findPotentialErrorHandlingActivities(ctx, state)
 	if err != nil {
-		return nil, nil, fmt.Errorf("get execution: %w", err)
-	}
-	//currentProcessInstance := exec.ProcessInstanceId
-	var pid = state.ProcessInstanceId
-	var activity []stateInfo
-	ids := slices.Clone(state.Id)
-	for _, id := range ids {
-		if id == exec.ExecutionId {
-			continue // Ignore execution id
-		}
-		if slices.Contains(exec.ProcessInstanceId, id) {
-			pid = id
-		}
-		historyJe, err := c.historyOperations.GetItem(ctx, subj.GetNS(ctx), pid, id, model.ProcessHistoryType_jobExecute)
-		if errors2.Is(err, jetstream.ErrKeyNotFound) {
-			continue
-		} else if err != nil {
-			return nil, nil, fmt.Errorf("get history item: %w", err)
-		}
-		idState := historyJe.WorkflowState
-		workflow, err := c.workflowOperations.GetWorkflow(ctx, idState.WorkflowId)
-		if err != nil {
-			return nil, nil, fmt.Errorf("get workflow: %w", err)
-		}
-		process := workflow.Process[idState.ProcessId]
-		elem := common.SeekElement(workflow, idState.ElementId)
-		activity = append(activity, stateInfo{
-			workflowID:        idState.WorkflowId,
-			processInstanceID: idState.ProcessInstanceId,
-			workflow:          workflow,
-			process:           process,
-			element:           elem,
-			state:             idState,
-		})
+		return nil, nil, fmt.Errorf("finding potential error handling activities: %w", err)
 	}
 
-	slices.Reverse(activity)
+	var wfErr *model.Error
 
-	for _, v := range activity {
+	for _, activInfo := range activityInfos {
 
 		// check if the error code is defined in the workflow
 		// if not then nothing inside this workflow can handle the error
 		var errorId string
-		workflowErrors := v.workflow.Errors
-		if !slices.ContainsFunc(workflowErrors, func(i *model.Error) bool {
-			errorId = i.Id
-			wfErr = i
-			return i.Code == code
+		workflowErrors := activInfo.workflow.Errors
+		if !slices.ContainsFunc(workflowErrors, func(error *model.Error) bool {
+			errorId = error.Id
+			wfErr = error
+			return code == error.Code
 		}) {
 			continue
 		}
 		// check if the error is defined in the element
-		var errorTarget *model.CatchError
-		for _, i := range v.element.Errors {
-			if i.ErrorId == errorId {
-				errorTarget = i
+		var elementErrorTarget *model.CatchError
+		for _, elementErr := range activInfo.element.Errors {
+			if elementErr.ErrorId == errorId {
+				elementErrorTarget = elementErr
 				break
 			}
 		}
-		if errorTarget != nil {
-			return &jumpTarget{
-				workflowId:        v.workflowID,
-				processId:         v.process.Id,
-				elementId:         errorTarget.Target,
-				processInstanceId: v.processInstanceID,
-				outputTransform:   errorTarget.OutputTransform,
+		if elementErrorTarget != nil {
+			return &errorHandler{
+				workflowId:        activInfo.workflowID,
+				processId:         activInfo.process.Id,
+				elementId:         elementErrorTarget.Target,
+				processInstanceId: activInfo.processInstanceID,
+				outputTransform:   elementErrorTarget.OutputTransform,
 			}, wfErr, nil
 		}
 
 		// Handled by a subprocess
-		for _, pr := range v.workflow.Process {
+		for _, pr := range activInfo.workflow.Process {
 			if pr.SubProcess {
 				for _, el := range pr.Elements {
 					if el.Type == element.ErrorStartEvent && el.Error.Code == code {
 						fmt.Println(el.Id)
-						return &jumpTarget{
-							workflowId:      v.workflowID,
+						return &errorHandler{
+							workflowId:      activInfo.workflowID,
 							processId:       pr.Id,
 							elementId:       el.Id,
 							outputTransform: el.OutputTransform,
@@ -2034,6 +2022,49 @@ func (c *Operations) locateHandler(ctx context.Context, state *model.WorkflowSta
 
 	// Unhandled
 	return nil, nil, fmt.Errorf("no error handler found for error code %s: %w", code, errors.ErrUnhandledWorkflowError)
+}
+
+func (c *Operations) findPotentialErrorHandlingActivities(ctx context.Context, state *model.WorkflowState) ([]activityInfo, error) {
+	exec, err := c.GetExecution(ctx, state.ExecutionId)
+	if err != nil {
+		return nil, fmt.Errorf("get execution: %w", err)
+	}
+	var pid = state.ProcessInstanceId
+	ids := slices.Clone(state.Id)
+	var activityInfos []activityInfo
+
+	for _, id := range ids {
+		if id == exec.ExecutionId {
+			continue // Ignore execution id
+		}
+		if slices.Contains(exec.ProcessInstanceId, id) {
+			pid = id
+		}
+		historyJe, err := c.historyOperations.GetItem(ctx, subj.GetNS(ctx), pid, id, model.ProcessHistoryType_jobExecute)
+		if errors2.Is(err, jetstream.ErrKeyNotFound) {
+			continue
+		} else if err != nil {
+			return nil, fmt.Errorf("get history item: %w", err)
+		}
+		idState := historyJe.WorkflowState
+		workflow, err := c.workflowOperations.GetWorkflow(ctx, idState.WorkflowId)
+		if err != nil {
+			return nil, fmt.Errorf("get workflow: %w", err)
+		}
+		process := workflow.Process[idState.ProcessId]
+		elem := common.SeekElement(workflow, idState.ElementId)
+		activityInfos = append(activityInfos, activityInfo{
+			workflowID:        idState.WorkflowId,
+			processInstanceID: idState.ProcessInstanceId,
+			workflow:          workflow,
+			process:           process,
+			element:           elem,
+			state:             idState,
+		})
+	}
+
+	slices.Reverse(activityInfos)
+	return activityInfos, nil
 }
 
 func (c *Operations) abortJob(ctx context.Context, state *model.WorkflowState) error {
