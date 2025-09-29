@@ -16,7 +16,7 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 )
 
-func GTestSubWorkflow(t *testing.T) {
+func TestSubWorkflow(t *testing.T) {
 
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
