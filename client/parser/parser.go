@@ -660,7 +660,7 @@ func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, 
 		if err := parseProcess(doc, wf, i, sp, nil, nil, msgs, errs); err != nil {
 			return fmt.Errorf("parse process: %w", err)
 		}
-		sp.Id = pr.Id + "." + sp.Id
+		sp.Id = pr.Id + "__" + sp.Id
 		wf.Process[sp.Id] = sp
 		el.Execute = sp.Id
 	}
