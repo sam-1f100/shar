@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
 	"gitlab.com/shar-workflow/shar/common/subj"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"time"
 )
 
 // ErrIndexNotReady indicates that an operation cannot be completed because the index is not ready.
@@ -65,9 +66,8 @@ func WithLockDuration(d time.Duration) OpenUserTaskOpts {
 }
 
 // ListUserTasks lists tasks for the matching query or for the current user if query is nil.
-func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) (chan UserTaskInstance, chan error) {
-	ret := make(chan UserTaskInstance, 1)
-	retErr := make(chan error, 1)
+func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) ([]UserTaskInstance, error) {
+	ret := make([]UserTaskInstance, 0)
 	req := &model.ListUserTasksRequest{
 		Owner: query.UserID,
 		Group: query.GroupID,
@@ -78,16 +78,17 @@ func (c *Client) ListUserTasks(ctx context.Context, query *UserTaskQuery) (chan 
 		if err != nil {
 			return fmt.Errorf("getUserTaskSpec: %w", err)
 		}
+
 		v := model.NewVars()
 		if err := v.Decode(ctx, ut.State); err != nil {
 			return fmt.Errorf("decode variables: %w", err)
 		}
-		ret <- &userTaskInstance{id: ut.Id, spec: spec, lockedBy: ut.LockedBy, state: v}
+		ret = append(ret, &userTaskInstance{id: ut.Id, spec: spec, lockedBy: ut.LockedBy, state: v})
 		return nil
 	}); err != nil {
-		retErr <- c.clientErr(ctx, err)
+		return nil, c.clientErr(ctx, err)
 	}
-	return ret, retErr
+	return ret, nil
 }
 
 func (c *Client) getUserTaskSpec(ctx context.Context, uid string) (*model.TaskSpec, error) {

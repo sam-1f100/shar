@@ -3,7 +3,7 @@
 package cache
 
 import (
-	ristretto "github.com/dgraph-io/ristretto"
+	ristretto "github.com/dgraph-io/ristretto/v2"
 	mock "github.com/stretchr/testify/mock"
 )
 

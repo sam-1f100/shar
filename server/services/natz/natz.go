@@ -171,7 +171,7 @@ func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName strin
 	wrappedMessage := common.NewNatsMsgWrapper(msg)
 	for _, i := range ns.sendMiddleware {
 		if err := i(ctx, wrappedMessage); err != nil {
-			return fmt.Errorf("apply middleware %ns: %w", reflect.TypeOf(i), err)
+			return fmt.Errorf("apply middleware %v: %w", reflect.TypeOf(i), err)
 		}
 	}
 

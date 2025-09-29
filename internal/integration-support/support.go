@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/taskutil"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	ns "gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"go.opentelemetry.io/otel/codes"
 
 	"log/slog"
@@ -50,6 +51,9 @@ const (
 	// NATS_PERSIST_ENV_VAR_NAME is the name of the env var containing the flag determining whether nats data is persisted between tests
 	NATS_PERSIST_ENV_VAR_NAME = "NATS_PERSIST"
 )
+
+// DefaultWait is the minimum time to wait for a test area to complete.
+const DefaultWait = 40 * time.Second
 
 var errDirtyKV = errors.New("KV contains values when expected empty")
 
@@ -107,7 +111,7 @@ func NewIntegration(trace bool, packageName string, spanExporter server2.Exporte
 
 	slog.SetDefault(global_telemetry.DefaultLogger(ctx, true))
 
-	slog.InfoContext(ctx, "Starting integration tests")
+	slog.DebugContext(ctx, "Starting integration tests", "package", packageName)
 	i := &Integration{}
 
 	i.WithTrace = trace
@@ -418,7 +422,7 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 // Teardown - resposible for shutting down the integration test framework.
 func (s *Integration) Teardown() {
 	ctx := context.Background()
-	slog.InfoContext(ctx, "Tearing down test")
+	slog.DebugContext(ctx, "Tearing down test")
 	if s.WithTrace {
 		s.traceSub.Close()
 	}
@@ -680,4 +684,28 @@ func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key s
 			}
 		}
 	}
+}
+
+// ExecutionWatch contains the context and jetstream for watching execution complete events.
+type ExecutionWatch struct {
+	consumeContext jetstream.ConsumeContext
+	js             jetstream.JetStream
+	name           string
+}
+
+// Close shuts down the execution watch.
+func (w *ExecutionWatch) Close(t *testing.T) {
+	ctx := context.Background()
+	err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", w.name, w.consumeContext)
+	require.NoError(t, err, "failed to remove execution complete watch")
+}
+
+// RegisterExecutionComplete registers a callback for execution complete events.
+func (s *Integration) RegisterExecutionComplete(t *testing.T, namespace string, name string, memoryStorage bool, fn func(state *model.WorkflowState, vars model.Vars) error) *ExecutionWatch {
+	ctx := context.Background()
+	js, err := s.GetJetstream()
+	require.NoError(t, err, "failed to get jetstream")
+	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, namespace, "WORKFLOW", name, memoryStorage, fn)
+	require.NoError(t, err, "failed to add execution complete watch")
+	return &ExecutionWatch{consumeContext: consumeContext, js: js, name: name}
 }

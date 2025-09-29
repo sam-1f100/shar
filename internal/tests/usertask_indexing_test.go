@@ -3,6 +3,9 @@ package tests
 import (
 	"context"
 	"fmt"
+	"testing"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
@@ -12,8 +15,6 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
-	"testing"
-	"time"
 )
 
 func Test_UserTaskIndex(t *testing.T) {
@@ -72,51 +73,27 @@ func Test_UserTaskIndex(t *testing.T) {
 		fmt.Println("timeout")
 	}
 	<-time.After(1 * time.Second)
-	ret, retErr := svr.QueryByUser(ctx, "default", "gareth")
+	ret := svr.QueryByUser(ctx, "default", "gareth")
 	testRes1 := make([]*model.WorkflowState, 0)
-	for done := false; !done; {
-		select {
-		case err := <-retErr:
-			if err == nil {
-				done = true
-				break
-			}
-			panic(err)
-		case userTask := <-ret:
-			testRes1 = append(testRes1, userTask)
-		}
+	for r1 := range ret {
+		require.NoError(t, r1.Err)
+		testRes1 = append(testRes1, r1.Value)
 	}
 	assert.Len(t, testRes1, 1)
 	testRes2 := make([]*model.WorkflowState, 0)
-	ret2, retErr := svr.QueryByUser(ctx, "stacey", "julian")
-	for done := false; !done; {
-		select {
-		case err := <-retErr:
-			if err == nil {
-				done = true
-				break
-			}
-			panic(err)
-		case userTask := <-ret2:
-			testRes2 = append(testRes2, userTask)
-		}
+	ret2 := svr.QueryByUser(ctx, "stacey", "julian")
+	for r2 := range ret2 {
+		require.NoError(t, r2.Err)
+		testRes2 = append(testRes2, r2.Value)
 	}
 	assert.Len(t, testRes2, 2)
 	err = common.Delete(ctx, kv2, "KEY4")
 	require.NoError(t, err)
 	testRes3 := make([]*model.WorkflowState, 0)
-	ret3, retErr := svr.QueryByUser(ctx, "stacey", "julian")
-	for done := false; !done; {
-		select {
-		case err := <-retErr:
-			if err == nil {
-				done = true
-				break
-			}
-			panic(err)
-		case userTask := <-ret3:
-			testRes3 = append(testRes3, userTask)
-		}
+	ret3 := svr.QueryByUser(ctx, "stacey", "julian")
+	for r3 := range ret3 {
+		require.NoError(t, r3.Err)
+		testRes3 = append(testRes3, r3.Value)
 	}
 	assert.Len(t, testRes2, 2)
 	assert.Len(t, testRes3, 1)

@@ -65,7 +65,7 @@ func _TestTelemetryStream(t *testing.T) {
 		err := cl.Listen(ctx)
 		require.NoError(t, err)
 	}()
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV()
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/indexer"
 	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
@@ -166,54 +167,40 @@ func (idx *UserTaskIndexer) Start(ctx context.Context) error {
 }
 
 // QueryByUser queries user tasks assigned to a specific user within a given namespace.
-func (idx *UserTaskIndexer) QueryByUser(ctx context.Context, namespace string, user string, opts ...indexer.FetchOptsFn) (chan *model.WorkflowState, chan error) {
+func (idx *UserTaskIndexer) QueryByUser(ctx context.Context, namespace string, user string, opts ...indexer.FetchOptsFn) <-chan data.Result[*model.WorkflowState] {
 	return idx.queryBy(ctx, namespace, "U", user, opts...)
 }
 
 // QueryByGroup queries user tasks assigned to a specific group within a given namespace.
-func (idx *UserTaskIndexer) QueryByGroup(ctx context.Context, namespace string, user string, opts ...indexer.FetchOptsFn) (chan *model.WorkflowState, chan error) {
+func (idx *UserTaskIndexer) QueryByGroup(ctx context.Context, namespace string, user string, opts ...indexer.FetchOptsFn) <-chan data.Result[*model.WorkflowState] {
 	return idx.queryBy(ctx, namespace, "G", user, opts...)
 }
 
-func (idx *UserTaskIndexer) queryBy(ctx context.Context, namespace string, subject, term string, opts ...indexer.FetchOptsFn) (chan *model.WorkflowState, chan error) {
-	idx.watcherMx.Lock()
-	index, ok := idx.indexer[namespace+"_WORKFLOW_USERTASK"]
-	idx.watcherMx.Unlock()
-	retErr := make(chan error, 1)
-	ret := make(chan *model.WorkflowState, 1)
-	if !ok {
-		close(retErr)
-		close(ret)
-		return ret, retErr
-	}
-	res, errs := index.Fetch(ctx, []byte(namespace+"\u001C"+subject+"\u001C"+term+"\u001C"), opts...)
+func (idx *UserTaskIndexer) queryBy(ctx context.Context, namespace string, subject, term string, opts ...indexer.FetchOptsFn) <-chan data.Result[*model.WorkflowState] {
+	ret := make(chan data.Result[*model.WorkflowState])
 	go func() {
-		for done := false; !done; {
-			select {
-			case <-ctx.Done():
-				retErr <- ctx.Err()
-				close(retErr)
-				done = true
-			case err := <-errs:
-				if err == nil {
-					close(retErr)
-					done = true
-				} else {
-					retErr <- err
-					close(retErr)
-					done = true
-				}
-			case val := <-res:
-				state := &model.WorkflowState{}
-				err := proto.Unmarshal(val.Value(), state)
-				if err != nil {
-					retErr <- err
-					close(retErr)
-					done = true
-				}
-				ret <- state
+		defer close(ret)
+		idx.watcherMx.Lock()
+		index, ok := idx.indexer[namespace+"_WORKFLOW_USERTASK"]
+		idx.watcherMx.Unlock()
+		if !ok {
+			return
+		}
+		res := index.Fetch(ctx, []byte(namespace+"\u001C"+subject+"\u001C"+term+"\u001C"), opts...)
+
+		for elem := range res {
+			if elem.Err != nil {
+				ret <- data.Result[*model.WorkflowState]{Err: elem.Err}
+				return
 			}
+
+			state := &model.WorkflowState{}
+			err := proto.Unmarshal(elem.Value.Value(), state)
+			if err != nil {
+				ret <- data.Result[*model.WorkflowState]{Err: err}
+			}
+			ret <- data.Result[*model.WorkflowState]{Value: state}
 		}
 	}()
-	return ret, retErr
+	return ret
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
@@ -79,9 +80,13 @@ func (s *natsHistoryStore) Record(ctx context.Context, ns string, state *model.W
 	if err != nil {
 		return fmt.Errorf("get history kv for ns %s: %w", ns, err)
 	}
-
 	id := common.TrackingID(state.Id)
 	trackingId := id.ID()
+	if action == model.ProcessHistoryType_processExecute ||
+		action == model.ProcessHistoryType_processComplete ||
+		action == model.ProcessHistoryType_processAbort {
+		trackingId = state.ProcessInstanceId
+	}
 	e := &model.ProcessHistoryEntry{
 		ItemType:      action,
 		WorkflowState: state,
@@ -140,112 +145,113 @@ func (s *natsHistoryStore) GetItem(ctx context.Context, ns string, processInstan
 	}
 	return ret, nil
 }
-func (s *natsHistoryStore) Get(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	kv, err := s.kvFor(ctx, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get kv store for ns %s: %w", ns, err)
-		close(errs)
-		return
-	}
-	keys, err := common.KeyPrefixSearch(ctx, s.natsSvc.Js, kv, processInstanceId, common.KeyPrefixResultOpts{})
-	if err != nil {
-		errs <- fmt.Errorf("key prefix search for processInstanceId: %w", err)
-		close(errs)
-		return
-	}
-	for _, key := range keys {
-		item, err := kv.Get(ctx, key)
-		if err != nil {
-			errs <- fmt.Errorf("get item for processInstanceId %s: %w", key, err)
-			close(errs)
-			return
-		}
-		entry := &model.ProcessHistoryEntry{}
-		if err := proto.Unmarshal(item.Value(), entry); err != nil {
-			errs <- fmt.Errorf("unmarshal item for processInstanceId %s: %w", key, err)
-			close(errs)
-			return
-		}
-		wch <- entry
-	}
-}
-func (s *natsHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	errsIn := make(chan error, 1)
-	histIn := make(chan *model.ProcessHistoryEntry, 1)
+func (s *natsHistoryStore) Get(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
 	go func() {
-		s.Get(ctx, ns, processInstanceId, histIn, errsIn)
-		close(errs)
+		defer close(ret)
+		kv, err := s.kvFor(ctx, ns)
+		if err != nil {
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get kv store for ns %s: %w", ns, err)}
+			return
+		}
+		keys, err := common.KeyPrefixSearch(ctx, s.natsSvc.Js, kv, processInstanceId, common.KeyPrefixResultOpts{})
+		if err != nil {
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("key prefix search for processInstanceId: %w", err)}
+			return
+		}
+		for _, key := range keys {
+			item, err := kv.Get(ctx, key)
+			if err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get item for processInstanceId %s: %w", key, err)}
+				return
+			}
+			entry := &model.ProcessHistoryEntry{}
+			if err := proto.Unmarshal(item.Value(), entry); err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("unmarshal item for processInstanceId %s: %w", key, err)}
+				return
+			}
+			ret <- data.Result[*model.ProcessHistoryEntry]{Value: entry}
+		}
 	}()
-	ok := true
-	for ok {
-		select {
-		case err := <-errsIn:
-			ok = false
-			errs <- err
-			break
-		case entry := <-histIn:
+	return ret
+}
+func (s *natsHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		res := s.Get(ctx, ns, processInstanceId)
+		for r := range res {
+			if r.Err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get history items: %w", r.Err)}
+				break
+			}
 			// Don't include any history output as a result of compensation
 			// Only include history items that are compensable
-			if entry.Compensating {
+			if r.Value.Compensating {
 				continue
 			}
-			if !entry.WorkflowState.IsCompensable {
+			if !r.Value.WorkflowState.IsCompensable {
 				continue
 			}
-			switch entry.ItemType {
+			switch r.Value.ItemType {
 			case model.ProcessHistoryType_jobExecute:
-				wch <- entry
+				ret <- data.Result[*model.ProcessHistoryEntry]{Value: r.Value}
 			}
 		}
-	}
+	}()
+	return ret
 }
-func (s *natsHistoryStore) GetActiveStates(ctx context.Context, ns string, processInstanceId string, result chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-
-	kvs, err := s.kvFor(ctx, ns)
-	if err != nil {
-		errs <- fmt.Errorf("get kvs for namespace: %w", err)
-		return
-	}
-	keys, err := common.KeyPrefixSearchMap(ctx, s.natsSvc.Js, kvs, processInstanceId, common.KeyPrefixResultOpts{})
-	if err != nil {
-		errs <- fmt.Errorf("key prefix search in history for processinstance ID: %w", err)
-		return
-	}
-	for k := range keys {
-		dot := strings.LastIndexByte(k, '.')
-		state := k[dot+1:]
-		entryId := k[:dot]
-		select {
-		case <-ctx.Done():
+func (s *natsHistoryStore) GetActiveStates(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		kvs, err := s.kvFor(ctx, ns)
+		if err != nil {
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get kvs for namespace: %w", err)}
 			return
-		default:
 		}
-		switch state {
-		case activityExecute:
-			if _, ok := keys[entryId+"."+activityComplete]; ok {
-				continue
-			}
-			if _, ok := keys[entryId+"."+activityAbort]; ok {
-				continue
-			}
-		case jobExecute:
-			if _, ok := keys[entryId+"."+jobComplete]; ok {
-				continue
-			}
-			if _, ok := keys[entryId+"."+jobAbort]; ok {
-				continue
-			}
-		default:
-			continue
-		}
-		item := &model.ProcessHistoryEntry{}
-		if err := common.LoadObj(ctx, kvs, k, item); err != nil {
-			errs <- fmt.Errorf("get process history item: %w", err)
+		keys, err := common.KeyPrefixSearchMap(ctx, s.natsSvc.Js, kvs, processInstanceId, common.KeyPrefixResultOpts{})
+		if err != nil {
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("key prefix search in history for processinstance ID: %w", err)}
 			return
-		} else {
-			result <- item
 		}
-	}
+		for k := range keys {
+			dot := strings.LastIndexByte(k, '.')
+			state := k[dot+1:]
+			entryId := k[:dot]
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			switch state {
+			case activityExecute:
+				if _, ok := keys[entryId+"."+activityComplete]; ok {
+					continue
+				}
+				if _, ok := keys[entryId+"."+activityAbort]; ok {
+					continue
+				}
+			case jobExecute:
+				if _, ok := keys[entryId+"."+jobComplete]; ok {
+					continue
+				}
+				if _, ok := keys[entryId+"."+jobAbort]; ok {
+					continue
+				}
+			default:
+				continue
+			}
+			item := &model.ProcessHistoryEntry{}
+			if err := common.LoadObj(ctx, kvs, k, item); err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get process history item: %w", err)}
+				return
+			} else {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Value: item}
+			}
+		}
+	}()
+	return ret
 }
 
 var (

@@ -25,7 +25,7 @@ func TestBoundaryTimerHeaders(t *testing.T) {
 
 	ns := ksuid.New().String()
 	executeBoundaryTimerHeaderTest(t, complete, d, ns)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
 	fmt.Println("TimedOut Called:", d.TimedOutCalled)
@@ -45,7 +45,7 @@ func TestBoundaryTimerTimeoutHeaders(t *testing.T) {
 
 	ns := ksuid.New().String()
 	executeBoundaryTimerHeaderTest(t, complete, d, ns)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
 	fmt.Println("TimedOut Called:", d.TimedOutCalled)
@@ -64,7 +64,7 @@ func TestExclusiveGatewayHeaders(t *testing.T) {
 
 	ns := ksuid.New().String()
 	executeBoundaryTimerHeaderTest(t, complete, d, ns)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
 	fmt.Println("TimedOut Called:", d.TimedOutCalled)

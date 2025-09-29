@@ -20,6 +20,7 @@ import (
 func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	// create client
 	t.Parallel()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -76,8 +77,8 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processId})
 	require.NoError(t, err)
 
-	integration_support.WaitForChan(t, d.finished, 20*time.Second)
-	tst.AssertCleanKV(ns, t, 20*time.Second)
+	integration_support.WaitForChan(t, d.finished, integration_support.DefaultWait)
+	tst.AssertCleanKV(ns, t, integration_support.DefaultWait)
 }
 
 type enableDisableWorkflowHandlerDef struct {
@@ -88,6 +89,6 @@ func (d *enableDisableWorkflowHandlerDef) processCompleteFn(_ context.Context, _
 	d.finished <- struct{}{}
 }
 
-func simpleTestSvcTaskFn(ctx context.Context, client task.JobClient, vars model.Vars) (model.Vars, error) {
+func simpleTestSvcTaskFn(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	return vars, nil
 }

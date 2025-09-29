@@ -11,15 +11,15 @@ import (
 )
 
 // InputVars returns a set of variables matching an input requirement after transformation through expressions contained in an element.
-func InputVars(ctx context.Context, eng expression.Engine, oldVarsBin []byte, newVarsBin *[]byte, el *model.Element) error {
+func InputVars(ctx context.Context, eng expression.Engine, oldVarsBin []byte, newVarsBin *[]byte, transform map[string]string) error {
 	localVars := model2.NewServerVars()
-	if el.InputTransform != nil {
+	if transform != nil {
 		processVars := model2.NewServerVars()
 		err := processVars.Decode(ctx, oldVarsBin)
 		if err != nil {
 			return fmt.Errorf("decode old input variables: %w", err)
 		}
-		for k, v := range el.InputTransform {
+		for k, v := range transform {
 			res, err := expression.EvalAny(ctx, eng, v, processVars.Vals)
 			if err != nil {
 				return fmt.Errorf("expression evalutaion failed: %w", err)
