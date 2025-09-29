@@ -278,7 +278,7 @@ func NewNavigable(ctx context.Context, eles *model.Workflow) (*Navigable, error)
 	els := make(map[string]*model.Element)
 	for _, pr := range eles.Process {
 		common.IndexProcessElements(pr.Elements, els)
-		procSP, err := element.CalculateStartPoints(ctx, pr)
+		procSP, err := element.CalculateStartPoints(pr)
 		if err != nil {
 			return nil, fmt.Errorf("calculating start points: %w", err)
 		}
