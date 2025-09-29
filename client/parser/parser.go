@@ -395,7 +395,7 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 		if err := parseZeebeExtensions(doc, el, processElement); err != nil {
 			return fmt.Errorf("parse zebee extensions: %w", err)
 		}
-		if err := parseSubprocess(doc, wf, el, processElement, msgs, errs); err != nil {
+		if err := parseSubprocess(doc, wf, pr, el, processElement, msgs, errs); err != nil {
 			return fmt.Errorf("parse sub-processes: %w", err)
 		}
 		if err := parseSubscription(wf, el, processElement, msgs, errs); err != nil {
@@ -650,18 +650,19 @@ func getCorrelation(messages []*model.Element, msg string) (string, error) {
 	return "", fmt.Errorf("find message %s: %w", msg, errors2.ErrCorrelationFail)
 }
 
-func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, el *model.Element, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
+func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, el *model.Element, i *xmlquery.Node, msgs map[string]string, errs map[string]string) error {
 	if i.Data == "subProcess" {
-		pr := &model.Process{
+		sp := &model.Process{
 			Executable: false,
 			SubProcess: true,
 			Elements:   make([]*model.Element, 0),
 		}
-		if err := parseProcess(doc, wf, i, pr, nil, nil, msgs, errs); err != nil {
+		if err := parseProcess(doc, wf, i, sp, nil, nil, msgs, errs); err != nil {
 			return fmt.Errorf("parse process: %w", err)
 		}
-		wf.Process[pr.Id] = pr
-		el.Execute = pr.Id
+		sp.Id = pr.Id + "." + sp.Id
+		wf.Process[sp.Id] = sp
+		el.Execute = sp.Id
 	}
 	return nil
 }
