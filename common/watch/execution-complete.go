@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// ExecCompleteOptions defines configuration options for handling execution complete events.
+// It allows filtering and customization of the consumer's behavior.
 type ExecCompleteOptions struct {
 	namespace         string
 	memoryStorage     bool
@@ -21,32 +23,38 @@ type ExecCompleteOptions struct {
 	stream            string
 }
 
+// ExecutionCompleteOption represents a function that modifies ExecCompleteOptions for execution complete events configuration.
 type ExecutionCompleteOption func(options *ExecCompleteOptions)
 
+// WithDurableName - set the durable name for the consumer.
 func WithDurableName(durableName string) ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.durableName = durableName
 	}
 }
 
+// WithMemoryStorage - use memory storage for ephemeral behaviour.
 func WithMemoryStorage() ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.memoryStorage = true
 	}
 }
 
+// WithNamespace - filter by namespace
 func WithNamespace(namespace string) ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.namespace = namespace
 	}
 }
 
+// WithExecutionIDFilter - filter by execution id
 func WithExecutionIDFilter(filter string) ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.executionIDFilter = filter
 	}
 }
 
+// WithProcessIDFilter - filter by process id
 func WithProcessIDFilter(filter string) ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.processIDFilter = filter
@@ -107,7 +115,7 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, f
 	return consumeContext, nil
 }
 
-// RemoveExecutionComplete - removes the durable consumer for the execution complete subject.
+// RemoveExecutionComplete - removes the subscription for the execution complete subject.  If a non-empty durable name is provided, it also removes the consumer.
 func RemoveExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, consumeContext jetstream.ConsumeContext) error {
 	consumeContext.Stop()
 	if durableName != "" {

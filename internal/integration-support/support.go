@@ -690,7 +690,6 @@ func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key s
 type ExecutionWatch struct {
 	consumeContext jetstream.ConsumeContext
 	js             jetstream.JetStream
-	name           string
 }
 
 // Close shuts down the execution watch.
