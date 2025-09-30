@@ -2132,7 +2132,7 @@ func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowStat
 		if err != nil {
 			return fmt.Errorf("get process instance: %w", err)
 		}
-		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.WithHeaders(map[string]string{"AbortProcessInstanceID": pi.ProcessInstanceId})); err != nil {
+		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.Header{Key: "AbortProcessInstanceID", Value: pi.ProcessInstanceId}); err != nil {
 			return fmt.Errorf("publish to job abort: %w", err)
 		}
 	}
