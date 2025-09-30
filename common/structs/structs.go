@@ -2,6 +2,7 @@ package structs
 
 import (
 	"fmt"
+	"log/slog"
 	"reflect"
 )
 
@@ -126,6 +127,8 @@ func (s *Struct) FillMap(out map[string]any) {
 			switch v.Kind() {
 			case reflect.Map, reflect.Struct:
 				isSubStruct = true
+			default:
+				slog.Warn("unexpected type", "type", v.Kind())
 			}
 		} else {
 			finalVal = val.Interface()
@@ -537,6 +540,8 @@ func (s *Struct) nested(val reflect.Value) any {
 			if mapElem.Kind() == reflect.Ptr {
 				mapElem = mapElem.Elem()
 			}
+		default:
+			slog.Warn("unexpected type", "type", mapElem.Kind())
 		}
 
 		// only iterate over struct types, ie: map[string]StructType,

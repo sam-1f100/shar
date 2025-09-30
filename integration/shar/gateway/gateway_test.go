@@ -7,13 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -110,7 +109,7 @@ func TestInclusiveRun(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	support.WaitForChan(t, g.finished, 20*time.Second)
+	support.WaitForChan(t, g.finished, support.DefaultWait)
 	assert.True(t, g.stg1)
 	assert.True(t, g.stg2)
 	assert.True(t, g.stg3)

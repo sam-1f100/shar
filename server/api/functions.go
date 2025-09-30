@@ -11,6 +11,7 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	"gitlab.com/shar-workflow/shar/common/subj"
@@ -22,15 +23,26 @@ import (
 	"gitlab.com/shar-workflow/shar/server/messages"
 )
 
-func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.GetProcessInstanceStatusRequest, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	// TODO: sharAuth for process
-	ctx, _, err2 := s.auth.authFromProcessInstanceID(ctx, req.Id)
-	if err2 != nil {
-		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
-		return
-	}
-	ns := subj.GetNS(ctx)
-	s.historyOperations.GetActiveStates(ctx, ns, req.Id, wch, errs)
+func (s *Endpoints) getProcessInstanceStatus(ctx context.Context, req *model.GetProcessInstanceStatusRequest) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		// TODO: sharAuth for process
+		ctx, _, err2 := s.auth.authFromProcessInstanceID(ctx, req.Id)
+		if err2 != nil {
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
+			return
+		}
+		ns := subj.GetNS(ctx)
+		res := s.historyOperations.GetActiveStates(ctx, ns, req.Id)
+		for r := range res {
+			if r.Err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get active states: %w", r.Err)}
+			}
+			ret <- r
+		}
+	}()
+	return ret
 }
 
 func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListExecutionProcessesRequest) (*model.ListExecutionProcessesResponse, error) {
@@ -45,22 +57,45 @@ func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListE
 	return &model.ListExecutionProcessesResponse{ProcessInstanceId: res}, nil
 }
 
-func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsRequest, res chan<- *model.ListWorkflowResponse, errs chan<- error) {
-	ctx, err2 := s.auth.authForNonWorkflow(ctx)
-	if err2 != nil {
-		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
-		return
-	}
-	s.workflowOperations.ListWorkflows(ctx, res, errs)
+func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsRequest) <-chan data.Result[*model.ListWorkflowResponse] {
+	ret := make(chan data.Result[*model.ListWorkflowResponse])
+	go func() {
+		defer close(ret)
+		ctx, err2 := s.auth.authForNonWorkflow(ctx)
+		if err2 != nil {
+			ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
+			return
+		}
+		wfs := s.workflowOperations.ListWorkflows(ctx)
+		for wf := range wfs {
+			if wf.Err != nil {
+				ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("list workflows: %w", wf.Err)}
+				return
+			}
+			ret <- wf
+		}
+	}()
+	return ret
 }
 
-func (s *Endpoints) listUserTasks(ctx context.Context, req *model.ListUserTasksRequest, res chan<- *model.ListUserTasksResponse, errs chan<- error) {
-	ctx, err := s.auth.authForNonWorkflow(ctx)
-	if err != nil {
-		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
-		return
-	}
-	s.operations.ListUserTasks(ctx, req.Owner, req.Group, res, errs)
+func (s *Endpoints) listUserTasks(ctx context.Context, req *model.ListUserTasksRequest) <-chan data.Result[*model.ListUserTasksResponse] {
+	ret := make(chan data.Result[*model.ListUserTasksResponse])
+	go func() {
+		defer close(ret)
+		ctx, err := s.auth.authForNonWorkflow(ctx)
+		if err != nil {
+			ret <- data.Result[*model.ListUserTasksResponse]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)}
+			return
+		}
+		tasks := s.operations.ListUserTasks(ctx, req.Owner, req.Group)
+		for t := range tasks {
+			if t.Err != nil {
+				ret <- data.Result[*model.ListUserTasksResponse]{Err: fmt.Errorf("list user tasks: %w", t.Err)}
+			}
+			ret <- t
+		}
+	}()
+	return ret
 }
 
 func (s *Endpoints) saveUsertask(ctx context.Context, req *model.SaveUserTaskRequest) (*model.SaveUserTaskResponse, error) {
@@ -86,13 +121,25 @@ func (s *Endpoints) openUsertask(ctx context.Context, req *model.OpenUserTaskReq
 	return &model.OpenUserTaskResponse{State: state}, nil
 }
 
-func (s *Endpoints) listExecutableProcesses(ctx context.Context, req *model.ListExecutableProcessesRequest, res chan<- *model.ListExecutableProcessesItem, errs chan<- error) {
-	ctx, err2 := s.auth.authForNonWorkflow(ctx)
-	if err2 != nil {
-		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
-		return
-	}
-	s.operations.ListExecutableProcesses(ctx, res, errs)
+func (s *Endpoints) listExecutableProcesses(ctx context.Context, req *model.ListExecutableProcessesRequest) <-chan data.Result[*model.ListExecutableProcessesItem] {
+	ret := make(chan data.Result[*model.ListExecutableProcessesItem])
+	go func() {
+		defer close(ret)
+		ctx, err2 := s.auth.authForNonWorkflow(ctx)
+		if err2 != nil {
+			ret <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
+			return
+		}
+		procs := s.operations.ListExecutableProcesses(ctx)
+		for p := range procs {
+			if p.Err != nil {
+				ret <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("list executable processes: %w", p.Err)}
+				return
+			}
+			ret <- p
+		}
+	}()
+	return ret
 }
 
 func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageRequest) (*model.SendMessageResponse, error) {
@@ -246,12 +293,24 @@ func (s *Endpoints) cancelProcessInstance(ctx context.Context, req *model.Cancel
 	return &model.CancelProcessInstanceResponse{}, nil
 }
 
-func (s *Endpoints) listExecution(ctx context.Context, req *model.ListExecutionRequest, ret chan<- *model.ListExecutionItem, errs chan<- error) {
-	ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
-	if err2 != nil {
-		errs <- fmt.Errorf("authorize complete user task: %w", err2)
-	}
-	s.operations.ListExecutions(ctx, req.WorkflowName, ret, errs)
+func (s *Endpoints) listExecution(ctx context.Context, req *model.ListExecutionRequest) <-chan data.Result[*model.ListExecutionItem] {
+	ret := make(chan data.Result[*model.ListExecutionItem])
+	go func() {
+		defer close(ret)
+		ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+		if err2 != nil {
+			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("authorize complete user task: %w", err2)}
+		}
+		executions := s.operations.ListExecutions(ctx, req.WorkflowName)
+		for ex := range executions {
+			if ex.Err != nil {
+				ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("list executions: %w", ex.Err)}
+				return
+			}
+			ret <- ex
+		}
+	}()
+	return ret
 }
 
 func (s *Endpoints) handleWorkflowFatalError(ctx context.Context, req *model.HandleWorkflowFatalErrorRequest) (*model.HandleWorkflowFatalErrorResponse, error) {
@@ -274,7 +333,7 @@ func (s *Endpoints) handleWorkflowError(ctx context.Context, req *model.HandleWo
 		return nil, fmt.Errorf("ErrorCode may not be empty: %w", errors2.ErrMissingErrorCode)
 	}
 
-	err := s.operations.HandleWorkflowError(ctx, req.ErrorCode, req.Vars, job)
+	err := s.operations.HandleWorkflowError(ctx, req.ErrorCode, req.Vars, job, false, req.Source)
 	if errors.Is(err, errors2.ErrUnhandledWorkflowError) {
 		return &model.HandleWorkflowErrorResponse{Handled: false}, nil
 	}
@@ -316,13 +375,24 @@ func (s *Endpoints) getJob(ctx context.Context, req *model.GetJobRequest) (*mode
 	}, nil
 }
 
-func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkflowVersionsRequest, wch chan<- *model.WorkflowVersion, errs chan<- error) {
-	ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.Name)
-	if err2 != nil {
-		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
-		return
-	}
-	s.workflowOperations.StreamWorkflowVersions(ctx, req.Name, wch, errs)
+func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkflowVersionsRequest) <-chan data.Result[*model.WorkflowVersion] {
+	res := make(chan data.Result[*model.WorkflowVersion])
+	go func() {
+		defer close(res)
+		ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.Name)
+		if err2 != nil {
+			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
+			return
+		}
+		versions := s.workflowOperations.StreamWorkflowVersions(ctx, req.Name)
+		for v := range versions {
+			if v.Err != nil {
+				res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("stream workflow versions: %w", v.Err)}
+			}
+			res <- v
+		}
+	}()
+	return res
 }
 
 func (s *Endpoints) getWorkflow(ctx context.Context, req *model.GetWorkflowRequest) (*model.GetWorkflowResponse, error) {
@@ -337,14 +407,26 @@ func (s *Endpoints) getWorkflow(ctx context.Context, req *model.GetWorkflowReque
 	return &model.GetWorkflowResponse{Definition: ret}, nil
 }
 
-func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcessHistoryRequest, wch chan<- *model.ProcessHistoryEntry, errs chan<- error) {
-	ctx, _, err := s.auth.authFromProcessInstanceID(ctx, req.Id)
-	if err != nil {
-		errs <- fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
-		return
-	}
-	ns := subj.GetNS(ctx)
-	s.historyOperations.Get(ctx, ns, req.Id, wch, errs)
+func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcessHistoryRequest) <-chan data.Result[*model.ProcessHistoryEntry] {
+	ret := make(chan data.Result[*model.ProcessHistoryEntry])
+	go func() {
+		defer close(ret)
+		ctx, _, err := s.auth.authFromProcessInstanceID(ctx, req.Id)
+		if err != nil {
+			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)}
+			return
+		}
+		ns := subj.GetNS(ctx)
+		res := s.historyOperations.Get(ctx, ns, req.Id)
+		for r := range res {
+			if r.Err != nil {
+				ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get history: %v: %w", ctx.Value(ctxkey.APIFunc), r.Err)}
+				return
+			}
+			ret <- r
+		}
+	}()
+	return ret
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
@@ -362,41 +444,54 @@ func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
 	return strings.Join(mappedKeyPrefixSegments, ".")
 }
 
-func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalErrorRequest, wch chan<- *model.FatalError, errs chan<- error) {
-	var err error
-	if err = validateGetFatalErrorRequest(req); err != nil {
-		errs <- err
-		return
-	}
+func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalErrorRequest) <-chan data.Result[*model.FatalError] {
+	ret := make(chan data.Result[*model.FatalError])
+	go func() {
+		defer close(ret)
+		if err := validateGetFatalErrorRequest(req); err != nil {
+			ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("validate get fatal err request: %w", err)}
+			return
+		}
 
-	var authCtx context.Context
-	if req.WfName != "" && req.WfName != "*" {
-		authCtx, err = s.auth.authForNamedWorkflow(ctx, req.WfName)
-		if err != nil {
-			errs <- fmt.Errorf("auth failed: %w", err)
+		var (
+			authCtx context.Context
+			err     error
+		)
+		if req.WfName != "" && req.WfName != "*" {
+			if authCtx, err = s.auth.authForNamedWorkflow(ctx, req.WfName); err != nil {
+				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
+				return
+			}
+		} else if req.WfId != "" && req.WfId != "*" {
+			if authCtx, err = s.auth.authForWorkflowId(ctx, req.WfId); err != nil {
+				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
+				return
+			}
+		} else if req.ExecutionId != "" && req.ExecutionId != "*" {
+			if authCtx, _, err = s.auth.authFromExecutionID(ctx, req.ExecutionId); err != nil {
+				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
+				return
+			}
+		} else if req.ProcessInstanceId != "" && req.ProcessInstanceId != "*" {
+			if authCtx, _, err = s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId); err != nil {
+				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
+				return
+			}
+		} else {
+			ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("invalid get fatal err request: %w", errors.New(invalidGetFatalErrorRequestEmptyParams))}
 			return
 		}
-	} else if req.WfId != "" && req.WfId != "*" {
-		authCtx, err = s.auth.authForWorkflowId(ctx, req.WfId)
-		if err != nil {
-			errs <- fmt.Errorf("auth failed: %w", err)
-			return
-		}
-	} else if req.ExecutionId != "" && req.ExecutionId != "*" {
-		authCtx, _, err = s.auth.authFromExecutionID(ctx, req.ExecutionId)
-		if err != nil {
-			errs <- fmt.Errorf("auth failed: %w", err)
-			return
-		}
-	} else if req.ProcessInstanceId != "" && req.ProcessInstanceId != "*" {
-		authCtx, _, err = s.auth.authFromProcessInstanceID(ctx, req.ProcessInstanceId)
-		if err != nil {
-			errs <- fmt.Errorf("auth failed: %w", err)
-			return
-		}
-	}
 
-	s.operations.GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req), wch, errs)
+		fErrs := s.operations.GetFatalErrors(authCtx, fatalErrorKeyPrefixBuilder(req))
+		for fErr := range fErrs {
+			if fErr.Err != nil {
+				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("get fatal errors: %w", fErr.Err)}
+				return
+			}
+			ret <- fErr
+		}
+	}()
+	return ret
 }
 
 const invalidGetFatalErrorRequestEmptyParams = "at least one of workflow name, execution id or process instance id must be specified"
@@ -452,7 +547,6 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 }
 
 func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskRequest) (*model.RegisterTaskResponse, error) {
-	log := logx.FromContext(ctx)
 	ctx, err2 := s.auth.authForNonWorkflow(ctx)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)
@@ -461,7 +555,6 @@ func (s *Endpoints) registerTask(ctx context.Context, req *model.RegisterTaskReq
 	if err := validation.ValidateTaskSpec(req.Spec); err != nil {
 		return nil, fmt.Errorf("validate service task: %w", err)
 	}
-	log.Info("TEST1")
 	uid, err := s.operations.PutTaskSpec(ctx, req.Spec)
 
 	if err != nil {

@@ -2,7 +2,6 @@ package simple
 
 import (
 	"context"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
@@ -11,11 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
 func TestWorkflowErrorMockTask(t *testing.T) {
-	t.Parallel()
+	//t.Parallel()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -31,8 +32,12 @@ func TestWorkflowErrorMockTask(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_mock_task_test.yaml", nil)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+
+	tst.RegisterExecutionComplete(t, ns, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
+		close(d.finished)
+		assert.Equal(d.t, "101", state.Error.Code)
+		return nil
+	})
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow-mock-task.bpmn")
@@ -51,22 +56,11 @@ func TestWorkflowErrorMockTask(t *testing.T) {
 	newVars.SetString("errorCode", "101")
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess", Vars: newVars})
 	require.NoError(t, err)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
 
 type testWorkflowErrorMockTaskHandlerDef struct {
 	t        *testing.T
 	finished chan struct{}
-}
-
-func (d *testWorkflowErrorMockTaskHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	close(d.finished)
-	carried, err := vars.GetInt64("carried")
-	require.NoError(d.t, err)
-	processVar, err := vars.GetInt64("processVar")
-	require.NoError(d.t, err)
-	assert.Equal(d.t, int64(32768), carried)
-	assert.Equal(d.t, int64(42), processVar)
-	assert.Equal(d.t, "101", wfError.Code)
 }

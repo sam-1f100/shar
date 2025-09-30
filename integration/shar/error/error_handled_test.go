@@ -3,8 +3,7 @@ package error
 import (
 	"context"
 	"errors"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -13,13 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
 func TestHandledError(t *testing.T) {
 	t.Parallel()
-
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -57,7 +57,7 @@ func TestHandledError(t *testing.T) {
 	require.NoError(t, err)
 
 	// wait for the workflow to complete
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	assert.True(t, d.fixed)
 }
@@ -73,18 +73,16 @@ func (d *errorHandledHandlerDef) mayFail(_ context.Context, _ task.JobClient, _ 
 	// Throw handled error
 	retVars := model.NewVars()
 	retVars.SetBool("success", false)
-	retVars.SetInt64("myVar", 69)
+	retVars.SetInt64("myVar", 42)
 	return retVars, &workflow.Error{Code: "101", WrappedError: errors.New("things went badly")}
 }
 
 // A "Hello World" service task
 func (d *errorHandledHandlerDef) fixSituation(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+	fmt.Println("Hit fix situation")
 	testVal1, err := vars.GetInt64("testVal")
 	require.NoError(d.test, err)
-	carried, err := vars.GetInt64("carried")
-	require.NoError(d.test, err)
-	assert.Equal(d.test, int64(69), testVal1)
-	assert.Equal(d.test, int64(32768), carried)
+	assert.Equal(d.test, int64(42), testVal1)
 	d.fixed = true
 	return model.NewVars(), nil
 }

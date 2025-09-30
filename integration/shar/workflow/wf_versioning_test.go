@@ -3,10 +3,11 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/nats-io/nats.go"
 	"github.com/segmentio/ksuid"
@@ -31,7 +32,7 @@ func TestWfVersioning(t *testing.T) {
 	require.NoError(t, err)
 
 	// Load service task
-	d := &wfTeestandlerDef{t: t, finished: make(chan struct{})}
+	d := &wfTestHandlerDef{t: t, finished: make(chan struct{})}
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "wf_versioning_SimpleProcess.yaml", d.integrationSimple)
 	require.NoError(t, err)
 
@@ -83,12 +84,12 @@ func TestWfVersioning(t *testing.T) {
 	tst.AssertCleanKV(ns, t, tst.Cooldown)
 }
 
-type wfTeestandlerDef struct {
+type wfTestHandlerDef struct {
 	t        *testing.T
 	finished chan struct{}
 }
 
-func (d *wfTeestandlerDef) integrationSimple(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
+func (d *wfTestHandlerDef) integrationSimple(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	fmt.Println("Hi")
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)

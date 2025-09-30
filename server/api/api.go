@@ -87,6 +87,6 @@ func (s *Endpoints) StartListening() error {
 		return fmt.Errorf("failed to start endpoint listener: %w", err)
 	}
 
-	slog.Info("shar api listener started")
+	slog.Debug("shar api listener started")
 	return nil
 }

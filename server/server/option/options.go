@@ -1,8 +1,6 @@
 package option
 
 import (
-	"log/slog"
-
 	version2 "github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/authn"
@@ -92,7 +90,6 @@ func WithApiAuthorizer(authFn authz.APIFunc) apiAuthorizerOption { //nolint
 type apiAuthorizerOption struct{ value authz.APIFunc }
 
 func (o apiAuthorizerOption) Configure(serverOptions *ServerOptions) {
-	slog.Warn("AuthZ set")
 	serverOptions.ApiAuthorizer = o.value
 }
 
@@ -104,7 +101,6 @@ func WithAuthentication(authFn authn.Check) authenticationOption { //nolint
 type authenticationOption struct{ value authn.Check }
 
 func (o authenticationOption) Configure(serverOptions *ServerOptions) {
-	slog.Warn("AuthN set")
 	serverOptions.ApiAuthenticator = o.value
 }
 

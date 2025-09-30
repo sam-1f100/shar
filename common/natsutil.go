@@ -282,10 +282,13 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 		// shared js.Consumer and consumer.Messages per unit of concurrency fails
 		// shared js.Consumer and shared consumer.Messages works
 		// js.Consumer and consumer.Messages per unit of concurrency works
-		consumer, err := js.Consumer(ctx, streamName, durableConsumerName)
+		reqCtx, cancel := context.WithTimeout(ctx, time.Second*60)
+		consumer, err := js.Consumer(reqCtx, streamName, durableConsumerName)
 		if err != nil {
+			cancel()
 			return fmt.Errorf("check durable consumer '%s'present: %w", durableConsumerName, err)
 		}
+		cancel()
 		if durableConsumerName != "" {
 			if !strings.HasPrefix(durableConsumerName, "ServiceTask_") {
 				conInfo, err := consumer.Info(ctx)
@@ -1094,14 +1097,14 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 			return
 		}
 		// Get the message information for the stream
-		subj := msg.Subject()
-		nfo, err := str.Info(ctx, jetstream.WithSubjectFilter(subj))
+		s := msg.Subject()
+		nfo, err := str.Info(ctx, jetstream.WithSubjectFilter(s))
 		if err != nil {
 			slog.ErrorContext(ctx, "get message count", slog.String("error", err.Error()))
 			return
 		}
 
-		count := nfo.State.Subjects[subj]
+		count := nfo.State.Subjects[s]
 		if count == 0 {
 			//Already handled
 			return
@@ -1111,7 +1114,7 @@ func CreateOrUpdateNatsWaitGroup(ctx context.Context, js jetstream.JetStream, na
 		if done {
 			// Drain subject.  This assumes that once done, we cannot re-activate for this ID.
 			for {
-				raw, err := str.GetLastMsgForSubject(ctx, subj)
+				raw, err := str.GetLastMsgForSubject(ctx, s)
 				if errors.Is(err, jetstream.ErrMsgNotFound) {
 					break
 				}

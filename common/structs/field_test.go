@@ -1,6 +1,7 @@
 package structs
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -100,7 +101,7 @@ func TestField_Set(t *testing.T) {
 	// let's access an unexported field, which should give an error
 	f = s.Field("d")
 	err = f.Set("large")
-	if err != errNotExported {
+	if !errors.Is(err, errNotExported) {
 		t.Error(err)
 	}
 
@@ -143,7 +144,7 @@ func TestField_NotSettable(t *testing.T) {
 
 	s := New(a[4])
 
-	if err := s.Field("A").Set("newValue"); err != errNotSettable {
+	if err := s.Field("A").Set("newValue"); !errors.Is(err, errNotSettable) {
 		t.Errorf("Trying to set non-settable field should error with %q. Got %q instead.", errNotSettable, err)
 	}
 }
@@ -185,7 +186,7 @@ func TestField_Zero(t *testing.T) {
 	// let's access an unexported field, which should give an error
 	f = s.Field("d")
 	err = f.Zero()
-	if err != errNotExported {
+	if !errors.Is(err, errNotExported) {
 		t.Error(err)
 	}
 

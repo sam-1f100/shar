@@ -2,7 +2,6 @@ package intTest
 
 import (
 	"context"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 	"os"
 	"testing"
 	"time"
@@ -36,9 +35,6 @@ func TestServiceTaskSetMock(t *testing.T) {
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
-
-	trace := tracer.Trace(tst.NatsURL)
-	defer trace.Close()
 
 	// Register ServiceTaskSet tasks - mix of mock and real tasks
 	serviceTaskFiles := []string{

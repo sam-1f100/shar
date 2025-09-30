@@ -3,22 +3,29 @@ package parser
 import (
 	"context"
 	"fmt"
+	"maps"
+	"regexp"
+	"strconv"
+	"strings"
+
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/linter"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
-	"maps"
-	"regexp"
-	"strconv"
-	"strings"
+	"golang.org/x/exp/slices"
 )
 
 func validModel(ctx context.Context, workflow *model.Workflow) error {
 	eng := &expression.ExprEngine{}
+	idCache := make(map[string]struct{})
 	// Iterate the processes
 	for _, process := range workflow.Process {
+		if _, ok := idCache[process.Id]; ok {
+			return fmt.Errorf("duplicate process id: %s", process.Id)
+		}
+		idCache[process.Id] = struct{}{}
 		// Check the name
 		if err := validName(process.Id); err != nil {
 			return fmt.Errorf("invalid process name: %w", err)
@@ -250,6 +257,151 @@ func validName(name string) error {
 	}
 	if !validKeyRe.MatchString(name) {
 		return fmt.Errorf("'%s' contains invalid characters when used with SHAR", name)
+	}
+	return nil
+}
+
+// Navigable is a helper object for static analysis.
+type Navigable struct {
+	Incoming map[string][]*model.Element
+	Outgoing map[string][]*model.Element
+	Start    []*model.Element
+}
+
+// NewNavigable creates a Navigable object from a workflow to assist in static analysis.
+func NewNavigable(ctx context.Context, eles *model.Workflow) (*Navigable, error) {
+	r := &Navigable{
+		Incoming: make(map[string][]*model.Element),
+		Outgoing: make(map[string][]*model.Element),
+		Start:    make([]*model.Element, 0),
+	}
+	els := make(map[string]*model.Element)
+	for _, pr := range eles.Process {
+		common.IndexProcessElements(pr.Elements, els)
+		procSP, err := element.CalculateStartPoints(pr)
+		if err != nil {
+			return nil, fmt.Errorf("calculating start points: %w", err)
+		}
+		r.Start = append(r.Start, procSP...)
+	}
+
+	for _, pr := range eles.Process {
+		for _, ele := range pr.Elements {
+			if ele.Outbound == nil {
+				// Ignore end elements as they don't have any outgoing connections'
+				continue
+			}
+			for _, target := range ele.Outbound.Target {
+				targetId := els[target.Target].Id
+				if _, ok := r.Incoming[targetId]; !ok {
+					r.Incoming[targetId] = make([]*model.Element, 0)
+				}
+				r.Incoming[targetId] = append(r.Incoming[targetId], els[ele.Id])
+				if _, ok := r.Outgoing[ele.Id]; !ok {
+					r.Outgoing[ele.Id] = make([]*model.Element, 0)
+				}
+				r.Outgoing[ele.Id] = append(r.Outgoing[ele.Id], els[targetId])
+			}
+		}
+	}
+	return r, nil
+}
+
+func staticAnalyze(ctx context.Context, eng expression.Engine, wf *model.Workflow) error {
+
+	nav, err := NewNavigable(ctx, wf)
+	if err != nil {
+		return fmt.Errorf("creating navigable: %w", err)
+	}
+
+	// Establish the variables available to each element through all paths
+	varMap := make(map[string][][]string)
+	for _, st := range nav.Start {
+		walkElementVariables(ctx, nav, st, varMap, []string{}, nil)
+	}
+	startElementIds := make(map[string]struct{})
+	for _, st := range nav.Start {
+		startElementIds[st.Id] = struct{}{}
+	}
+	subProcessCalls := make([]*model.Element, 0)
+	// Scan each element for undefined variables
+	for _, pr := range wf.Process {
+		for _, el := range pr.Elements {
+			if el.Type == element.CallActivity || el.Type == element.SubProcess {
+				subProcessCalls = append(subProcessCalls, el)
+			}
+			if _, ok := startElementIds[el.Id]; !ok {
+				if err := validateInputVariables(ctx, eng, el.InputTransform, varMap[el.Id], el.Id); err != nil {
+					return fmt.Errorf("validate input variables: %w", err)
+				}
+			}
+		}
+	}
+
+	// Validate on-page subprocess calls
+	for _, spc := range subProcessCalls {
+		if spc.Type == element.CallActivity || spc.Type == element.SubProcess {
+			// Validate the variables if the function is on this page
+			if pr, ok := wf.Process[spc.Execute]; ok {
+				for _, el := range pr.Elements {
+					if _, ok := startElementIds[el.Id]; ok {
+						// First test the input variables into the subprocess element.
+						if err := validateInputVariables(ctx, eng, spc.InputTransform, varMap[spc.Id], spc.Id); err != nil {
+							return fmt.Errorf("validate subprocess \"%s\" input variables: %w", spc.Id, err)
+						}
+						startVars := make([]string, 0, len(spc.InputTransform))
+						for v := range spc.InputTransform {
+							startVars = append(startVars, v)
+						}
+						// Then test the input variables into the start element.
+						if err := validateInputVariables(ctx, eng, el.InputTransform, [][]string{startVars}, el.Id); err != nil {
+							return fmt.Errorf("validate subprocess \"%s\"start event input variables from \"%s\": %w", spc.Execute, spc.Id, err)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+func walkElementVariables(ctx context.Context, nav *Navigable, el *model.Element, varMap map[string][][]string, pv []string, visited []string) {
+	visited = slices.Clone(visited)
+	if slices.Contains(visited, el.Id) {
+		return
+	}
+	visited = append(visited, el.Id)
+	if _, ok := varMap[el.Id]; !ok {
+		varMap[el.Id] = make([][]string, 0)
+	}
+	prv := make([]string, len(pv))
+	copy(prv, pv)
+	for v := range el.OutputTransform {
+		if !slices.Contains(pv, v) {
+			pv = append(pv, v)
+		}
+	}
+	varMap[el.Id] = append(varMap[el.Id], pv)
+	for _, o := range nav.Outgoing[el.Id] {
+		walkElementVariables(ctx, nav, o, varMap, pv, visited)
+	}
+}
+
+func validateInputVariables(ctx context.Context, eng expression.Engine, inputs map[string]string, varMap [][]string, elementId string) error {
+	for _, inputVar := range inputs {
+		v, err := eng.GetVariables(ctx, inputVar)
+		if err != nil {
+			return fmt.Errorf("get expression variables for \"%s\": %w", inputVar, err)
+		}
+		expectedVars := varMap
+		for _, vm := range expectedVars {
+			for _, vr := range v {
+				if !slices.Contains(vm, vr.Name) {
+					return fmt.Errorf("A path to \"%s\" does not provide variable \"%s\"", elementId, vr.Name)
+				}
+			}
+		}
 	}
 	return nil
 }

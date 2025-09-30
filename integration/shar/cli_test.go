@@ -111,7 +111,7 @@ func TestCLI(t *testing.T) {
 	// Allow workflow to continue
 	close(d.allowContinue)
 
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV()
 }
 

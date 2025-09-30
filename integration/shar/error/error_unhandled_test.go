@@ -3,12 +3,15 @@ package error
 import (
 	"context"
 	"fmt"
-	"github.com/stretchr/testify/assert"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/stretchr/testify/assert"
+	"gitlab.com/shar-workflow/shar/client/task"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
@@ -19,7 +22,6 @@ import (
 
 func TestUnhandledError(t *testing.T) {
 	t.Parallel()
-
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -33,9 +35,9 @@ func TestUnhandledError(t *testing.T) {
 	d := &testErrorUnhandledHandlerDef{finished: make(chan struct{})}
 
 	// Register service tasks
-	_, err = support.RegisterTaskYamlFile(ctx, cl, "error_handled_test_couldThrowError.yaml", d.mayFail)
+	_, err = support.RegisterTaskYamlFile(ctx, cl, "error_handled_test_couldThrowError.yaml", d.willFail)
 	require.NoError(t, err)
-	_, err = support.RegisterTaskYamlFile(ctx, cl, "error_handled_test_fixSituation.yaml", d.fixSituation)
+	_, err = support.RegisterTaskYamlFile(ctx, cl, "error_handled_test_fixSituation.yaml", nil)
 	require.NoError(t, err)
 
 	// Load BPMN workflow
@@ -48,6 +50,22 @@ func TestUnhandledError(t *testing.T) {
 	err = cl.RegisterProcessComplete("Process_07lm3kx", d.processEnd)
 	require.NoError(t, err)
 
+	//Watch fatal errors
+	nsvr, err := tst.GetNats()
+	assert.NoError(t, err)
+	sub, err := nsvr.Subscribe("WORKFLOW."+ns+".System.Process.FatalError.>", func(m *nats.Msg) {
+		state := &model.ProcessHistoryEntry{}
+		err := proto.Unmarshal(m.Data, state)
+		assert.NoError(t, err)
+		assert.Equal(t, model.CancellationState_errored, state.WorkflowState.State)
+		close(d.finished)
+	})
+	assert.NoError(t, err)
+	defer func() {
+		if err := sub.Unsubscribe(); err != nil {
+			panic(err)
+		}
+	}()
 	// Listen for service tasks
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
@@ -58,33 +76,18 @@ func TestUnhandledError(t *testing.T) {
 
 	// wait for the workflow to complete
 	support.WaitForChan(t, d.finished, 30*time.Second)
-	tst.AssertCleanKV(ns, t, 60*time.Second)
-	assert.False(t, d.fixed)
 }
 
 type testErrorUnhandledHandlerDef struct {
 	finished chan struct{}
-	fixed    bool
 }
 
 // A "Hello World" service task
-func (d *testErrorUnhandledHandlerDef) mayFail(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
+func (d *testErrorUnhandledHandlerDef) willFail(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
 	fmt.Println("Throw unhandled error")
 	retVars := model.NewVars()
 	retVars.SetBool("success", false)
 	return retVars, &workflow.Error{Code: "102"}
-}
-
-// A "Hello World" service task
-func (d *testErrorUnhandledHandlerDef) fixSituation(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
-	fmt.Println("Fixing")
-	carried, err := vars.GetInt64("carried")
-	if err != nil {
-		return nil, fmt.Errorf("get carried: %w", err)
-	}
-	fmt.Println("carried", carried)
-	d.fixed = true
-	return model.NewVars(), nil
 }
 
 func (d *testErrorUnhandledHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {

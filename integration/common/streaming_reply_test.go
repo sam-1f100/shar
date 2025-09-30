@@ -4,21 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/assert"
 	task "gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	integration_support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/api"
-	"strconv"
-	"sync"
-	"testing"
-	"time"
 )
 
 func TestStreamingReply(t *testing.T) {
@@ -158,7 +160,9 @@ func TestStreamingReplyClientCancel(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, received, 10)
+	sentLock.Lock()
 	assert.Less(t, sent, 100)
+	sentLock.Unlock()
 }
 
 func TestStreamingReplyServerError(t *testing.T) {
@@ -256,26 +260,36 @@ func TestStreamingAPI(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func testAPIFunc(ctx context.Context, req *model.ListExecutionRequest, res chan<- *model.Execution, errs chan<- error) {
-	for i := 0; i < 5; i++ {
-		ret := &model.Execution{}
-		ret.ExecutionId = strconv.Itoa(i)
-		ret.WorkflowId = strconv.Itoa(i)
-		ret.ProcessInstanceId = []string{strconv.Itoa(i)}
-		res <- ret
-	}
+func testAPIFunc(ctx context.Context, req *model.ListExecutionRequest) <-chan data.Result[*model.Execution] {
+	ret := make(chan data.Result[*model.Execution])
+	go func() {
+		defer close(ret)
+		for i := 0; i < 5; i++ {
+			r := &model.Execution{}
+			r.ExecutionId = strconv.Itoa(i)
+			r.WorkflowId = strconv.Itoa(i)
+			r.ProcessInstanceId = []string{strconv.Itoa(i)}
+			ret <- data.Result[*model.Execution]{Value: r}
+		}
+	}()
+	return ret
 }
 
-func testAPIFuncErr(ctx context.Context, req *model.ListExecutionRequest, res chan<- *model.Execution, errs chan<- error) {
-	for i := 0; i < 5; i++ {
-		ret := &model.Execution{}
-		ret.ExecutionId = strconv.Itoa(i)
-		ret.WorkflowId = strconv.Itoa(i)
-		ret.ProcessInstanceId = []string{strconv.Itoa(i)}
-		if i == 4 {
-			errs <- errors.New("test error")
-			continue
+func testAPIFuncErr(ctx context.Context, req *model.ListExecutionRequest) <-chan data.Result[*model.Execution] {
+	ret := make(chan data.Result[*model.Execution])
+	go func() {
+		defer close(ret)
+		for i := 0; i < 5; i++ {
+			r := &model.Execution{}
+			r.ExecutionId = strconv.Itoa(i)
+			r.WorkflowId = strconv.Itoa(i)
+			r.ProcessInstanceId = []string{strconv.Itoa(i)}
+			if i == 4 {
+				ret <- data.Result[*model.Execution]{Err: errors.New("test error")}
+				continue
+			}
+			ret <- data.Result[*model.Execution]{Value: r}
 		}
-		res <- ret
-	}
+	}()
+	return ret
 }

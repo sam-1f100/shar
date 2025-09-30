@@ -79,7 +79,7 @@ race: proto server tracing .FORCE
 	@echo "\033[92mCleaning test cache\033[0m"
 	go clean -testcache
 	@echo "\033[92mRunning tests\033[0m"
-	CGO_ENABLED=0 go test ./... --race
+	CGO_ENABLED=1 go test ./... --race -parallel 2
 mod-upgrade: .FORCE
 	#go list -u -m $(go list -m -f '{{.Indirect}} {{.}}' all | grep '^false' | cut -d ' ' -f2) | grep '\['
 	go get -u ./...

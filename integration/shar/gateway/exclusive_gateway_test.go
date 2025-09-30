@@ -57,7 +57,7 @@ func TestExclusiveGatewayDecision(t *testing.T) {
 	launchVars.SetInt64("carried", 32768)
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_1k2x28n", Vars: launchVars})
 	require.NoError(t, err)
-	support.WaitForChan(t, d.finished, 20*time.Second)
+	support.WaitForChan(t, d.finished, support.DefaultWait)
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
 

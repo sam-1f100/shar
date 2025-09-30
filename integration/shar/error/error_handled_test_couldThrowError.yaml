@@ -14,3 +14,9 @@ behaviour:
     maxMilli: 120000
     defaultExceeded:
       action: 3
+events:
+  error:
+    - name: Test Error
+      code: 101
+      short: A simple error
+      description: A simple error for test purposes
