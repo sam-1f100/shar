@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
@@ -43,8 +44,8 @@ func TestLaunchProcessWithDeprecated(t *testing.T) {
 	require.NoError(t, err)
 	fmt.Println(v)
 
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -78,8 +79,8 @@ func TestDeprecateExecuting(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_deprecate_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -126,8 +127,8 @@ func TestGetUsage(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_deprecate_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -192,6 +193,7 @@ func (d *testSimpleDeprecateHandlerDef) integrationSimple(_ context.Context, _ t
 	return vars, nil
 }
 
-func (d *testSimpleDeprecateHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testSimpleDeprecateHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
+	return nil
 }

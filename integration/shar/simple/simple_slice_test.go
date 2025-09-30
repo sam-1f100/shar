@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
@@ -38,8 +39,8 @@ func TestSimpleSlice(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_slice_test2.yaml", d.integrationSimple2)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-slice-workflow.bpmn")
@@ -85,9 +86,10 @@ func (d *testSimpleSliceDef) integrationSimple2(_ context.Context, _ task.JobCli
 	return vars, nil
 }
 
-func (d *testSimpleSliceDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testSimpleSliceDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	carried, err := vars.GetInt64("finalInt")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(8), carried)
 	close(d.finished)
+	return nil
 }

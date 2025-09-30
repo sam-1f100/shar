@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -38,8 +39,8 @@ func TestCollapsedSubProcess(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_task_2_test.yaml", d.task2)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("SubProcessTest", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SubProcessTest"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/collapsed-subprocess.bpmn")
@@ -91,9 +92,10 @@ func (d *testColSimpleHandlerDef) task2(ctx context.Context, jc task.JobClient, 
 	return vars, nil
 }
 
-func (d *testColSimpleHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testColSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	carried, err := vars.GetInt64("outputVariable")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(5), carried)
 	close(d.finished)
+	return nil
 }

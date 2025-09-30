@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
 	"os"
+	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
 
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/client"
@@ -55,10 +57,6 @@ func main() {
 	if err := cl.RegisterMessageSender(ctx, "MessageDemo", "continueMessage", sendMessage); err != nil {
 		panic(err)
 	}
-	// A hook to watch for completion
-	if err := cl.RegisterProcessComplete("Process_03llwnm", processEnd); err != nil {
-		panic(err)
-	}
 
 	// Launch the workflow
 	launchVars := model.NewVars()
@@ -76,7 +74,7 @@ func main() {
 	}()
 
 	// wait for the workflow to complete
-	<-finished
+	time.Sleep(5 * time.Second)
 }
 
 func step1(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
@@ -98,9 +96,4 @@ func sendMessage(ctx context.Context, cmd task.MessageClient, vars model.Vars) e
 	}
 	msgVars.SetString("carried", carried)
 	return cmd.SendMessage(ctx, "continueMessage", 57, msgVars)
-}
-
-func processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	fmt.Println(vars)
-	finished <- struct{}{}
 }

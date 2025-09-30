@@ -13,6 +13,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
@@ -711,9 +712,14 @@ func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHand
 	processId := bpmnDetails.processId
 
 	processCompletionChannel := make(chan processCompletion)
-	err = cl.RegisterProcessComplete(processId, func(ctx context.Context, vars model.Vars, wfError *model.Error, endState model.CancellationState) {
+
+	// A hook to watch for completion
+	w := tst.RegisterExecutionComplete(ctx, fatalErrHandlerDef.test, func(state *model.WorkflowState, vars model.Vars) error {
 		processCompletionChannel <- processCompletion{vars}
-	})
+		return nil
+	}, watch.WithNamespace(ns), watch.WithProcessID(processId))
+	defer w.Close(fatalErrHandlerDef.test, "")
+
 	require.NoError(fatalErrHandlerDef.test, err)
 
 	cl.RegisterFatalErrorListener(processId, func(ctx context.Context, msg jetstream.Msg) error {

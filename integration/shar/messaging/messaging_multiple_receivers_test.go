@@ -3,12 +3,14 @@ package messaging
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -49,8 +51,8 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 
 	err = cl.RegisterMessageSender(ctx, "TestMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -113,10 +115,11 @@ func (x *testMessagingMultiReceiverHandlerDef) sendMessage(ctx context.Context, 
 	return nil
 }
 
-func (x *testMessagingMultiReceiverHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (x *testMessagingMultiReceiverHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	orderId, err := vars.GetInt64("orderId")
 	require.NoError(x.t, err)
 	assert.Equal(x.t, int64(57), orderId)
 	assert.Equal(x.t, 1, vars.Len())
 	close(x.finished)
+	return nil
 }

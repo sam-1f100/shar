@@ -9,6 +9,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -29,8 +30,8 @@ func TestSimpleTelemetryServerTrace(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -65,9 +66,10 @@ func (d *testSimpleTelemetrySvrTraceHandlerDef) integrationSimple(ctx context.Co
 	return vars, nil
 }
 
-func (d *testSimpleTelemetrySvrTraceHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testSimpleTelemetrySvrTraceHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	// sc := trace.SpanContextFromContext(ctx)
 	// assert.True(d.t, sc.IsValid(), "Invalid span context")
 
 	close(d.finished)
+	return nil
 }

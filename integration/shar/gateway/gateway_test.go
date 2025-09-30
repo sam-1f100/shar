@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -46,8 +47,8 @@ func TestExclusiveRun(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ExclusiveGatewayTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0ljss15", g.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, g.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0ljss15"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -95,8 +96,8 @@ func TestInclusiveRun(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "InclusiveGatewayTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0ljss15", g.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, g.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0ljss15"))
+	defer w.Close(t, "")
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("testValue", 32768)
@@ -167,7 +168,7 @@ func (g *gatewayTest) incStage1(_ context.Context, _ task.JobClient, _ model.Var
 	return newVars, nil
 }
 
-func (g *gatewayTest) processEnd(ctx context.Context, vars model.Vars, _ *model.Error, state model.CancellationState) {
+func (g *gatewayTest) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	switch g.typ {
 	case model.GatewayType_inclusive:
 		value1, err := vars.GetInt64("value1")
@@ -187,4 +188,5 @@ func (g *gatewayTest) processEnd(ctx context.Context, vars model.Vars, _ *model.
 		assert.Equal(g.t, true, g.stg3)
 	}
 	close(g.finished)
+	return nil
 }

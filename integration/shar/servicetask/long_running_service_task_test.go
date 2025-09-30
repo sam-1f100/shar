@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
@@ -41,8 +42,8 @@ func TestLongRunningServiceTaskShouldOnlyBeExecutedOnce(t *testing.T) {
 	uid, err := support.RegisterTaskYamlFile(ctx, cl, "../simple/simple_test.yaml", d.longRunningSvcTask)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -114,6 +115,7 @@ func (h *testLongRunningTaskHandlerDef) longRunningSvcTask(_ context.Context, _ 
 	return vars, nil
 }
 
-func (h *testLongRunningTaskHandlerDef) processEnd(_ context.Context, _ model.Vars, _ *model.Error, _ model.CancellationState) {
+func (h *testLongRunningTaskHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(h.finished)
+	return nil
 }

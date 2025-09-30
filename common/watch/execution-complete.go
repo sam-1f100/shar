@@ -47,15 +47,15 @@ func WithNamespace(namespace string) ExecutionCompleteOption {
 	}
 }
 
-// WithExecutionIDFilter - filter by execution id
-func WithExecutionIDFilter(filter string) ExecutionCompleteOption {
+// WithExecutionID - filter by execution id
+func WithExecutionID(filter string) ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.executionIDFilter = filter
 	}
 }
 
-// WithProcessIDFilter - filter by process id
-func WithProcessIDFilter(filter string) ExecutionCompleteOption {
+// WithProcessID - filter by process id
+func WithProcessID(filter string) ExecutionCompleteOption {
 	return func(options *ExecCompleteOptions) {
 		options.processIDFilter = filter
 	}
