@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -33,12 +34,12 @@ func TestWorkflowErrorMockTask(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_mock_task_test.yaml", nil)
 	require.NoError(t, err)
 
-	tst.RegisterExecutionComplete(t, ns, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		close(d.finished)
 		assert.Equal(d.t, "101", state.Error.Code)
 		return nil
-	})
-
+	}, watch.WithNamespace(ns))
+	defer w.Close(t, "")
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow-mock-task.bpmn")
 	require.NoError(t, err)
