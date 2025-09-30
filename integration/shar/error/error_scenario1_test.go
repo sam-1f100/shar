@@ -44,14 +44,14 @@ func TestErrorScenario1(t *testing.T) {
 		panic(err)
 	}
 	execId := new(string)
-	w := tst.RegisterExecutionComplete(t, ns, "TestErrorScenario1", true, func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		if *execId != state.ExecutionId {
 			fmt.Println("wrong execution")
 		}
 		close(d.finished)
 		return nil
 	})
-	defer w.Close(t)
+	defer w.Close(t, "")
 
 	// Listen for service tasks and process completion events
 	err = cl.Listen(ctx)

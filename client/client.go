@@ -3,7 +3,6 @@ package client
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -803,9 +802,6 @@ func (c *Client) LoadBPMNWorkflowFromBytes(ctx context.Context, loadParams LoadW
 	if err != nil {
 		return "", c.clientErr(ctx, err)
 	}
-
-	js, _ := json.Marshal(wf)
-	slog.Info("$$$", "js", js)
 
 	hdr, err := headerToBytes(loadParams.LaunchHeaders)
 	if err != nil {
