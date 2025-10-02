@@ -157,7 +157,7 @@ func (d *testBoundaryTimerDef) checkResult(_ context.Context, _ task.JobClient, 
 	return vars, nil
 }
 
-func (d *testBoundaryTimerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
+func (d *testBoundaryTimerDef) processEnd(_ *model.WorkflowState, _ model.Vars) error {
 	d.finished <- struct{}{}
 	return nil
 }

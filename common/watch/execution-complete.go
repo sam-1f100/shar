@@ -80,6 +80,7 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, f
 		Description:   "A durable consumer for the execution complete subject",
 		FilterSubject: subj.NS(messages.WorkflowExecutionComplete, runOpt.namespace),
 		MemoryStorage: runOpt.memoryStorage,
+		DeliverPolicy: jetstream.DeliverNewPolicy,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create/update execution complete consumer: %w", err)

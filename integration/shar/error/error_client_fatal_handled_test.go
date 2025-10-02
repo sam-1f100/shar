@@ -60,11 +60,12 @@ func TestFatalErrorPersistedWithPauseHandlingStrategy(t *testing.T) {
 
 	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 	wfName := "TestHandleFatalError"
-	workflowId, executionIds, _ := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+	workflowId, executionIds, _, tidyExecutionComplete := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
 		wfName:    wfName,
 	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willPanicAndCauseWorkflowFatalError})
+	defer tidyExecutionComplete()
 
 	assert.Eventually(t, func() bool {
 		fatalErrors, err := cl.GetFatalErrors(ctx, wfName, workflowId, "", "")
@@ -126,11 +127,12 @@ func TestRetryFatalErroredProcess(t *testing.T) {
 
 	fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 	wfName := "TestHandleFatalError"
-	workflowId, executionIds, completionChan := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
+	workflowId, executionIds, completionChan, tidyExecutionComplete := runExecutions(ctx, fatalErrorHandlerDef, cl, ns, execParams, bpmnDetails{
 		processId: "SimpleProcess",
 		bpmnFile:  "../../../testdata/simple-workflow.bpmn",
 		wfName:    wfName,
 	}, map[string]task.ServiceFn{"../simple/simple_test.yaml": willConditionallyPanicDependingOnVar})
+	defer tidyExecutionComplete()
 
 	assert.Eventually(t, func() bool {
 		successExecutionId := executionIds[0]
@@ -256,14 +258,14 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 	pId1 := int64(1)
 	pId2 := int64(2)
 
-	runFatallyErroringProcessesFn := func(ctx context.Context, ns string, cl *client.Client, bpmP bpmnParams) (chan processCompletion, string, []*model.FatalError) { // run executions
+	runFatallyErroringProcessesFn := func(ctx context.Context, ns string, cl *client.Client, bpmP bpmnParams) (chan processCompletion, string, []*model.FatalError, func()) { // run executions
 		wfName := bpmP.bpmnDetails.wfName
 
-		workflowId, executionIds, completionChan := runExecutions(ctx, bpmP.fatalErrorHandlerDef, cl, ns, bpmP.execParams, bpmP.bpmnDetails, bpmP.svcTasks)
+		workflowId, executionIds, completionChan, tidyExecutionComplete := runExecutions(ctx, bpmP.fatalErrorHandlerDef, cl, ns, bpmP.execParams, bpmP.bpmnDetails, bpmP.svcTasks)
 
 		fatalErrors := bpmP.getExpectedFatalErrs(ctx, cl, wfName, workflowId, executionIds)
 
-		return completionChan, wfName, fatalErrors
+		return completionChan, wfName, fatalErrors, tidyExecutionComplete
 	}
 
 	type retryParams struct {
@@ -283,7 +285,7 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 		}
 	}
 
-	assertExpectedRetryResult := func(ctx context.Context, cl *client.Client, ns string, wfName string, completionChan chan processCompletion, processCompletionAssertions []func(e processCompletion)) { //assert expected retry result
+	assertExpectedRetryResult := func(ctx context.Context, ts *testing.T, cl *client.Client, ns string, wfName string, completionChan chan processCompletion, processCompletionAssertions []func(e processCompletion)) { //assert expected retry result
 		//assert receipt of completion msg for both original and retried executions
 
 		for _, processCompletionAssertion := range processCompletionAssertions {
@@ -291,13 +293,13 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 		}
 
 		//assert non existence of FatalError
-		assert.Eventually(t, func() bool {
+		assert.Eventually(ts, func() bool {
 			fatalErrors, err := cl.GetFatalErrors(ctx, wfName, "", "", "")
 			require.NoError(t, err)
 			return len(fatalErrors) == 0
 		}, 3*time.Second, 100*time.Millisecond)
 
-		tst.AssertCleanKV(ns, t, 60*time.Second)
+		tst.AssertCleanKV(ns, ts, 60*time.Second)
 	}
 
 	bpmParamsFn := func(fatalErrHandlerDef fatalErrorHandledHandlerDef) bpmnParams {
@@ -666,11 +668,12 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 
 			fatalErrorHandlerDef := fatalErrorHandledHandlerDef{test: t, fatalErr: make(chan *model.FatalError)}
 
-			completionChan, wfName, fatalErrors := runFatallyErroringProcessesFn(ctx, ns, cl, testParams.buildBpmnParams(fatalErrorHandlerDef))
+			completionChan, wfName, fatalErrors, tidyExecutionComplete := runFatallyErroringProcessesFn(ctx, ns, cl, testParams.buildBpmnParams(fatalErrorHandlerDef))
+			defer tidyExecutionComplete()
 
 			retryFatallyErroredProcessFn(ctx, cl, fatalErrors, testParams.buildRetryParams, testParams.assertExpectedRetryErr)
 			if testParams.expectRetrySuccess {
-				assertExpectedRetryResult(ctx, cl, ns, wfName, completionChan, testParams.processCompletionAssertions)
+				assertExpectedRetryResult(ctx, t, cl, ns, wfName, completionChan, testParams.processCompletionAssertions)
 			}
 		})
 	}
@@ -702,7 +705,7 @@ func buildExecutionParams(pId1 int64, pId2 int64, serviceTasksToFail ...string) 
 	return execParams
 }
 
-func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, []string, chan processCompletion) {
+func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHandlerDef, cl *client.Client, ns string, executionParams []executionParams, bpmnDetails bpmnDetails, svcTasks map[string]task.ServiceFn) (string, []string, chan processCompletion, func()) {
 	var err error
 	// Register service tasks
 	for svcTaskSpecFile, svcTaskFn := range svcTasks {
@@ -718,7 +721,9 @@ func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHand
 		processCompletionChannel <- processCompletion{vars}
 		return nil
 	}, watch.WithNamespace(ns), watch.WithProcessID(processId))
-	defer w.Close(fatalErrHandlerDef.test, "")
+	tidyExecuteComplete := func() {
+		w.Close(fatalErrHandlerDef.test, "")
+	}
 
 	require.NoError(fatalErrHandlerDef.test, err)
 
@@ -762,7 +767,7 @@ func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHand
 			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, support.DefaultWait, fatalErrHandlerDef.test)
 		}
 	}
-	return workflowId, executionIds, processCompletionChannel
+	return workflowId, executionIds, processCompletionChannel, tidyExecuteComplete
 }
 
 func willPanicAndCauseWorkflowFatalError(_ context.Context, _ task.JobClient, v model.Vars) (model.Vars, error) {
