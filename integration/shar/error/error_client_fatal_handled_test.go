@@ -609,6 +609,9 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 				}
 			},
 			buildRetryParams: func(ctx context.Context, fatalErrors []*model.FatalError) []retryParams {
+				//avoid race condition where late arriving 2nd branch of a parallel gateway
+				//recreates an entry in the gateway KV after it has been cleaned up by the retry function
+				time.Sleep(50 * time.Millisecond)
 				wfState := fatalErrors[0].WorkflowState
 
 				decodedVars := model.NewVars()
