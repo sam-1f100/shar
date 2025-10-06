@@ -647,14 +647,6 @@ func TestRetryFatalErroredProcessFromPriorElement(t *testing.T) {
 				},
 			},
 		},
-		//TODO test case for parallel gateway failure and a retry on a different branch (probably should detect and prevent this...)
-		//TODO this should probably also be exercised with inclusive gateways where we retry from a branch that is not taken
-		//^ both these cases should result in validation failures
-		// need to have an awareness of what branch a failure is on and whether the retry point is on a different, successful branch
-		// should we validate against this or leave it up to the user to understand this is a pointless retry attempt???
-
-		//TODO retry from an element outside of a gateway with failed svc task
-		//need to ensure the old gateway KV entry is cleaned up - should be picked up by assert clean KV
 	}
 	for name, testParams := range scenarios {
 		t.Run(name, func(t *testing.T) {
