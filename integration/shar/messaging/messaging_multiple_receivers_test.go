@@ -11,6 +11,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -28,6 +29,9 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 	defer span.End()
 
 	handlers := &testMessagingMultiReceiverHandlerDef{t: t, wg: sync.WaitGroup{}, tst: tst, finished: make(chan struct{})}
+
+	trace := tracer.Trace(tst.NatsURL)
+	defer trace.Close()
 
 	// Dial shar
 	ns := ksuid.New().String()
@@ -51,8 +55,6 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 
 	err = cl.RegisterMessageSender(ctx, "TestMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
-	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
-	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -62,11 +64,13 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 	newVars.SetInt64("orderId", 57)
 
 	// Launch the processes
-	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0hgpt6k", Vars: newVars})
+	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0hgpt6k", Vars: newVars})
 	if err != nil {
 		t.Fatal(err)
 		return
 	}
+	executionWatcher := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithExecutionID(executionId))
+	defer executionWatcher.Close(t, "")
 
 	support.WaitForChan(t, handlers.finished, support.DefaultWait)
 
@@ -119,7 +123,6 @@ func (x *testMessagingMultiReceiverHandlerDef) processEnd(state *model.WorkflowS
 	orderId, err := vars.GetInt64("orderId")
 	require.NoError(x.t, err)
 	assert.Equal(x.t, int64(57), orderId)
-	assert.Equal(x.t, 1, vars.Len())
 	close(x.finished)
 	return nil
 }

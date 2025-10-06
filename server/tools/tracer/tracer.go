@@ -69,7 +69,7 @@ func Trace(natsURL string) *OpenTrace {
 			}
 			sj := msg.Subject
 
-			fmt.Println(fmt.Sprintf("%-15s", d.ElementId), sj, d.State, last4(d.ExecutionId), "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, vrs)
+			fmt.Println(fmt.Sprintf("%-15s", d.ElementId), sj, d.State, last4(d.ExecutionId), d.ProcessId, "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, vrs)
 		} else {
 			fmt.Println(msg.Subject)
 		}
