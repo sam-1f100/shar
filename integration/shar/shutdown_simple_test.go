@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
@@ -36,8 +37,8 @@ func TestShutdownSimple(t *testing.T) {
 
 	_, err = integration_support.RegisterTaskYamlFile(ctx, cl, "simple/simple_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../testdata/simple-workflow.bpmn")
@@ -79,6 +80,7 @@ func (d *testShutdownHandlerDef) integrationSimple(_ context.Context, _ task.Job
 	return vars, nil
 }
 
-func (d *testShutdownHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testShutdownHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
+	return nil
 }

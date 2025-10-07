@@ -3,12 +3,14 @@ package messaging
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -45,8 +47,8 @@ func TestMessaging(t *testing.T) {
 
 	err = cl.RegisterMessageSender(ctx, "TestMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -117,8 +119,8 @@ func TestMessageNameGlobalUniquenessAcrossVersions(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "messaging_test_simple_service_step.yaml", messageEventHandlers.simpleServiceTaskHandler)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0w6dssp", messageEventHandlers.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, messageEventHandlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0w6dssp"))
+	defer w.Close(t, "")
 
 	// load bpmn
 	b, err := os.ReadFile("../../../testdata/message-start-test.bpmn")
@@ -151,8 +153,8 @@ func TestMessageStartEvent(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "messaging_test_simple_service_step.yaml", messageEventHandlers.simpleServiceTaskHandler)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0w6dssp", messageEventHandlers.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, messageEventHandlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0w6dssp"))
+	defer w.Close(t, "")
 
 	// load bpmn
 	b, err := os.ReadFile("../../../testdata/message-start-test.bpmn")
@@ -216,11 +218,13 @@ func (x *testMessagingHandlerDef) sendMessage(ctx context.Context, client task.M
 	return nil
 }
 
-func (x *testMessagingHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (x *testMessagingHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	orderId, err := vars.GetInt64("orderId")
 	require.NoError(x.t, err)
 	assert.Equal(x.t, int64(57), orderId)
 	close(x.finished)
+	return nil
+
 }
 
 type messageStartEventWorkflowEventHandler struct {
@@ -237,9 +241,10 @@ func (mse *messageStartEventWorkflowEventHandler) simpleServiceTaskHandler(ctx c
 	return vars, nil
 }
 
-func (mse *messageStartEventWorkflowEventHandler) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (mse *messageStartEventWorkflowEventHandler) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	customerId, err := vars.GetInt64("customerID")
 	require.NoError(mse.t, err)
 	assert.Equal(mse.t, int64(333), customerId)
 	close(mse.completed)
+	return nil
 }

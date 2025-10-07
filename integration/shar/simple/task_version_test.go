@@ -9,6 +9,7 @@ import (
 
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/stretchr/testify/require"
@@ -33,8 +34,8 @@ func TestTaskVersion(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "GetCapitalData.yaml", d.integrationSimple)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("GetCapitalData_test", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("GetCapitalData_test"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("GetCapitalData_test.bpmn")
@@ -94,6 +95,7 @@ func (d *testSTVersionDef) integrationSimple(ctx context.Context, _ task.JobClie
 	return vars, nil
 }
 
-func (d *testSTVersionDef) processEnd(_ context.Context, _ model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testSTVersionDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	d.finished <- struct{}{}
+	return nil
 }

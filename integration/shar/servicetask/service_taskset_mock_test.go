@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/client/taskutil"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -58,8 +59,8 @@ func TestServiceTaskSetMock(t *testing.T) {
 
 	completionChan := make(chan model.Vars)
 
-	err = cl.RegisterProcessComplete("ProcessWithServiceTaskSetMock", processCompletionListenerMock(completionChan))
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, processCompletionListenerMock(completionChan), watch.WithNamespace(ns), watch.WithProcessID("ProcessWithServiceTaskSetMock"))
+	defer w.Close(t, "")
 
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
@@ -102,8 +103,9 @@ func mockTaskThreeRealFunction(_ context.Context, _ task.JobClient, vars model.V
 	return vars, nil
 }
 
-func processCompletionListenerMock(completionChan chan model.Vars) task.ProcessTerminateFn {
-	return func(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func processCompletionListenerMock(completionChan chan model.Vars) task.ExecutionTerminateFn {
+	return func(state *model.WorkflowState, vars model.Vars) error {
 		completionChan <- vars
+		return nil
 	}
 }

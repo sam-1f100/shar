@@ -2,12 +2,14 @@ package intTest
 
 import (
 	"context"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -40,8 +42,8 @@ func TestTimedStart(t *testing.T) {
 	require.NoError(t, err)
 
 	// A hook to watch for completion
-	err = cl.RegisterProcessComplete("Process_1hikszy", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_1hikszy"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -87,6 +89,7 @@ func (d *timedStartHandlerDef) integrationSimple(ctx context.Context, client tas
 	return vars, nil
 }
 
-func (d *timedStartHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *timedStartHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	d.finished <- struct{}{}
+	return nil
 }
