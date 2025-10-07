@@ -8,14 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/watch"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
-
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -27,9 +25,6 @@ func TestBoundaryTimer(t *testing.T) {
 		tst:      tst,
 		finished: make(chan struct{}),
 	}
-
-	trace := tracer.Trace(d.tst.NatsURL)
-	defer trace.Close()
 
 	ns, _, closeExecCompleteWatcher := executeBoundaryTimerTest(t, d)
 	defer closeExecCompleteWatcher()
