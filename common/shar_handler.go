@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"reflect"
 
-	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 )
 
 var hostName string
@@ -22,12 +23,15 @@ type LogPublisher interface {
 
 // NatsLogPublisher is an impl of LogPublisher sending a LogRequest to a destination nats subject
 type NatsLogPublisher struct {
-	Conn *nats.Conn
+	publisher natz.Publisher
 }
 
 // Publish writes a LogRequest to a Nats subject
 func (nlp *NatsLogPublisher) Publish(ctx context.Context, lr *model.LogRequest) error {
-	if err := PublishObj(ctx, nlp.Conn, messages.WorkflowTelemetryLog, lr); err != nil {
+	if err := nlp.publisher.Publish(ctx, messages.WorkflowTelemetryLog, []natz.MsgHeader{
+		natz.AddMessageHeader("ProtoFullName", string(lr.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader("Type", reflect.TypeOf(lr).String()),
+	}, natz.ProtoSerializer(lr)); err != nil {
 		return fmt.Errorf("publish object: %w", err)
 	}
 	return nil

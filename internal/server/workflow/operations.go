@@ -6,6 +6,7 @@ import (
 	errors2 "errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -1193,7 +1194,10 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 		return nil, fmt.Errorf("save process instance: %w", err)
 	}
 
-	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi); err != nil {
+	if err = s.natsService.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemProcessCreate, ns), []natz.MsgHeader{
+		natz.AddMessageHeader("ProtoFullName", string(pi.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader("Type", reflect.TypeOf(pi).String()),
+	}, natz.ProtoSerializer(pi)); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
 	}
 	if _, err := s.addExecutionProcessInstance(ctx, executionId, pi.ProcessInstanceId); err != nil {
@@ -1404,7 +1408,10 @@ func (s *Operations) Heartbeat(ctx context.Context, req *model.HeartbeatRequest)
 
 // Log publishes LogRequest to WorkflowTelemetry Logs subject
 func (s *Operations) Log(ctx context.Context, req *model.LogRequest) error {
-	if err := common.PublishObj(ctx, s.natsService.Conn, messages.WorkflowTelemetryLog, req); err != nil {
+	if err := s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryLog, []natz.MsgHeader{
+		natz.AddMessageHeader("ProtoFullName", string(req.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader("Type", reflect.TypeOf(req).String()),
+	}, natz.ProtoSerializer(req)); err != nil {
 		return fmt.Errorf("publish object: %w", err)
 	}
 	return nil
