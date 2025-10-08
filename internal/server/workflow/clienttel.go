@@ -85,17 +85,23 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 }
 
 func (s *Engine) startTelemetry(ctx context.Context, ns string) error {
-	msg := nats.NewMsg(messages.WorkflowTelemetryTimer)
-	msg.Header.Set(header.SharNamespace, ns)
-
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	if err := common.PublishOnce(ctx, s.natsService.Js, nsKVs.WfLock, natsobject.WORKFLOW_STREAM, "TelemetryTimerConsumer", msg); err != nil {
+	publishFn := func(ctx context.Context) error {
+		err := s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryTimer, []natz.MsgHeader{natz.SetMessageHeader(header.SharNamespace, ns)}, natz.ByteArraySerializer([]byte{}))
+		if err != nil {
+			return fmt.Errorf("publish telemetry timer client: %w", err)
+		}
+		return nil
+	}
+
+	if err := common.PublishOnce(ctx, s.natsService.Js, nsKVs.WfLock, natsobject.WORKFLOW_STREAM, "TelemetryTimerConsumer", publishFn); err != nil {
 		return fmt.Errorf("ensure telemetry timer message: %w", err)
 	}
+
 	if err := s.processTelemetryTimer(ctx); err != nil {
 		return fmt.Errorf("run telemetry timer: %w", err)
 	}

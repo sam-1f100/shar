@@ -595,7 +595,7 @@ func DeleteLarge(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.
 }
 
 // PublishOnce sets up a single message to be used as a timer.
-func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstream.KeyValue, streamName string, consumerName string, msg *nats.Msg) error {
+func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstream.KeyValue, streamName string, consumerName string, publishFn func(context.Context) error) error {
 	consumer, err := js.Consumer(ctx, streamName, consumerName)
 	if err != nil {
 		return fmt.Errorf("get consumer: %w", err)
@@ -614,7 +614,7 @@ func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstrea
 					slog.Warn("releasing lock for publish once consumer")
 				}
 			}()
-			if _, err := js.PublishMsg(ctx, msg); err != nil {
+			if err := publishFn(ctx); err != nil {
 				return fmt.Errorf("starting publish once message: %w", err)
 			}
 		}
