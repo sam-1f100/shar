@@ -40,15 +40,14 @@ type NatsConnConfiguration struct {
 type NatsService struct {
 	Js             jetstream.JetStream
 	TxJS           jetstream.JetStream
-	Conn           common.NatsConn
+	conn           common.NatsConn
 	txConn         common.NatsConn
 	StorageType    jetstream.StorageType
 	sharKvs        map[string]*NamespaceKvs
 	Rwmx           sync.RWMutex
 	publishTimeout time.Duration
 	sendMiddleware []middleware.Send
-
-	Publisher *Publisher
+	Publisher      *Publisher
 }
 
 // NamespaceKvs defines all the key value stores shar needs to operate
@@ -109,7 +108,7 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 	return &NatsService{
 		Js:             js,
 		TxJS:           txJS,
-		Conn:           nc.Conn,
+		conn:           nc.Conn,
 		txConn:         nc.TxConn,
 		StorageType:    nc.StorageType,
 		sharKvs:        map[string]*NamespaceKvs{ns: nKvs},

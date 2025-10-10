@@ -57,7 +57,7 @@ type Ops interface {
 	DeleteJob(ctx context.Context, trackingID string) error
 	ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem]
 	ListExecutionProcesses(ctx context.Context, id string) ([]string, error)
-	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.Header) error
+	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.MsgHeader) error
 	SignalFatalErrorTeardown(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	SignalFatalErrorPause(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error
@@ -973,8 +973,8 @@ func (s *Operations) ListExecutionProcesses(ctx context.Context, id string) ([]s
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
-func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.Header) error {
-	if err := s.natsService.PublishWorkflowState(ctx, stateName, state, opts...); err != nil {
+func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...natz.MsgHeader) error {
+	if err := s.natsService.PublishWorkflowState(ctx, stateName, state, headers...); err != nil {
 		return fmt.Errorf("publish workflow state: %w", err)
 	}
 	return nil
@@ -2139,7 +2139,7 @@ func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowStat
 		if err != nil {
 			return fmt.Errorf("get process instance: %w", err)
 		}
-		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.Header{Key: "AbortProcessInstanceID", Value: pi.ProcessInstanceId}); err != nil {
+		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.SetMessageHeader("AbortProcessInstanceID", pi.ProcessInstanceId)); err != nil {
 			return fmt.Errorf("publish to job abort: %w", err)
 		}
 	}

@@ -1,15 +1,13 @@
 package telemetry
 
-/*
 import (
 	"context"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
-	"time"
 
+	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/namespace"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/stretchr/testify/assert"
@@ -19,7 +17,7 @@ import (
 )
 
 // TestSimpleTelemetry is a test function that demonstrates the usage of simple telemetry.
-func _TestSimpleTelemetry(t *testing.T) {
+func TestSimpleTelemetry(t *testing.T) {
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -91,4 +89,3 @@ func (d *testSimpleTelemetryHandlerDef) processEnd(ctx context.Context, vars mod
 	assert.NotEqual(d.t, d.originalSpan.String(), sctx.SpanID().String())
 	close(d.finished)
 }
-*/

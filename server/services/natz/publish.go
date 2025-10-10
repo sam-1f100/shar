@@ -83,7 +83,7 @@ type setMessageHeader struct {
 	value string
 }
 
-func (h setMessageHeader) Apply(ctx context.Context, msg *nats.Msg) error {
+func (h setMessageHeader) Apply(_ context.Context, msg *nats.Msg) error {
 	msg.Header.Set(h.key, h.value)
 	return nil
 }
@@ -182,15 +182,18 @@ func newJetstream(jetstreamDomain string, natsConn *nats.Conn) (jetstream.JetStr
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
-func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...Header) error {
+func (ns *NatsService) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...MsgHeader) error {
 	msg := nats.NewMsg(subj.NS(stateName, subj.GetNS(ctx)))
 
 	//TODO I think this is only ever set with timer/embargo stuff
 	for _, header := range headers {
-		msg.Header.Set(header.Key, header.Value)
+		header.Apply(ctx, msg)
+		//msg.Header.Set(header.Key, header.Value)
 	}
 
-	msg.Header.Set("Type", "*model.WorkflowState")
+	setMsgHeaderFn := SetMessageHeader("Type", "*model.WorkflowState")
+	setMsgHeaderFn.Apply(ctx, msg)
+	//msg.Header.Set("Type", "*model.WorkflowState")
 
 	//TODO consider parameterising this alongside the other header as a first step
 	// this will preserve functionality while we rationalise all other client calls.
