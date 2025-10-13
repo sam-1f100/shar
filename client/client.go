@@ -197,6 +197,7 @@ type Client struct {
 	serviceLogger                   *slog.Logger
 	otelResource                    *resource.Resource
 	otelServiceName                 string
+	zone                            string
 }
 
 // New creates a new SHAR client instance
@@ -244,9 +245,11 @@ func New(option ...ConfigurationOption) *Client {
 		tracer:                          global_telemetry.Get(ctx).TracerProvider.Tracer(""),
 		otelServiceName:                 serviceName,
 		otelResource:                    resource.Default(),
+		zone:                            "default",
 	}
+	
 	for _, i := range option {
-		i.configure(c)
+		i(c)
 	}
 
 	if err := global_telemetry.SetupWithResource(ctx, c.otelServiceName, c.otelResource); err != nil {
@@ -449,10 +452,10 @@ func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
 	tasks := make(map[string]string)
 	for uid := range c.listenTasks {
-		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+".default"+"."+uid, c.ns)
+		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+c.zone+"."+uid, c.ns)
 	}
 	for uid := range c.msgListenTasks {
-		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
+		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+".d"+c.zone+"."+uid, c.ns)
 	}
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
@@ -652,7 +655,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 
-		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, ".default", "*")
+		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "."+c.zone, "*")
 		ackTimeout := cInf.Config.AckWait
 		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {

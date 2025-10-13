@@ -373,7 +373,7 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 		jxCfg := jetstream.ConsumerConfig{
 			Durable:       "ServiceTask_" + subj.GetNS(ctx) + "_" + wf.Name + "_" + m.Name,
 			Description:   "",
-			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + "." + wf.Name + "_" + m.Name,
+			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + ".default" + "." + wf.Name + "_" + m.Name,
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 65536,
 		}

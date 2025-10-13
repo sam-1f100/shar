@@ -24,7 +24,10 @@ func TestHigherServerVersion(t *testing.T) {
 	}()
 	forcedVersion, err := version2.NewVersion("v1.0.100")
 	require.NoError(t, err)
-	cl := New(forceVersion{ver: forcedVersion, compatVer: forcedVersion})
+	cl := New(func(client *Client) {
+		client.ExpectedCompatibleServerVersion = forcedVersion
+		client.version = forcedVersion
+	})
 	ctx := context.Background()
 	err = cl.Dial(ctx, natsURL)
 	require.Error(t, err)

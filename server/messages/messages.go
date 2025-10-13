@@ -106,7 +106,7 @@ const (
 	// WorkflowJobSendMessageComplete is the state message subject for completing a send message task.
 	WorkflowJobSendMessageComplete = "WORKFLOW.%s" + StateJobCompleteSendMessage
 	// WorkflowJobSendMessageExecute is the state message subject for executing a send workfloe message task.
-	WorkflowJobSendMessageExecute = "WORKFLOW.%s" + StateJobExecute + "SendMessage"
+	WorkflowJobSendMessageExecute = "WORKFLOW.%s" + StateJobExecute + "SendMessage.*"
 	// WorkflowJobSendMessageExecuteWild is the wildcard state message subject for executing a send workfloe message task.
 	WorkflowJobSendMessageExecuteWild = "WORKFLOW.%s" + StateJobExecute + "SendMessage.>"
 	// WorkflowJobServiceTaskAbort is the state message subject for aborting an in progress service task.
