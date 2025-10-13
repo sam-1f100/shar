@@ -3,16 +3,18 @@ package exprtest
 import (
 	"context"
 	"fmt"
+	"os"
+	"testing"
+	"time"
+
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"os"
-	"testing"
-	"time"
 )
 
 const TICKET_ID = 555
@@ -41,11 +43,12 @@ func TestVarsWithAtCharacters(t *testing.T) {
 	require.NoError(t, err)
 
 	processId := "demoWorkflow-1-0-1-process-1"
-	err = cl.RegisterProcessComplete(processId, func(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		close(d.finished)
-	})
-	require.NoError(t, err)
-
+		return nil
+	}, watch.WithNamespace(ns), watch.WithProcessID(processId))
+	defer w.Close(t, "")
+	
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/demoWorkflow-1-0-1-diagram.bpmn")
 	require.NoError(t, err)

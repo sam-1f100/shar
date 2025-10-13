@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/subj"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
@@ -39,8 +40,8 @@ func TestPauseAndResumeServiceTask(t *testing.T) {
 	// Register a service task
 	uid, err := support.RegisterTaskYamlFile(ctx, cl, "../simple/simple_test.yaml", d.svcTaskFn)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -137,11 +138,12 @@ func (d *testSimpleHandlerDef) svcTaskFn(_ context.Context, _ task.JobClient, va
 	return vars, nil
 }
 
-func (d *testSimpleHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	d.endProcessInvokationsLock.Lock()
 	d.endProcessInvokations++
 	if d.endProcessInvokations == noOfProcessesToLaunch {
 		close(d.finished)
 	}
 	d.endProcessInvokationsLock.Unlock()
+	return nil
 }

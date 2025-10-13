@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -36,9 +37,13 @@ func TestEmbargo(t *testing.T) {
 	sw := time.Now().UnixNano()
 
 	finished := make(chan struct{})
-	err = cl.RegisterProcessComplete("Process_0cxoltv", func(ctx context.Context, vars model.Vars, wfError *model.Error, endState model.CancellationState) {
+	// A hook to watch for completion
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		close(finished)
-	})
+		return nil
+	}, watch.WithNamespace(ns), watch.WithProcessID("Process_0cxoltv"))
+	defer w.Close(t, "")
+
 	require.NoError(t, err)
 
 	// Listen for service tasks

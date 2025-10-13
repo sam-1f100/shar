@@ -33,8 +33,8 @@ func _TestTelemetryStream(t *testing.T) {
 
 	_, err = integration_support.RegisterTaskYamlFile(ctx, cl, "simple_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w :=tst.RegisterExecutionComplete(ctx, t,  d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess")
+defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../testdata/simple-workflow.bpmn")
@@ -89,7 +89,7 @@ assert.Equal(d.t,42,localVar)
 	return vars, nil
 }
 
-func (d *testTelemetryStreamDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testTelemetryStreamDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
 }
 */

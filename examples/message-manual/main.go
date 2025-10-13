@@ -3,10 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/client/taskutil"
 	"os"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/client/taskutil"
 
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/model"
@@ -54,11 +55,6 @@ func main() {
 		panic(fmt.Errorf("failed to register message sender:  %w", err))
 	}
 
-	// Register a completion hook
-	if err := cl.RegisterProcessComplete("Process_03llwnm", processEnd); err != nil {
-		panic(err)
-	}
-
 	// Load BPMN workflow
 	b, err := os.ReadFile("./testdata/message-manual-workflow.bpmn")
 	if err != nil {
@@ -84,12 +80,7 @@ func main() {
 	}()
 
 	// wait for the workflow to complete
-	select {
-	case <-finished:
-	case <-time.After(5 * time.Second):
-		panic("nope")
-
-	}
+	time.Sleep(5 * time.Second)
 }
 
 func step1(ctx context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
@@ -115,8 +106,4 @@ func sendMessage(ctx context.Context, cl task.MessageClient, vars model.Vars) er
 		return fmt.Errorf("send continue message failed: %w", err)
 	}
 	return nil
-}
-
-func processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	finished <- struct{}{}
 }

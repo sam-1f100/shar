@@ -3,8 +3,6 @@ package boundarytimer
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
@@ -14,17 +12,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/header"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
 func TestBoundaryTimerHeaders(t *testing.T) {
 	t.Parallel()
-	complete := make(chan *model.WorkflowInstanceComplete, 100)
 	d := &testBoundaryTimerHeaderDef{tst: tst, finished: make(chan struct{})}
 
-	ns := ksuid.New().String()
-	executeBoundaryTimerHeaderTest(t, complete, d, ns)
+	ns := executeBoundaryTimerHeaderTest(t, d)
 	support.WaitForChan(t, d.finished, support.DefaultWait)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
@@ -35,7 +34,6 @@ func TestBoundaryTimerHeaders(t *testing.T) {
 
 func TestBoundaryTimerTimeoutHeaders(t *testing.T) {
 	t.Parallel()
-	complete := make(chan *model.WorkflowInstanceComplete, 100)
 	d := &testBoundaryTimerHeaderDef{
 		CanTimeOutPause:  time.Second * 5,
 		CheckResultPause: time.Second * 4,
@@ -43,8 +41,7 @@ func TestBoundaryTimerTimeoutHeaders(t *testing.T) {
 		finished:         make(chan struct{}),
 	}
 
-	ns := ksuid.New().String()
-	executeBoundaryTimerHeaderTest(t, complete, d, ns)
+	ns := executeBoundaryTimerHeaderTest(t, d)
 	support.WaitForChan(t, d.finished, support.DefaultWait)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
@@ -55,15 +52,14 @@ func TestBoundaryTimerTimeoutHeaders(t *testing.T) {
 
 func TestExclusiveGatewayHeaders(t *testing.T) {
 	t.Parallel()
-	complete := make(chan *model.WorkflowInstanceComplete, 100)
+
 	d := &testBoundaryTimerHeaderDef{
 		CheckResultPause: time.Second * 3,
 		tst:              tst,
 		finished:         make(chan struct{}),
 	}
 
-	ns := ksuid.New().String()
-	executeBoundaryTimerHeaderTest(t, complete, d, ns)
+	ns := executeBoundaryTimerHeaderTest(t, d)
 	support.WaitForChan(t, d.finished, support.DefaultWait)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
@@ -72,7 +68,8 @@ func TestExclusiveGatewayHeaders(t *testing.T) {
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
 
-func executeBoundaryTimerHeaderTest(t *testing.T, complete chan *model.WorkflowInstanceComplete, d *testBoundaryTimerHeaderDef, ns string) {
+func executeBoundaryTimerHeaderTest(t *testing.T, d *testBoundaryTimerHeaderDef) string {
+	ns := ksuid.New().String()
 	d.t = t
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
@@ -100,8 +97,7 @@ func executeBoundaryTimerHeaderTest(t *testing.T, complete chan *model.WorkflowI
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "PossibleTimeout", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_16piog5", d.processEnd)
-	require.NoError(t, err)
+	tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_16piog5"))
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -110,6 +106,7 @@ func executeBoundaryTimerHeaderTest(t *testing.T, complete chan *model.WorkflowI
 	// Launch the workflow
 	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_16piog5"})
 	require.NoError(t, err)
+	return ns
 }
 
 type testBoundaryTimerHeaderDef struct {
@@ -161,6 +158,7 @@ func (d *testBoundaryTimerHeaderDef) checkResult(ctx context.Context, _ task.Job
 	return vars, nil
 }
 
-func (d *testBoundaryTimerHeaderDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	d.finished <- struct{}{}
+func (d *testBoundaryTimerHeaderDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
+	close(d.finished)
+	return nil
 }

@@ -3,11 +3,13 @@ package gateway
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -45,8 +47,8 @@ func TestExclusiveGatewayDecision(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ExclusiveGatewayTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_1k2x28n", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_1k2x28n"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -97,6 +99,7 @@ func (d *testExclusiveGatewayDecisionDef) lose(_ context.Context, _ task.JobClie
 	return vars, nil
 }
 
-func (d *testExclusiveGatewayDecisionDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testExclusiveGatewayDecisionDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
+	return nil
 }

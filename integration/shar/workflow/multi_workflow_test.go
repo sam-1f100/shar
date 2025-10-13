@@ -3,12 +3,14 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -58,8 +60,8 @@ func TestMultiWorkflow(t *testing.T) {
 	err = cl.RegisterMessageSender(ctx, "TestMultiWorkflow1", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -138,6 +140,7 @@ func (x *testMultiworkflowMessagingHandlerDef) simpleProcess(_ context.Context, 
 	return model.NewVars(), nil
 }
 
-func (x *testMultiworkflowMessagingHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (x *testMultiworkflowMessagingHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	x.finished <- struct{}{}
+	return nil
 }

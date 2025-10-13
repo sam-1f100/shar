@@ -4,17 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"os"
-	"sync"
-	"testing"
-	"time"
 )
 
 const instanceNameVarName = "instanceName"
@@ -39,8 +41,8 @@ func TestBackoffRetryExhausted(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_svc_task.yaml", h.svcTask)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", h.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, h.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-svc-task-backoff-workflow.bpmn")
@@ -114,13 +116,14 @@ func (h *backoffRetryHandlerDef) svcTask(_ context.Context, _ task.JobClient, va
 	return vars, nil
 }
 
-func (h *backoffRetryHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (h *backoffRetryHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	instanceName, err := vars.GetString(instanceNameVarName)
 	h.mapLock.Lock()
 	defer h.mapLock.Unlock()
 	if err == nil {
 		incrementInvokationCounter(instanceName, h.instanceCompletionInvocations)
 	}
+	return nil
 }
 
 func incrementInvokationCounter(instanceName string, counterMap map[string]int) {

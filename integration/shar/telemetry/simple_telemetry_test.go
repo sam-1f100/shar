@@ -42,8 +42,8 @@ func _TestSimpleTelemetry(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w :=tst.RegisterExecutionComplete(ctx, t,  d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess")
+defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -85,7 +85,7 @@ func (d *testSimpleTelemetryHandlerDef) integrationSimple(ctx context.Context, _
 	return vars, nil
 }
 
-func (d *testSimpleTelemetryHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testSimpleTelemetryHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	sctx := trace.SpanContextFromContext(ctx)
 	assert.Equal(d.t, d.originalTrace.String(), sctx.TraceID().String())
 	assert.NotEqual(d.t, d.originalSpan.String(), sctx.SpanID().String())

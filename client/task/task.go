@@ -40,8 +40,8 @@ type MessageClient interface {
 // ServiceFn provides the signature for service task functions.
 type ServiceFn func(ctx context.Context, client JobClient, vars model.Vars) (model.Vars, error)
 
-// ProcessTerminateFn provides the signature for process terminate functions.
-type ProcessTerminateFn func(ctx context.Context, vars model.Vars, wfError *model.Error, endState model.CancellationState)
+// ExecutionTerminateFn provides the signature for process terminate functions.
+type ExecutionTerminateFn func(state *model.WorkflowState, vars model.Vars) error
 
 // SenderFn provides the signature for functions that can act as Workflow Message senders.
 type SenderFn func(ctx context.Context, client MessageClient, vars model.Vars) error

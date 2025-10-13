@@ -3,8 +3,6 @@ package boundarytimer
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
@@ -13,6 +11,9 @@ import (
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -25,8 +26,9 @@ func TestBoundaryTimer(t *testing.T) {
 		finished: make(chan struct{}),
 	}
 
-	ns := ksuid.New().String()
-	executeBoundaryTimerTest(t, d, ns)
+	ns, _, closeExecCompleteWatcher := executeBoundaryTimerTest(t, d)
+	defer closeExecCompleteWatcher()
+
 	support.WaitForChan(t, d.finished, testBoundaryTimerTimeout)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
@@ -44,8 +46,8 @@ func TestBoundaryTimerTimeout(t *testing.T) {
 		finished:         make(chan struct{}),
 	}
 
-	ns := ksuid.New().String()
-	executeBoundaryTimerTest(t, d, ns)
+	ns, _, closeExecCompleteWatcher := executeBoundaryTimerTest(t, d)
+	defer closeExecCompleteWatcher()
 	support.WaitForChan(t, d.finished, testBoundaryTimerTimeout)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
@@ -62,8 +64,8 @@ func TestExclusiveGateway(t *testing.T) {
 		finished:         make(chan struct{}),
 	}
 
-	ns := ksuid.New().String()
-	executeBoundaryTimerTest(t, d, ns)
+	ns, _, closeExecCompleteWatcher := executeBoundaryTimerTest(t, d)
+	defer closeExecCompleteWatcher()
 	support.WaitForChan(t, d.finished, testBoundaryTimerTimeout)
 	fmt.Println("CanTimeOut Called:", d.CanTimeOutCalled)
 	fmt.Println("NoTimeout Called:", d.NoTimeoutCalled)
@@ -72,10 +74,12 @@ func TestExclusiveGateway(t *testing.T) {
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
 
-func executeBoundaryTimerTest(t *testing.T, d *testBoundaryTimerDef, ns string) string {
+func executeBoundaryTimerTest(t *testing.T, d *testBoundaryTimerDef) (string, string, func()) {
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
+
+	ns := ksuid.New().String()
 
 	// Dial shar
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))
@@ -99,8 +103,10 @@ func executeBoundaryTimerTest(t *testing.T, d *testBoundaryTimerDef, ns string) 
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "PossibleTimeout", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_16piog5", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_16piog5"))
+	closeExecCompleteWatcher := func() {
+		w.Close(t, "")
+	}
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -109,7 +115,7 @@ func executeBoundaryTimerTest(t *testing.T, d *testBoundaryTimerDef, ns string) 
 	// Launch the workflow
 	wfiID, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_16piog5"})
 	require.NoError(t, err)
-	return wfiID
+	return ns, wfiID, closeExecCompleteWatcher
 }
 
 type testBoundaryTimerDef struct {
@@ -156,6 +162,7 @@ func (d *testBoundaryTimerDef) checkResult(_ context.Context, _ task.JobClient, 
 	return vars, nil
 }
 
-func (d *testBoundaryTimerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testBoundaryTimerDef) processEnd(_ *model.WorkflowState, _ model.Vars) error {
 	d.finished <- struct{}{}
+	return nil
 }

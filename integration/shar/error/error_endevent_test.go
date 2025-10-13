@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
@@ -44,8 +45,8 @@ func TestEndEventError(t *testing.T) {
 		panic(err)
 	}
 
-	err = cl.RegisterProcessComplete("Process_07lm3kx", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_07lm3kx"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks and process completion events
 	err = cl.Listen(ctx)
@@ -85,9 +86,10 @@ func (d *testErrorEndEventHandlerDef) fixSituation(_ context.Context, _ task.Job
 	return nil, nil
 }
 
-func (d *testErrorEndEventHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	assert.Equal(d.t, "103", wfError.Code)
-	assert.Equal(d.t, "CatastrophicError", wfError.Name)
-	assert.Equal(d.t, model.CancellationState_completed, state)
+func (d *testErrorEndEventHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
+	assert.Equal(d.t, "103", state.Error.Code)
+	assert.Equal(d.t, "CatastrophicError", state.Error.Name)
+	assert.Equal(d.t, model.CancellationState_completed, state.State)
 	close(d.finished)
+	return nil
 }

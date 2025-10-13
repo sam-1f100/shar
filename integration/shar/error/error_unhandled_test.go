@@ -10,6 +10,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"google.golang.org/protobuf/proto"
 
@@ -47,8 +48,8 @@ func TestUnhandledError(t *testing.T) {
 	require.NoError(t, err)
 
 	// A hook to watch for completion
-	err = cl.RegisterProcessComplete("Process_07lm3kx", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_07lm3kx"))
+	defer w.Close(t, "")
 
 	//Watch fatal errors
 	nsvr, err := tst.GetNats()
@@ -90,6 +91,7 @@ func (d *testErrorUnhandledHandlerDef) willFail(_ context.Context, _ task.JobCli
 	return retVars, &workflow.Error{Code: "102"}
 }
 
-func (d *testErrorUnhandledHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testErrorUnhandledHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
+	return nil
 }

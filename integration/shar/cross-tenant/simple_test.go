@@ -9,6 +9,7 @@ import (
 
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
@@ -41,8 +42,8 @@ func TestSimple(t *testing.T) {
 	err = client2.Listen(ctx)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
 	require.NoError(t, err)
@@ -90,7 +91,7 @@ func (d *testSimpleHandlerDef) integrationSimple(ctx context.Context, jc task.Jo
 	return vars, nil
 }
 
-func (d *testSimpleHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(32768), carried)
@@ -98,4 +99,5 @@ func (d *testSimpleHandlerDef) processEnd(_ context.Context, vars model.Vars, _ 
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(42), processVar)
 	close(d.finished)
+	return nil
 }

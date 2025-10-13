@@ -12,7 +12,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
@@ -24,8 +23,7 @@ func TestErrorScenario3(t *testing.T) {
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithNamespace(ns))
