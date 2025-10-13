@@ -170,9 +170,9 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 		case element.ServiceTask:
 			var jobSubject string
 			if el.ServiceTaskSetName != nil {
-				jobSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *el.ServiceTaskSetName, *el.Version)
+				jobSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *el.ServiceTaskSetName, ".default", *el.Version)
 			} else {
-				jobSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + compensationJob.ExecuteVersion
+				jobSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + ".default" + "." + compensationJob.ExecuteVersion
 			}
 
 			if err := s.operations.startJob(ctx, jobSubject, compensationJob, el, state.Vars); err != nil {

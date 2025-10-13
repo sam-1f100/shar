@@ -211,8 +211,8 @@ streams:
           ack_policy: 0
           ack_wait: 1s
           filter_subjects:
-            - WORKFLOW.*.State.Job.Execute.ServiceTask.*.Mock
-            - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.*.Mock
+            - WORKFLOW.*.State.Job.Execute.ServiceTask.*.*.Mock
+            - WORKFLOW.*.State.Job.Execute.Set.*.ServiceTask.*.*.Mock
           max_ack_pending: 65535
       - nats-config:
           durable_name: UndeliveredMsgConsumer

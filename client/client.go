@@ -437,9 +437,6 @@ func (c *Client) Listen(ctx context.Context) error {
 		return c.clientErr(ctx, err)
 	}
 	c.listenTerm(ctx)
-	if err := c.listenProcessTerminate(ctx); err != nil {
-		return c.clientErr(ctx, err)
-	}
 	if err := c.listenFatalError(ctx); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -454,7 +451,7 @@ func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
 	tasks := make(map[string]string)
 	for uid := range c.listenTasks {
-		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+uid, c.ns)
+		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+".default"+"."+uid, c.ns)
 	}
 	for uid := range c.msgListenTasks {
 		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+"."+uid, c.ns)
@@ -639,6 +636,7 @@ func (c *Client) listen(ctx context.Context) error {
 		}
 		ackTimeout := cInf.Config.AckWait
 		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		fmt.Println("TSK LISTENING TO:", subject)
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
 		}
@@ -656,7 +654,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
 		}
 
-		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "*")
+		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, ".default", "*")
 		ackTimeout := cInf.Config.AckWait
 		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
@@ -679,43 +677,8 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 	}
 }
 
-func (c *Client) listenProcessTerminate(ctx context.Context) error {
-	for processId, processTerminatedFnDef := range c.proCompleteTasks {
-		messageSpec := common.MessageSpec{
-			MessageDescription:  "process complete",
-			FilterSubject:       subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
-			MaxConcurrency:      4,
-			PreProcessMessageFn: defaultPreProcessMessageFn(c),
-			HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
-				wfState := &model.WorkflowState{}
-				if err := proto.Unmarshal(msg.Data(), wfState); err != nil {
-					return fmt.Errorf("proto unmarshal error: %w", err)
-				}
-
-				v := model.NewVars()
-				if err := v.Decode(ctx, wfState.Vars); err != nil {
-					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))
-				}
-				fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
-				fn(ctx, v, wfState.Error, wfState.State)
-
-				return nil
-			},
-		}
-		dependencies := common.HandlerDependencies{
-			Js:     c.js,
-			Closer: c.closer,
-			Logger: c.logger,
-		}
-		err := common.Handle(ctx, dependencies, messageSpec)
-		if err != nil {
-			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.MessageDescription, err)
-		}
-	}
-	return nil
-}
-
 func defaultPreProcessMessageFn(client *Client) func(ctx context.Context, msg jetstream.Msg) context.Context {
+	fmt.Println("MSG")
 	return func(ctx context.Context, msg jetstream.Msg) context.Context {
 		ctx = context.WithValue(ctx, ctxkey.Service, client.otelServiceName)
 		for _, middlewareFn := range client.ReceiveMiddleware {

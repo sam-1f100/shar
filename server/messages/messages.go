@@ -118,7 +118,7 @@ const (
 	// WorkflowJobServiceTaskExecuteWild is the wildcard state message subject for all execute service task messages.
 	WorkflowJobServiceTaskExecuteWild = "WORKFLOW.%s" + StateJobExecute + "ServiceTask.>"
 	// WorkflowJobServiceTaskSetExecuteWild is the state message subject for service tasks that are a part of a service task set
-	WorkflowJobServiceTaskSetExecuteWild = "WORKFLOW.%s" + StateJobExecute + "Set.%s.ServiceTask.%s"
+	WorkflowJobServiceTaskSetExecuteWild = "WORKFLOW.%s" + StateJobExecute + "Set.%s.ServiceTask.%s.%s"
 	// WorkflowJobTimerTaskComplete is the state message subject for completing a timed task.
 	WorkflowJobTimerTaskComplete = "WORKFLOW.%s.State.Job.Complete.Timer"
 	// WorkflowJobTimerTaskExecute is the state message subject for executing a timed task.

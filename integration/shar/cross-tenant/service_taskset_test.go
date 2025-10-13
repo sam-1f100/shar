@@ -64,7 +64,7 @@ func TestServiceTaskSet(t *testing.T) {
 	require.NoError(t, err)
 	cxi, err := cx.Info(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, "WORKFLOW.*.State.Job.Execute.Set.AServiceTaskSet.ServiceTask.*", cxi.Config.FilterSubject)
+	assert.Equal(t, "WORKFLOW.*.State.Job.Execute.Set.AServiceTaskSet.ServiceTask.default.*", cxi.Config.FilterSubject)
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/service-task-set-workflow.bpmn")
 	require.NoError(t, err)

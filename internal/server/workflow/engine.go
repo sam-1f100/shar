@@ -441,9 +441,9 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 
 		var serviceTaskSubject string
 		if el.ServiceTaskSetName != nil {
-			serviceTaskSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, "%s", *el.ServiceTaskSetName, *el.Version)
+			serviceTaskSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, "%s", *el.ServiceTaskSetName, "default", *el.Version) // ".default"
 		} else {
-			serviceTaskSubject = messages.WorkflowJobServiceTaskExecute + "." + *el.Version
+			serviceTaskSubject = messages.WorkflowJobServiceTaskExecute + ".default" + "." + *el.Version
 		}
 		if err := c.operations.startJob(ctx, serviceTaskSubject, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start service task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)

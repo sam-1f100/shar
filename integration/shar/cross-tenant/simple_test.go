@@ -55,7 +55,7 @@ func TestSimple(t *testing.T) {
 	cif, err := cons.Info(ctx)
 	require.NoError(t, err)
 	fmt.Println(cif.Config.FilterSubject)
-	assert.Equal(t, "WORKFLOW.*.State.Job.Execute.ServiceTask.YKk60mHqUWfPevXHOlL3338B7sGrxxefJAx7ak3Wny1", cif.Config.FilterSubject)
+	assert.Equal(t, "WORKFLOW.*.State.Job.Execute.ServiceTask.default.YKk60mHqUWfPevXHOlL3338B7sGrxxefJAx7ak3Wny1", cif.Config.FilterSubject)
 	// Listen for service tasks
 	err = cl.Listen(ctx)
 	require.NoError(t, err)

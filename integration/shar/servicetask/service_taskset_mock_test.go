@@ -14,6 +14,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/taskutil"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
+	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 )
 
 const (
@@ -29,7 +30,8 @@ const (
 func TestServiceTaskSetMock(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-
+	tr := tracer.Trace(tst.NatsURL)
+	defer tr.Close()
 	// Create client
 	ns := ksuid.New().String()
 	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns))

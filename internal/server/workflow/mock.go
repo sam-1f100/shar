@@ -204,7 +204,7 @@ func (s *Engine) processMockServices(ctx context.Context) error {
 	}
 
 	// Regular service task mock pattern
-	subject := "WORKFLOW.*.State.Job.Execute.ServiceTask.*.Mock"
+	subject := "WORKFLOW.*.State.Job.Execute.ServiceTask" + ".default" + ".*.Mock"
 
 	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "mockTask", s.closing, subj.NS(subject, "*"), "MockTaskConsumer", s.concurrency, s.receiveMiddleware, client.ClientProcessFn(ackTimeout, &counter, false, s.operations, params), s.operations.SignalFatalErrorTeardown)
 	if err != nil {

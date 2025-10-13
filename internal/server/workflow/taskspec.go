@@ -99,10 +99,10 @@ func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, str
 	if spec.Metadata.ServiceTaskSetName == nil {
 		uid := spec.Metadata.Uid
 		durableName = task.ServiceTaskConsumerName(ns, uid)
-		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, operationalNS) + "." + uid
+		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, operationalNS) + ".default" + "." + uid
 	} else {
 		durableName = task.ServiceTaskSetConsumerName(ns, *spec.Metadata.ServiceTaskSetName)
-		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, operationalNS, *spec.Metadata.ServiceTaskSetName, "*")
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, operationalNS, *spec.Metadata.ServiceTaskSetName, "default", "*") // ".default"
 	}
 
 	return durableName, filterSubject
