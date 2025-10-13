@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
@@ -37,8 +38,8 @@ func TestMockServiceTaskWithSwimlane(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "swimlane_test_task2.yaml", nil)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("testSwimlaneProcess-0-0-5-process-2", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("testSwimlaneProcess-0-0-5-process-2"))
+	defer w.Close(t, "")
 
 	err = cl.RegisterMessageSender(ctx, "swimlane_test", "continueMessage", d.sendMessage)
 	require.NoError(t, err)
@@ -72,8 +73,9 @@ type testSimpleHandlerDef struct {
 	trackingReceived chan struct{}
 }
 
-func (d *testSimpleHandlerDef) processEnd(_ context.Context, _ model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
+	return nil
 }
 
 func (x *testSimpleHandlerDef) sendMessage(ctx context.Context, cmd task.MessageClient, vars model.Vars) error {

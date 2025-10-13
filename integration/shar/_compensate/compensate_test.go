@@ -10,6 +10,7 @@ import (
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/stretchr/testify/require"
@@ -40,8 +41,8 @@ func TestCompensate(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "compensate_task2.yaml", d.compensate2)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("Compensator", d.processEnd)
-	require.NoError(t, err)
+	w :=tst.RegisterExecutionComplete(ctx, t,  d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Compensator"))
+defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/compensate.bpmn")
@@ -101,6 +102,6 @@ func (d *testSimpleHandlerDef) compensate2(_ context.Context, _ task.JobClient, 
 	d.compensate2hit = true
 	return vars, nil
 }
-func (d *testSimpleHandlerDef) processEnd(_ context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *testSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
 }

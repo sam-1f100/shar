@@ -174,7 +174,6 @@ type Client struct {
 	listenTasks                     map[string]struct{}
 	msgListenTasks                  map[string]struct{}
 	listenTaskSets                  map[string]struct{}
-	proCompleteTasks                map[string]*task2.FnDef
 	fatalErrorListeners             map[string]task2.FatalErrorListenerFn
 	txJS                            jetstream.JetStream
 	txCon                           *nats.Conn
@@ -229,7 +228,6 @@ func New(option ...ConfigurationOption) *Client {
 		listenTasks:                     make(map[string]struct{}),
 		msgListenTasks:                  make(map[string]struct{}),
 		listenTaskSets:                  make(map[string]struct{}),
-		proCompleteTasks:                make(map[string]*task2.FnDef),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		taskSpec:                        make(map[string]*model.TaskSpec),
 		ns:                              ns.Default,
@@ -1048,12 +1046,6 @@ func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars mo
 
 func (c *Client) clientErr(_ context.Context, err error) error {
 	return fmt.Errorf("client error: %w", err)
-}
-
-// RegisterProcessComplete registers a function to be executed when a shar workflow process terminates.
-func (c *Client) RegisterProcessComplete(processId string, fn task2.ProcessTerminateFn) error {
-	c.proCompleteTasks[processId] = &task2.FnDef{Fn: fn, Type: task2.ExecutionTypeVars}
-	return nil
 }
 
 // RegisterFatalErrorListener registers a fatal err callback fn

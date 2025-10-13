@@ -8,21 +8,19 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
-
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
 func TestLink(t *testing.T) {
 	t.Parallel()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
@@ -51,8 +49,8 @@ func TestLink(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "LinkTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0e9etnb", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0e9etnb"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -105,9 +103,10 @@ func (d *testLinkHandlerDef) wipeItUp(_ context.Context, _ task.JobClient, vars 
 	return vars, nil
 }
 
-func (d *testLinkHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testLinkHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	substance, err := vars.GetString("substance")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, "beer", substance)
 	close(d.finished)
+	return nil
 }

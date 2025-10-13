@@ -123,7 +123,7 @@ func complete(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars,
 	return model.NewVars(), nil
 }
 
-func processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func processEnd(state *model.WorkflowState, vars model.Vars) error {
 	finished <- struct{}{}
 }
 */

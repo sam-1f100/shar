@@ -31,8 +31,8 @@ func TestSimpleTelemetry(t *testing.T) {
 	_, err = integration_support.RegisterTaskYamlFile(ctx, cl, "telemetry_simple_test_SimpleProcess.yaml", d.integrationSimple)
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w :=tst.RegisterExecutionComplete(ctx, t,  d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess")
+defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../testdata/simple-workflow.bpmn")
@@ -66,7 +66,7 @@ func (d *testTelSimpleHandlerDef) integrationSimple(_ context.Context, _ client.
 	return vars, nil
 }
 
-func (d *testTelSimpleHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testTelSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
 }
 */

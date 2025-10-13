@@ -1280,7 +1280,7 @@ func (s *Operations) destroyProcessInstance(ctx context.Context, state *model.Wo
 		return fmt.Errorf("delete process instance: %w", err)
 	}
 
-	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated+"."+state.ProcessId, state); err != nil {
+	if err := s.PublishWorkflowState(ctx, messages.WorkflowProcessTerminated, state); err != nil {
 		return fmt.Errorf("initiaite completing workflow instance: %w", err)
 	}
 	if len(e.ProcessInstanceId) == 0 {

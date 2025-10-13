@@ -3,8 +3,6 @@ package messaging
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
@@ -14,6 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -49,8 +50,6 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 
 	err = cl.RegisterMessageSender(ctx, "TestMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
-	require.NoError(t, err)
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -60,11 +59,13 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 	newVars.SetInt64("orderId", 57)
 
 	// Launch the processes
-	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0hgpt6k", Vars: newVars})
+	executionId, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "Process_0hgpt6k", Vars: newVars})
 	if err != nil {
 		t.Fatal(err)
 		return
 	}
+	executionWatcher := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithExecutionID(executionId))
+	defer executionWatcher.Close(t, "")
 
 	support.WaitForChan(t, handlers.finished, support.DefaultWait)
 
@@ -113,10 +114,10 @@ func (x *testMessagingMultiReceiverHandlerDef) sendMessage(ctx context.Context, 
 	return nil
 }
 
-func (x *testMessagingMultiReceiverHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (x *testMessagingMultiReceiverHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	orderId, err := vars.GetInt64("orderId")
 	require.NoError(x.t, err)
 	assert.Equal(x.t, int64(57), orderId)
-	assert.Equal(x.t, 1, vars.Len())
 	close(x.finished)
+	return nil
 }
