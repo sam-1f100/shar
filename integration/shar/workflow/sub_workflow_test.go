@@ -39,8 +39,8 @@ func TestSubWorkflow(t *testing.T) {
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "sub_workflow_test_AfterCallingSubProcess.yaml", d.afterCallingSubProcess)
 	require.NoError(t, err)
 
-	//	err = cl.RegisterProcessComplete("WorkflowDemo", d.processEnd)
-	require.NoError(t, err)
+	//	w :=tst.RegisterExecutionComplete(ctx, t,  d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("WorkflowDemo")
+	//defer w.Close(t, "")
 
 	// Load BPMN workflows
 	w1, err := os.ReadFile("../../../testdata/sub-workflow-parent.bpmn")

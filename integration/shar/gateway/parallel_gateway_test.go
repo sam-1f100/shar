@@ -3,11 +3,13 @@ package gateway
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -46,8 +48,8 @@ func TestParallelGateway(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ParallelGatewayTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0ljss15", g.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, g.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0ljss15"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -98,13 +100,14 @@ func TestParallelJoiningGateway(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ParallelJoiningGatewayTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("testParallelJoiningGateway-0-0-2-process-1", func(ctx context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		value3, err := vars.GetInt64("value3")
 		require.NoError(g.t, err)
 		assert.Equal(g.t, int64(3), value3)
 		processEndAssertions(g, vars)
-	})
-	require.NoError(t, err)
+		return nil
+	}, watch.WithNamespace(ns), watch.WithProcessID("testParallelJoiningGateway-0-0-2-process-1"))
+	defer w.Close(t, "")
 	// Launch the workflow
 	launchVars := model.NewVars()
 	launchVars.SetInt64("testValue", testValueStartVal)
@@ -154,7 +157,7 @@ func TestParallelJoiningGatewayWithDelay(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "ParallelJoiningGatewayMockTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("testParallelJoiningGateway-2-0-0-process-1", func(ctx context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		sample, err := vars.GetString("sample")
 		require.NoError(g.t, err)
 		assert.Equal(g.t, "branch_three_output", sample)
@@ -174,9 +177,10 @@ func TestParallelJoiningGatewayWithDelay(t *testing.T) {
 		assert.Equal(g.t, true, g.stg2)
 		assert.Equal(g.t, true, g.stg3)
 		close(g.finished)
-	})
+		return nil
+	}, watch.WithNamespace(ns), watch.WithProcessID("testParallelJoiningGateway-2-0-0-process-1"))
+	defer w.Close(t, "")
 
-	require.NoError(t, err)
 	// Launch the workflow
 	newVars := model.NewVars()
 	newVars.SetString("name", "name_string")
@@ -257,8 +261,9 @@ func (g *parallelGatewayTest) parDelayStage1(_ context.Context, _ task.JobClient
 	return newVars, nil
 }
 
-func (g *parallelGatewayTest) processEnd(ctx context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
+func (g *parallelGatewayTest) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	processEndAssertions(g, vars)
+	return nil
 }
 
 func processEndAssertions(g *parallelGatewayTest, vars model.Vars) {

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"time"
+
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/client/taskutil"
-	"os"
 
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/client"
@@ -56,11 +58,6 @@ func main() {
 		panic(err)
 	}
 
-	// Add a hook to watch for completion
-	if err := cl.RegisterProcessComplete("WorkflowDemo", processEnd); err != nil {
-		panic(err)
-	}
-
 	// Launch the workflow
 	if _, _, err := cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "WorkflowDemo"}); err != nil {
 		panic(err)
@@ -72,7 +69,7 @@ func main() {
 	}()
 
 	// wait for the workflow to complete
-	<-finished
+	time.Sleep(5 * time.Second)
 }
 
 func afterCallingSubProcess(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
@@ -96,6 +93,7 @@ func beforeCallingSubProcess(_ context.Context, _ task.JobClient, _ model.Vars) 
 	return retVars, nil
 }
 
-func processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func processEnd(state *model.WorkflowState, vars model.Vars) error {
 	finished <- struct{}{}
+	return nil
 }

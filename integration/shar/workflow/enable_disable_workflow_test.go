@@ -11,6 +11,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/subj"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	integration_support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -45,8 +46,8 @@ func TestDisableEnableLaunchWorkflow(t *testing.T) {
 
 	// register completion listener
 	processId := "SimpleProcess"
-	err = cl.RegisterProcessComplete(processId, d.processCompleteFn)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processCompleteFn, watch.WithNamespace(ns), watch.WithProcessID(processId))
+	defer w.Close(t, "")
 
 	// start client listener
 	err = cl.Listen(ctx)
@@ -85,8 +86,9 @@ type enableDisableWorkflowHandlerDef struct {
 	finished chan struct{}
 }
 
-func (d *enableDisableWorkflowHandlerDef) processCompleteFn(_ context.Context, _ model.Vars, _ *model.Error, _ model.CancellationState) {
+func (d *enableDisableWorkflowHandlerDef) processCompleteFn(state *model.WorkflowState, vars model.Vars) error {
 	d.finished <- struct{}{}
+	return nil
 }
 
 func simpleTestSvcTaskFn(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {

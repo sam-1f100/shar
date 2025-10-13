@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"time"
+
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/client/taskutil"
-	"os"
 
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/client"
@@ -41,12 +43,6 @@ func main() {
 		panic(err)
 	}
 
-	if err := cl.RegisterProcessComplete("SimpleProcess", processEnd); err != nil {
-		panic(err)
-	}
-
-	// A hook to watch for completion
-
 	// Launch the workflow
 	if _, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"}); err != nil {
 		panic(err)
@@ -60,15 +56,11 @@ func main() {
 	}()
 
 	// wait for the workflow to complete
-	<-finished
+	time.Sleep(5 * time.Second)
 }
 
 // A "Hello World" service task
 func simpleProcess(_ context.Context, _ task.JobClient, _ model.Vars) (model.Vars, error) {
 	fmt.Println("Hello World")
 	return model.NewVars(), nil
-}
-
-func processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
-	finished <- struct{}{}
 }

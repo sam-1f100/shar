@@ -3,13 +3,15 @@ package messaging
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -48,8 +50,8 @@ func TestConcurrentMessaging2(t *testing.T) {
 
 	err = cl.RegisterMessageSender(ctx, "TestConcurrentMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("Process_03llwnm", handlers.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -117,7 +119,7 @@ func (x *testConcurrentMessaging2HandlerDef) sendMessage(ctx context.Context, cm
 	return nil
 }
 
-func (x *testConcurrentMessaging2HandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (x *testConcurrentMessaging2HandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	x.mx.Lock()
 	orderId, err := vars.GetInt64("orderId")
 	require.NoError(x.test, err)
@@ -128,4 +130,5 @@ func (x *testConcurrentMessaging2HandlerDef) processEnd(ctx context.Context, var
 	x.received++
 	x.mx.Unlock()
 	x.finished <- struct{}{}
+	return nil
 }

@@ -114,7 +114,7 @@ func (s *Engine) gatewayExecProcessor(ctx context.Context, _ *slog.Logger, msg j
 		return g, nil
 	})
 	if err != nil {
-		return false, fmt.Errorf("save gateway instance metadata: %w", err)
+		return false, fmt.Errorf("save gateway instance metadata, gatewayIID: %s: %w", gatewayIID, err)
 	}
 
 	switch el.Gateway.Type {

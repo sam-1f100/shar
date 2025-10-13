@@ -2,10 +2,12 @@ package simple
 
 import (
 	"context"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -31,8 +33,8 @@ func TestSimpleMockTask(t *testing.T) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_mock_task_test.yaml", nil)
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow-mock-task.bpmn")
@@ -60,7 +62,7 @@ type testSimpleMockTaskHandlerDef struct {
 	finished chan struct{}
 }
 
-func (d *testSimpleMockTaskHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testSimpleMockTaskHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
 	carried, err := vars.GetInt64("carried")
 	require.NoError(d.t, err)
@@ -68,4 +70,5 @@ func (d *testSimpleMockTaskHandlerDef) processEnd(ctx context.Context, vars mode
 	require.NoError(d.t, err)
 	assert.Equal(d.t, int64(32768), carried)
 	assert.Equal(d.t, int64(142), processVar)
+	return nil
 }

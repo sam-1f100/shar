@@ -174,7 +174,6 @@ type Client struct {
 	listenTasks                     map[string]struct{}
 	msgListenTasks                  map[string]struct{}
 	listenTaskSets                  map[string]struct{}
-	proCompleteTasks                map[string]*task2.FnDef
 	fatalErrorListeners             map[string]task2.FatalErrorListenerFn
 	txJS                            jetstream.JetStream
 	txCon                           *nats.Conn
@@ -229,7 +228,6 @@ func New(option ...ConfigurationOption) *Client {
 		listenTasks:                     make(map[string]struct{}),
 		msgListenTasks:                  make(map[string]struct{}),
 		listenTaskSets:                  make(map[string]struct{}),
-		proCompleteTasks:                make(map[string]*task2.FnDef),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		taskSpec:                        make(map[string]*model.TaskSpec),
 		ns:                              ns.Default,
@@ -437,9 +435,6 @@ func (c *Client) Listen(ctx context.Context) error {
 		return c.clientErr(ctx, err)
 	}
 	c.listenTerm(ctx)
-	if err := c.listenProcessTerminate(ctx); err != nil {
-		return c.clientErr(ctx, err)
-	}
 	if err := c.listenFatalError(ctx); err != nil {
 		return c.clientErr(ctx, err)
 	}
@@ -677,42 +672,6 @@ func (c *Client) signalFatalErr(ctx context.Context, state *model.WorkflowState,
 		retErr := fmt.Errorf("handle workflow fatal error: %w", err2)
 		log.Error("handle a workflow fatal error call failed", "err", retErr)
 	}
-}
-
-func (c *Client) listenProcessTerminate(ctx context.Context) error {
-	for processId, processTerminatedFnDef := range c.proCompleteTasks {
-		messageSpec := common.MessageSpec{
-			MessageDescription:  "process complete",
-			FilterSubject:       subj.NS(messages.WorkflowProcessTerminated, c.ns) + "." + processId,
-			MaxConcurrency:      4,
-			PreProcessMessageFn: defaultPreProcessMessageFn(c),
-			HandleMsgFn: func(ctx context.Context, msg jetstream.Msg) error {
-				wfState := &model.WorkflowState{}
-				if err := proto.Unmarshal(msg.Data(), wfState); err != nil {
-					return fmt.Errorf("proto unmarshal error: %w", err)
-				}
-
-				v := model.NewVars()
-				if err := v.Decode(ctx, wfState.Vars); err != nil {
-					c.logger.ErrorContext(ctx, "decoding process terminate vars", "error", fmt.Errorf("listenProcessTerminate decoding vars: %w", err))
-				}
-				fn := processTerminatedFnDef.Fn.(task2.ProcessTerminateFn)
-				fn(ctx, v, wfState.Error, wfState.State)
-
-				return nil
-			},
-		}
-		dependencies := common.HandlerDependencies{
-			Js:     c.js,
-			Closer: c.closer,
-			Logger: c.logger,
-		}
-		err := common.Handle(ctx, dependencies, messageSpec)
-		if err != nil {
-			return fmt.Errorf("initialising message handler for %s:%w", messageSpec.MessageDescription, err)
-		}
-	}
-	return nil
 }
 
 func defaultPreProcessMessageFn(client *Client) func(ctx context.Context, msg jetstream.Msg) context.Context {
@@ -1085,12 +1044,6 @@ func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars mo
 
 func (c *Client) clientErr(_ context.Context, err error) error {
 	return fmt.Errorf("client error: %w", err)
-}
-
-// RegisterProcessComplete registers a function to be executed when a shar workflow process terminates.
-func (c *Client) RegisterProcessComplete(processId string, fn task2.ProcessTerminateFn) error {
-	c.proCompleteTasks[processId] = &task2.FnDef{Fn: fn, Type: task2.ExecutionTypeVars}
-	return nil
 }
 
 // RegisterFatalErrorListener registers a fatal err callback fn
