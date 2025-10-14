@@ -3,11 +3,12 @@ package client
 import (
 	"context"
 	"fmt"
+	"os"
+	"reflect"
+
 	"github.com/goccy/go-yaml"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/model"
-	"os"
-	"reflect"
 )
 
 // ParseTaskSpecFromFile reads a task specification from a file and parses it into a *model.TaskSpec.
@@ -69,24 +70,6 @@ func RegisterTaskWithSpec[T, U any](ctx context.Context, c *Client, spec *model.
 	if err := c.registerTaskFunction(ctx, spec, &task.FnDef{Fn: fn, Type: task.ExecutionTypeTyped, InMapping: inMapping, OutMapping: outMapping}); err != nil {
 		return fmt.Errorf("register typed task function: %w", err)
 	}
-	return nil
-}
-
-// RegisterProcessComplete registers a process completion function for a specific process name.
-// The function takes a context.Context, a generic input parameter T, *model.Error, and model.CancellationState as its arguments.
-// It returns an error if the input parameter is not a struct or if there is an error registering the process completion function.
-// The function stores the process completion task definition in the Client's proCompleteTasks map.
-//
-// Example usage:
-// err := client.RegisterProcessComplete(ctx, cl, "SimpleProcess", d.processEnd)
-func RegisterProcessComplete[T any](ctx context.Context, c *Client, processId string, fn func(context.Context, T, *model.Error, model.CancellationState)) error {
-	inParam := reflect.TypeOf(fn).In(1)
-	if inParam.Kind() != reflect.Struct {
-		return fmt.Errorf("input parameter must be a struct")
-	}
-	mapping := getMapping(inParam)
-
-	c.proCompleteTasks[processId] = &task.FnDef{Fn: fn, Type: task.ExecutionTypeTyped, InMapping: mapping}
 	return nil
 }
 

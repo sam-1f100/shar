@@ -690,22 +690,21 @@ func (s *Integration) AssertExpectedKVKey(namespace string, kvName string, key s
 type ExecutionWatch struct {
 	consumeContext jetstream.ConsumeContext
 	js             jetstream.JetStream
-	name           string
 }
 
 // Close shuts down the execution watch.
-func (w *ExecutionWatch) Close(t *testing.T) {
+func (w *ExecutionWatch) Close(t *testing.T, durableName string) {
 	ctx := context.Background()
-	err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", w.name, w.consumeContext)
+	err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", durableName, w.consumeContext)
 	require.NoError(t, err, "failed to remove execution complete watch")
 }
 
 // RegisterExecutionComplete registers a callback for execution complete events.
-func (s *Integration) RegisterExecutionComplete(t *testing.T, namespace string, name string, memoryStorage bool, fn func(state *model.WorkflowState, vars model.Vars) error) *ExecutionWatch {
-	ctx := context.Background()
+func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.ExecutionCompleteOption) *ExecutionWatch {
 	js, err := s.GetJetstream()
+	opts = append(opts, watch.WithMemoryStorage())
 	require.NoError(t, err, "failed to get jetstream")
-	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, namespace, "WORKFLOW", name, memoryStorage, fn)
+	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, fn, opts...)
 	require.NoError(t, err, "failed to add execution complete watch")
-	return &ExecutionWatch{consumeContext: consumeContext, js: js, name: name}
+	return &ExecutionWatch{consumeContext: consumeContext, js: js}
 }

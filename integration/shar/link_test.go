@@ -3,12 +3,14 @@ package intTest
 import (
 	"context"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/client/task"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
@@ -48,8 +50,8 @@ func TestLink(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "LinkTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterProcessComplete("Process_0e9etnb", d.processEnd)
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_0e9etnb"))
+	defer w.Close(t, "")
 
 	// Listen for service tasks
 	err = cl.Listen(ctx)
@@ -102,9 +104,10 @@ func (d *testLinkHandlerDef) wipeItUp(_ context.Context, _ task.JobClient, vars 
 	return vars, nil
 }
 
-func (d *testLinkHandlerDef) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testLinkHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	substance, err := vars.GetString("substance")
 	require.NoError(d.t, err)
 	assert.Equal(d.t, "beer", substance)
 	close(d.finished)
+	return nil
 }

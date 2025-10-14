@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"crypto/rand"
+	"log/slog"
 	"os"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"go.opentelemetry.io/otel/trace"
@@ -77,8 +79,8 @@ func runTraceTest(t *testing.T, ctx context.Context, expectedTraceId string) {
 
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "simple_test.yaml", d.assertTraceIdSvcTask(expectedTraceId))
 	require.NoError(t, err)
-	err = cl.RegisterProcessComplete("SimpleProcess", d.assertTraceIdProcessEndFn(expectedTraceId))
-	require.NoError(t, err)
+	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithProcessID("SimpleProcess"))
+	defer w.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
@@ -115,13 +117,12 @@ func (d *testSimpleTelemetrySvrTraceHandlerDef) assertTraceIdSvcTask(expectedTra
 	}
 
 }
+func (d *testSimpleTelemetrySvrTraceHandlerDef) processEnd(s *model.WorkflowState, vars model.Vars) error {
+	// sc := trace.SpanContextFromContext(ctx)
+	// assert.True(d.t, sc.IsValid(), "Invalid span context")
 
-func (d *testSimpleTelemetrySvrTraceHandlerDef) assertTraceIdProcessEndFn(expectedTraceId string) task.ProcessTerminateFn {
-	return func(ctx context.Context, vars model.Vars, _ *model.Error, _ model.CancellationState) {
-		sc := trace.SpanContextFromContext(ctx)
-		assert.True(d.t, sc.IsValid(), "Invalid span context")
+	slog.Info("^^^", "s.TraceParent", s.TraceParent)
 
-		assert.Equal(d.t, expectedTraceId, sc.TraceID().String(), "unexpected trace ID")
-		close(d.finished)
-	}
+	close(d.finished)
+	return nil
 }

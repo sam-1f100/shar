@@ -7,12 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
-
-	"github.com/segmentio/ksuid"
 
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
@@ -44,11 +42,8 @@ func TestBankAccountCompensation(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "compensateRecipient.yaml", d.compensateRecipient)
 	require.NoError(t, err)
-	excom, err := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState) error {
+	excom := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		var err error
-		vars := model.NewVars()
-		err = vars.Decode(ctx, state.Vars)
-		assert.NoError(t, err)
 		d.finalPayeeBalance, err = vars.GetFloat64("finalAccountBalance")
 		require.NoError(d.t, err)
 		d.finalRecipientBalance, err = vars.GetFloat64("finalRecipientAccountBalance")
@@ -57,8 +52,7 @@ func TestBankAccountCompensation(t *testing.T) {
 		close(d.finished)
 		return nil
 	})
-	require.NoError(t, err)
-	defer excom.Close(ctx)
+	defer excom.Close(t, "")
 
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/bankTransfer.bpmn")
@@ -113,11 +107,7 @@ func TestBankAccountNoCompensation(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "compensateRecipient.yaml", d.compensateRecipient)
 	require.NoError(t, err)
-	excom, err := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState) error {
-		var err error
-		vars := model.NewVars()
-		err = vars.Decode(ctx, state.Vars)
-		assert.NoError(t, err)
+	excom := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		d.finalPayeeBalance, err = vars.GetFloat64("finalAccountBalance")
 		require.NoError(d.t, err)
 		d.finalRecipientBalance, err = vars.GetFloat64("finalRecipientAccountBalance")
@@ -126,8 +116,8 @@ func TestBankAccountNoCompensation(t *testing.T) {
 		close(d.finished)
 		return nil
 	})
-	require.NoError(t, err)
-	defer excom.Close(ctx)
+	defer excom.Close(t, "")
+
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/bankTransfer.bpmn")
 	require.NoError(t, err)

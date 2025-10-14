@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
@@ -69,11 +68,8 @@ func Trace(natsURL string) *OpenTrace {
 				vrs += "]"
 			}
 			sj := msg.Subject
-			if strings.Contains(sj, ".State.") {
-				sj = sj[strings.LastIndex(sj, ".State.")+7:]
-			}
 
-			fmt.Println(fmt.Sprintf("%-15s", d.ElementId), sj, d.State, last4(d.ExecutionId), "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, vrs)
+			fmt.Println(fmt.Sprintf("%-15s", d.ElementId), sj, d.State, last4(d.ExecutionId), d.ProcessId, "T:"+last4(common.TrackingID(d.Id).ID()), "P:"+last4(common.TrackingID(d.Id).ParentID()), d.ElementType, vrs)
 		} else {
 			fmt.Println(msg.Subject)
 		}

@@ -36,8 +36,8 @@ func TestCLI(t *testing.T) {
 	d := &testLaunchWorkflow{t: t, allowContinue: make(chan interface{}), finished: make(chan struct{})}
 
 	// Register a service task
-	err = cl.RegisterProcessComplete("SimpleProcess", d.processEnd)
-	require.NoError(t, err)
+	w :=tst.RegisterExecutionComplete(ctx, t,  d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("SimpleProcess")
+defer w.Close(t, "")
 	err = cl.RegisterServiceTask(ctx, "SimpleProcess", d.integrationSimple)
 	require.NoError(t, err)
 
@@ -140,7 +140,7 @@ assert.Equal(d.t,32768,carried)
 	return vars, nil
 }
 
-func (d *testLaunchWorkflow) processEnd(ctx context.Context, vars model.Vars, wfError *model.Error, state model.CancellationState) {
+func (d *testLaunchWorkflow) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	close(d.finished)
 }
 */

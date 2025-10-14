@@ -12,14 +12,75 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// ExecCompleteOptions defines configuration options for handling execution complete events.
+// It allows filtering and customization of the consumer's behavior.
+type ExecCompleteOptions struct {
+	namespace         string
+	memoryStorage     bool
+	durableName       string
+	executionIDFilter string
+	processIDFilter   string
+	stream            string
+}
+
+// ExecutionCompleteOption represents a function that modifies ExecCompleteOptions for execution complete events configuration.
+type ExecutionCompleteOption func(options *ExecCompleteOptions)
+
+// WithDurableName - set the durable name for the consumer.
+func WithDurableName(durableName string) ExecutionCompleteOption {
+	return func(options *ExecCompleteOptions) {
+		options.durableName = durableName
+	}
+}
+
+// WithMemoryStorage - use memory storage for ephemeral behaviour.
+func WithMemoryStorage() ExecutionCompleteOption {
+	return func(options *ExecCompleteOptions) {
+		options.memoryStorage = true
+	}
+}
+
+// WithNamespace - filter by namespace
+func WithNamespace(namespace string) ExecutionCompleteOption {
+	return func(options *ExecCompleteOptions) {
+		options.namespace = namespace
+	}
+}
+
+// WithExecutionID - filter by execution id
+func WithExecutionID(filter string) ExecutionCompleteOption {
+	return func(options *ExecCompleteOptions) {
+		options.executionIDFilter = filter
+	}
+}
+
+// WithProcessID - filter by process id
+func WithProcessID(filter string) ExecutionCompleteOption {
+	return func(options *ExecCompleteOptions) {
+		options.processIDFilter = filter
+	}
+}
+
 // AddOrUpdateExecutionComplete - adds a durable consumer for the execution complete subject.
-func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, namespacce string, stream string, durableName string, memoryStorage bool, fn func(state *model.WorkflowState, vars model.Vars) error) (jetstream.ConsumeContext, error) { // nolint:ireturn
-	consumer, err := js.CreateOrUpdateConsumer(ctx, stream, jetstream.ConsumerConfig{
-		Name:          durableName,
-		Durable:       durableName,
+func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...ExecutionCompleteOption) (jetstream.ConsumeContext, error) { // nolint:ireturn
+	runOpt := &ExecCompleteOptions{
+		stream:            "WORKFLOW",
+		namespace:         "*",
+		memoryStorage:     false,
+		durableName:       "",
+		executionIDFilter: "",
+		processIDFilter:   "",
+	}
+	for _, o := range opts {
+		o(runOpt)
+	}
+	consumer, err := js.CreateOrUpdateConsumer(ctx, runOpt.stream, jetstream.ConsumerConfig{
+		Name:          runOpt.durableName,
+		Durable:       runOpt.durableName,
 		Description:   "A durable consumer for the execution complete subject",
-		FilterSubject: subj.NS(messages.WorkflowExecutionComplete, namespacce),
-		MemoryStorage: memoryStorage,
+		FilterSubject: subj.NS(messages.WorkflowExecutionComplete, runOpt.namespace),
+		MemoryStorage: runOpt.memoryStorage,
+		DeliverPolicy: jetstream.DeliverNewPolicy,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create/update execution complete consumer: %w", err)
@@ -33,6 +94,12 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, n
 		}()
 		state := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), state); err != nil {
+			return
+		}
+		if runOpt.executionIDFilter != "" && runOpt.executionIDFilter != state.ExecutionId {
+			return
+		}
+		if runOpt.processIDFilter != "" && runOpt.processIDFilter != state.ProcessId {
 			return
 		}
 		vars := model.NewVars()
@@ -49,11 +116,13 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, n
 	return consumeContext, nil
 }
 
-// RemoveExecutionComplete - removes the durable consumer for the execution complete subject.
+// RemoveExecutionComplete - removes the subscription for the execution complete subject.  If a non-empty durable name is provided, it also removes the consumer.
 func RemoveExecutionComplete(ctx context.Context, js jetstream.JetStream, stream string, durableName string, consumeContext jetstream.ConsumeContext) error {
 	consumeContext.Stop()
-	if err := js.DeleteConsumer(ctx, stream, durableName); err != nil {
-		return fmt.Errorf("delete execution complete consumer: %w", err)
+	if durableName != "" {
+		if err := js.DeleteConsumer(ctx, stream, durableName); err != nil {
+			return fmt.Errorf("delete execution complete consumer: %w", err)
+		}
 	}
 	return nil
 }

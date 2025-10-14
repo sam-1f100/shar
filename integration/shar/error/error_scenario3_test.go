@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
@@ -23,8 +23,7 @@ func TestErrorScenario3(t *testing.T) {
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
 	defer span.End()
-	tr := tracer.Trace(tst.NatsURL)
-	defer tr.Close()
+
 	// Dial shar
 	ns := ksuid.New().String()
 	cl := client.New(client.WithNamespace(ns))
@@ -48,10 +47,11 @@ func TestErrorScenario3(t *testing.T) {
 
 	exec := new(string)
 
-	tst.RegisterExecutionComplete(t, ns, "TestErrorScenario3", true, func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		close(d.finished)
 		return nil
-	})
+	}, watch.WithNamespace(ns), watch.WithMemoryStorage())
+	defer w.Close(t, "")
 
 	// Listen for service tasks and process completion events
 	err = cl.Listen(ctx)
