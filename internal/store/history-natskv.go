@@ -56,7 +56,7 @@ func (s *natsHistoryStore) Delete(ctx context.Context, ns string, processInstanc
 			if err = s.natsSvc.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemHistoryArchive, ns), []natz.MsgHeader{
 				natz.AddMessageHeader("KEY", k),
 				natz.AddMessageHeader(header.SharNamespace, ns),
-				natz.TraceParentFromCtx(ctx),
+				natz.TraceParentFromCtxToNatsHeader(ctx, ""),
 			}, natz.ByteArraySerializer(item.Value())); err != nil {
 				return fmt.Errorf("publish workflow history archive item: %w", err)
 			}

@@ -16,6 +16,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/common/subj"
@@ -974,9 +975,28 @@ func (s *Operations) ListExecutionProcesses(ctx context.Context, id string) ([]s
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
 func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...natz.MsgHeader) error {
-	if err := s.natsService.PublishWorkflowState(ctx, stateName, state, headers...); err != nil {
+	if err := publishWorkflowState(ctx, s.natsService.Publisher, stateName, state, headers...); err != nil {
 		return fmt.Errorf("publish workflow state: %w", err)
 	}
+	return nil
+}
+
+func publishWorkflowState(ctx context.Context, publisher *natz.Publisher, stateName string, state *model.WorkflowState, headers ...natz.MsgHeader) error {
+	pubHeaders := make([]natz.MsgHeader, 0, len(headers)+4)
+	pubHeaders = append(pubHeaders, headers...)
+	pubHeaders = append(pubHeaders, []natz.MsgHeader{
+		natz.SetMessageHeader("Type", "*model.WorkflowState"),
+		natz.TraceParentFromCtxToNatsHeader(ctx, state.TraceParent),
+		natz.CtxVarsToNatsHeader(ctx),
+		natz.SetMessageHeader(header.SharNamespace, subj.GetNS(ctx)),
+	}...)
+
+	state.UnixTimeNano = time.Now().UnixNano()
+	err := publisher.Publish(ctx, subj.NS(stateName, subj.GetNS(ctx)), pubHeaders, natz.ProtoSerializer(state))
+	if err != nil {
+		return fmt.Errorf("publish message: %w", err)
+	}
+
 	return nil
 }
 
@@ -1001,11 +1021,16 @@ func (s *Operations) signaFatalError(ctx context.Context, state *model.WorkflowS
 	}
 }
 
-// PublishMsg publishes a workflow message.
-func (s *Operations) PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error {
-	if err := s.natsService.PublishMsg(ctx, subject, sharMsg); err != nil {
-		return fmt.Errorf("publish msg: %w", err)
+// PublishMsg publishes a proto message.
+func (s *Operations) PublishMsg(ctx context.Context, subject string, msg proto.Message) error {
+	err := s.natsService.Publisher.Publish(ctx, subject, []natz.MsgHeader{
+		natz.CtxVarsToNatsHeader(ctx),
+		natz.SetMessageHeader(header.SharNamespace, subj.GetNS(ctx)),
+	}, natz.ProtoSerializer(msg))
+	if err != nil {
+		return fmt.Errorf("publish message: %w", err)
 	}
+
 	return nil
 }
 

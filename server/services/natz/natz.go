@@ -11,10 +11,8 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/server/messages"
 )
 
@@ -46,7 +44,6 @@ type NatsService struct {
 	sharKvs        map[string]*NamespaceKvs
 	Rwmx           sync.RWMutex
 	publishTimeout time.Duration
-	sendMiddleware []middleware.Send
 	Publisher      *Publisher
 }
 
@@ -113,7 +110,6 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 		StorageType:    nc.StorageType,
 		sharKvs:        map[string]*NamespaceKvs{ns: nKvs},
 		publishTimeout: time.Second * 30,
-		sendMiddleware: []middleware.Send{telemetry.CtxSpanToNatsMsgMiddleware()},
 		Publisher:      publisher,
 	}, nil
 

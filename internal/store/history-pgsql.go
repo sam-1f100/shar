@@ -55,7 +55,7 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 		if pubErr := s.natsService.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemHistoryArchive, ns), []natz.MsgHeader{
 			natz.AddMessageHeader("KEY", ""), // TODO: Make key
 			natz.AddMessageHeader(header.SharNamespace, ns),
-			natz.TraceParentFromCtx(ctx),
+			natz.TraceParentFromCtxToNatsHeader(ctx, ""),
 		}, natz.ByteArraySerializer(vals[0].([]byte))); pubErr != nil {
 			slog.Error("publish history archive entry", "pubErr", pubErr)
 			eStr := "publish workflow history archive item"
