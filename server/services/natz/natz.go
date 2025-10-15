@@ -37,7 +37,7 @@ type NatsConnConfiguration struct {
 // via jetStream and namespaced KV access.
 type NatsService struct {
 	Js             jetstream.JetStream
-	TxJS           jetstream.JetStream
+	txJS           jetstream.JetStream
 	conn           common.NatsConn
 	txConn         common.NatsConn
 	StorageType    jetstream.StorageType
@@ -104,7 +104,7 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 
 	return &NatsService{
 		Js:             js,
-		TxJS:           txJS,
+		txJS:           txJS,
 		conn:           nc.Conn,
 		txConn:         nc.TxConn,
 		StorageType:    nc.StorageType,
