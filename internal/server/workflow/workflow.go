@@ -251,7 +251,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 					WorkflowName: wf.Name,
 					ProcessId:    pr.Id,
 				}
-				if err := wfo.natsService.PublishWorkflowState(ctx, subj.NS(messages.WorkflowTimedExecute, ns), timer); err != nil {
+				if err := publishWorkflowState(ctx, wfo.natsService.Publisher, subj.NS(messages.WorkflowTimedExecute, ns), timer); err != nil {
 					return fmt.Errorf("publish workflow timed execute: %w", err)
 				}
 				return nil

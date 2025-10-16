@@ -7,7 +7,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
@@ -21,7 +20,6 @@ import (
 	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"golang.org/x/exp/maps"
 	"golang.org/x/exp/slices"
-	"google.golang.org/protobuf/proto"
 )
 
 // TaskOperations is a struct off of which to hang varios svc task related opereations off of
@@ -216,16 +214,14 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 		if len(v.Id) == 0 {
 			sub = subj.NS(messages.WorkflowSystemTaskUpdate, ns)
 		}
-		msg := nats.NewMsg(sub)
-		b, err := proto.Marshal(spec)
+
+		err = s.natsService.Publisher.Publish(ctx, sub, []natz.MsgHeader{
+			natz.SetMessageHeader(header.SharNamespace, ns),
+		}, natz.ProtoSerializer(spec))
 		if err != nil {
-			return nil, fmt.Errorf("marshal %s system message: %w", sub, err)
-		}
-		msg.Data = b
-		msg.Header.Set(header.SharNamespace, ns)
-		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
 			return nil, fmt.Errorf("send %s system message: %w", sub, err)
 		}
+
 		return v, nil
 	}); err != nil {
 		return "", fmt.Errorf("saving task spec version: %w", err)

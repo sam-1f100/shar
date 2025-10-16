@@ -2,6 +2,8 @@ package telemetry
 
 import (
 	"context"
+
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/middleware"
@@ -10,10 +12,10 @@ import (
 )
 
 // CtxWithSpanToNatsMsg injects traceID and spanID into a NATS message based on the provided context.
-func CtxWithSpanToNatsMsg(ctx context.Context, msg jetstream.Msg) {
+func CtxWithSpanToNatsMsg(ctx context.Context, msg *nats.Msg) {
 	// If telemetry is enabled in the host application
 	// We can utilise it to inject the traceID and spanID
-	car := NewJetStreamCarrier(msg)
+	car := NewNatsCarrier(msg)
 	prop := autoprop.NewTextMapPropagator()
 	prop.Inject(ctx, car)
 }

@@ -179,7 +179,7 @@ func (s *Integration) Setup() {
 	//	panic(err)
 	//}
 	//sharHandler := common.NewSharHandler(common.HandlerOptions{Level: level}, &common.NatsLogPublisher{
-	//	Conn: conn,
+	//	conn: conn,
 	//})
 
 	s.NatsURL = fmt.Sprintf("nats://%s", nmSpc.GetEndPoint())

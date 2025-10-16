@@ -2,13 +2,15 @@ package telemetry
 
 import (
 	"context"
+
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common/middleware"
 )
 
 // CtxSpanToNatsMsgMiddleware returns a middleware function which attaches telemetry to outgoing messages.
 func CtxSpanToNatsMsgMiddleware() middleware.Send {
-	return func(ctx context.Context, msg jetstream.Msg) error {
+	return func(ctx context.Context, msg *nats.Msg) error {
 		CtxWithSpanToNatsMsg(ctx, msg)
 		return nil
 	}

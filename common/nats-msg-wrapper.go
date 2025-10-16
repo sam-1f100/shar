@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"time"
 )
 
 // NatsMsgWrapper is a wrapper type that combines the jetstream.Msg and nats.Msg types.

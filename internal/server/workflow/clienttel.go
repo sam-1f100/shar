@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
+
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
@@ -14,9 +17,7 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"google.golang.org/protobuf/proto"
-	"log/slog"
-	"time"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 )
 
 func (s *Engine) processTelemetryTimer(ctx context.Context) error {
@@ -40,7 +41,7 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 			case <-s.closing:
 				return
 			default:
-				var telMsg *nats.Msg
+
 				msgs, err := consumer.Fetch(1)
 				if err != nil || len(msgs.Messages()) == 0 {
 					log := logx.FromContext(ctx)
@@ -53,7 +54,6 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 				msg := <-msgs.Messages()
 				clientKeys, err := nsKVs.WfClients.Keys(nats.Context(ctx))
 				var (
-					b    []byte
 					body *model.TelemetryClients
 				)
 				if errors.Is(err, jetstream.ErrNoKeysFound) {
@@ -68,16 +68,12 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 				}
 
 				body = &model.TelemetryClients{Count: int32(len(clientKeys))} //nolint:gosec
-				b, err = proto.Marshal(body)
+
+				err = s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryClientCount, nil, natz.ProtoSerializer(body))
 				if err != nil {
-					slog.Error("marshal client telemetry", "error", err)
-					goto continueLoop
-				}
-				telMsg = nats.NewMsg(messages.WorkflowTelemetryClientCount)
-				telMsg.Data = b
-				if err := s.natsService.Conn.PublishMsg(telMsg); err != nil {
 					slog.Error("publish client telemetry", "error", err)
 				}
+
 			continueLoop:
 				if err := msg.NakWithDelay(time.Second * 1); err != nil {
 					slog.Warn("message nak: " + err.Error())
@@ -89,17 +85,23 @@ func (s *Engine) processTelemetryTimer(ctx context.Context) error {
 }
 
 func (s *Engine) startTelemetry(ctx context.Context, ns string) error {
-	msg := nats.NewMsg(messages.WorkflowTelemetryTimer)
-	msg.Header.Set(header.SharNamespace, ns)
-
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	if err := common.PublishOnce(ctx, s.natsService.Js, nsKVs.WfLock, natsobject.WORKFLOW_STREAM, "TelemetryTimerConsumer", msg); err != nil {
+	publishFn := func(ctx context.Context) error {
+		err := s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryTimer, []natz.MsgHeader{natz.SetMessageHeader(header.SharNamespace, ns)}, natz.ByteArraySerializer([]byte{}))
+		if err != nil {
+			return fmt.Errorf("publish telemetry timer client: %w", err)
+		}
+		return nil
+	}
+
+	if err := common.PublishOnce(ctx, s.natsService.Js, nsKVs.WfLock, natsobject.WORKFLOW_STREAM, "TelemetryTimerConsumer", publishFn); err != nil {
 		return fmt.Errorf("ensure telemetry timer message: %w", err)
 	}
+
 	if err := s.processTelemetryTimer(ctx); err != nil {
 		return fmt.Errorf("run telemetry timer: %w", err)
 	}

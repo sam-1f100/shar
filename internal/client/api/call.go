@@ -50,8 +50,7 @@ func Call[T proto.Message, U proto.Message](ctx context.Context, con *nats.Conn,
 		msg.Header.Add(header.NatsCompatHeader, "v0.0.0")
 	}
 	for _, i := range sendMiddleware {
-		mwrap := common.NewNatsMsgWrapper(msg)
-		if err := i(ctx, mwrap); err != nil {
+		if err := i(ctx, msg); err != nil {
 			return fmt.Errorf("send middleware %s: %w", reflect.TypeOf(i).Name(), err)
 		}
 	}
@@ -108,8 +107,7 @@ func CallReturnStream[T proto.Message, U proto.Message](ctx context.Context, con
 		msg.Header.Add(header.NatsCompatHeader, "v0.0.0")
 	}
 	for _, i := range sendMiddleware {
-		mWrap := common.NewNatsMsgWrapper(msg)
-		if err := i(ctx, mWrap); err != nil {
+		if err := i(ctx, msg); err != nil {
 			return fmt.Errorf("send middleware %s: %w", reflect.TypeOf(i).Name(), err)
 		}
 	}
