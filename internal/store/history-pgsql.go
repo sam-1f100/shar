@@ -3,37 +3,36 @@ package store
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/subj"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
-	"go.opentelemetry.io/otel/trace"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"google.golang.org/protobuf/proto"
 )
 
 // NewPGHistory creates a new history store based upon a postgres table
-func NewPGHistory(nats common.NatsConn, conn *pgxpool.Pool) *pgHistoryStore {
+func NewPGHistory(natsService *natz.NatsService, conn *pgxpool.Pool) *pgHistoryStore {
 	s := &pgHistoryStore{
-		conn: conn,
-		nats: nats,
+		pgConn:      conn,
+		natsService: natsService,
 	}
 	return s
 }
 
 type pgHistoryStore struct {
-	conn *pgxpool.Pool
-	nats common.NatsConn
+	pgConn      *pgxpool.Pool
+	natsService *natz.NatsService
 }
 
 func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceId string) error {
-	txn, err := s.conn.BeginTx(ctx, pgx.TxOptions{})
+	txn, err := s.pgConn.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
@@ -52,15 +51,13 @@ func (s *pgHistoryStore) Delete(ctx context.Context, ns string, processInstanceI
 			}
 			return fmt.Errorf("%s: %w", eStr, err)
 		}
-		msg := nats.NewMsg(subj.NS(messages.WorkflowSystemHistoryArchive, ns))
-		msg.Header.Add("KEY", "") // TODO: Make key
-		msg.Header.Add(header.SharNamespace, ns)
-		if spCtx := trace.SpanContextFromContext(ctx); spCtx.IsValid() {
-			msg.Header.Add("traceparent", telemetry.NewTraceParent(spCtx.TraceID(), spCtx.SpanID()))
-		}
-		msg.Data = vals[0].([]byte)
-		if pubErr := s.nats.PublishMsg(msg); pubErr != nil {
-			fmt.Println(pubErr)
+
+		if pubErr := s.natsService.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemHistoryArchive, ns), []natz.MsgHeader{
+			natz.AddMessageHeader("KEY", ""), // TODO: Make key
+			natz.AddMessageHeader(header.SharNamespace, ns),
+			natz.TraceParentFromCtxToNatsHeader(ctx, ""),
+		}, natz.ByteArraySerializer(vals[0].([]byte))); pubErr != nil {
+			slog.Error("publish history archive entry", "pubErr", pubErr)
 			eStr := "publish workflow history archive item"
 			if errRb := txn.Rollback(ctx); err != nil {
 				return fmt.Errorf("%s: %s: rollback transaction: %w", eStr, pubErr.Error(), errRb)
@@ -98,7 +95,7 @@ func (s *pgHistoryStore) Record(ctx context.Context, ns string, state *model.Wor
 	if err != nil {
 		return fmt.Errorf("marshal history: %w", err)
 	}
-	_, err = s.conn.Exec(ctx, `
+	_, err = s.pgConn.Exec(ctx, `
 INSERT INTO shar_store.history 
     (
      ns,
@@ -129,7 +126,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8,$9)`,
 }
 
 func (s *pgHistoryStore) GetItemsForElement(ctx context.Context, ns string, processInstanceId string, elementId string) ([]*model.ProcessHistoryEntry, error) {
-	rows, err := s.conn.Query(ctx, `SELECT state FROM shar_store.history WHERE (processinstanceid = $1 AND elementid = $2 AND entrytype = $3 AND ns = $4)`, processInstanceId, elementId, model.ProcessHistoryType_activityExecute, ns)
+	rows, err := s.pgConn.Query(ctx, `SELECT state FROM shar_store.history WHERE (processinstanceid = $1 AND elementid = $2 AND entrytype = $3 AND ns = $4)`, processInstanceId, elementId, model.ProcessHistoryType_activityExecute, ns)
 	if err != nil {
 		return nil, fmt.Errorf("get history items: %w", err)
 	}
@@ -145,8 +142,9 @@ func (s *pgHistoryStore) GetItemsForElement(ctx context.Context, ns string, proc
 	}
 	return items, nil
 }
+
 func (s *pgHistoryStore) GetItem(ctx context.Context, ns string, processInstanceID string, trackingID string, historyType model.ProcessHistoryType) (*model.ProcessHistoryEntry, error) {
-	rows, err := s.conn.Query(ctx, `SELECT state FROM shar_store.history WHERE (processinstanceid = $1 AND trackingid = $2 AND entrytype = $3 AND ns = $4)`, processInstanceID, trackingID, historyType, ns)
+	rows, err := s.pgConn.Query(ctx, `SELECT state FROM shar_store.history WHERE (processinstanceid = $1 AND trackingid = $2 AND entrytype = $3 AND ns = $4)`, processInstanceID, trackingID, historyType, ns)
 	if err != nil {
 		return nil, fmt.Errorf("get history item: %w", err)
 	}
@@ -179,7 +177,7 @@ func (s *pgHistoryStore) Get(ctx context.Context, ns string, processInstanceID s
 	ret := make(chan data.Result[*model.ProcessHistoryEntry])
 	go func() {
 		defer close(ret)
-		rows, err := s.conn.Query(ctx, `SELECT state FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2`, processInstanceID, ns)
+		rows, err := s.pgConn.Query(ctx, `SELECT state FROM shar_store.history WHERE processinstanceid = $1 AND ns = $2`, processInstanceID, ns)
 		if err != nil {
 			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get history items: %w", err)}
 			return
@@ -196,15 +194,14 @@ func (s *pgHistoryStore) Get(ctx context.Context, ns string, processInstanceID s
 	}()
 	return ret
 }
+
 func (s *pgHistoryStore) GetCompensable(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
 	ret := make(chan data.Result[*model.ProcessHistoryEntry])
 	go func() {
 		defer close(ret)
-		rows, err := s.conn.Query(ctx, `
-SELECT state FROM shar_store.history 
-WHERE processinstanceid = $1 AND compensable = true AND compensating = false AND entrytype = $2 AND ns = $3
-ORDER BY timestamp DESC
-`, processInstanceId, model.ProcessHistoryType_jobExecute, ns)
+		rows, err := s.pgConn.Query(ctx, `SELECT state FROM shar_store.history 
+										WHERE processinstanceid = $1 AND compensable = true AND compensating = false AND entrytype = $2 AND ns = $3
+										ORDER BY timestamp DESC`, processInstanceId, model.ProcessHistoryType_jobExecute, ns)
 		if err != nil {
 			ret <- data.Result[*model.ProcessHistoryEntry]{Err: fmt.Errorf("get compensable history items: %w", err)}
 			return
@@ -222,23 +219,24 @@ ORDER BY timestamp DESC
 	}()
 	return ret
 }
+
 func (s *pgHistoryStore) GetActiveStates(ctx context.Context, ns string, processInstanceId string) <-chan data.Result[*model.ProcessHistoryEntry] {
 	ret := make(chan data.Result[*model.ProcessHistoryEntry])
 	go func() {
 		defer close(ret)
-		rows, err := s.conn.Query(ctx, `
+		rows, err := s.pgConn.Query(ctx, `
 SELECT h1.state 
 FROM shar_store.history h1
 LEFT JOIN shar_store.history h2 ON h1.processinstanceid = h2.processinstanceid 
-    AND h1.trackingid = h2.trackingid 
-    AND (
-        (h1.entrytype = $3 AND h2.entrytype IN ($5, $6))
-        OR 
-        (h1.entrytype = $4 AND h2.entrytype IN ($7, $8))
-    )
+	AND h1.trackingid = h2.trackingid 
+	AND (
+		(h1.entrytype = $3 AND h2.entrytype IN ($5, $6))
+		OR 
+		(h1.entrytype = $4 AND h2.entrytype IN ($7, $8))
+	)
 WHERE (h1.entrytype = $3 OR h1.entrytype = $4)
-    AND h2.trackingid IS NULL
-    AND h1.processinstanceid = $1
+	AND h2.trackingid IS NULL
+	AND h1.processinstanceid = $1
 	AND h1.ns = $2
 ORDER BY h1.timestamp DESC;
 `, processInstanceId,

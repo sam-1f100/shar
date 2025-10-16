@@ -9,26 +9,23 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
-	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
 // NewNatsHistory creates a new history store based upon NATS JetStream KV
-func NewNatsHistory(ns *natz.NatsService) *natsHistoryStore {
+func NewNatsHistory(natsService *natz.NatsService) *natsHistoryStore {
 	s := &natsHistoryStore{
-		natsSvc: ns,
+		natsSvc: natsService,
 		nsKv:    make(map[string]jetstream.KeyValue),
 	}
 	return s
@@ -56,14 +53,11 @@ func (s *natsHistoryStore) Delete(ctx context.Context, ns string, processInstanc
 		if item, err := nsKV.Get(ctx, k); err != nil {
 			return fmt.Errorf("get workflow history item: %w", err)
 		} else {
-			msg := nats.NewMsg(subj.NS(messages.WorkflowSystemHistoryArchive, ns))
-			msg.Header.Add("KEY", k)
-			msg.Header.Add(header.SharNamespace, ns)
-			if spCtx := trace.SpanContextFromContext(ctx); spCtx.IsValid() {
-				msg.Header.Add("traceparent", telemetry.NewTraceParent(spCtx.TraceID(), spCtx.SpanID()))
-			}
-			msg.Data = item.Value()
-			if err := s.natsSvc.Conn.PublishMsg(msg); err != nil {
+			if err = s.natsSvc.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemHistoryArchive, ns), []natz.MsgHeader{
+				natz.AddMessageHeader("KEY", k),
+				natz.AddMessageHeader(header.SharNamespace, ns),
+				natz.TraceParentFromCtxToNatsHeader(ctx, ""),
+			}, natz.ByteArraySerializer(item.Value())); err != nil {
 				return fmt.Errorf("publish workflow history archive item: %w", err)
 			}
 		}

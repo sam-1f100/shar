@@ -34,6 +34,7 @@ import (
 )
 
 // NatsConn is the trimmed down NATS Connection interface that only encompasses the methods used by SHAR
+// Why do we need this?
 type NatsConn interface {
 	QueueSubscribe(subj string, queue string, cb nats.MsgHandler) (*nats.Subscription, error)
 	Publish(subj string, bytes []byte) error
@@ -594,7 +595,7 @@ func DeleteLarge(ctx context.Context, ds jetstream.ObjectStore, mutex jetstream.
 }
 
 // PublishOnce sets up a single message to be used as a timer.
-func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstream.KeyValue, streamName string, consumerName string, msg *nats.Msg) error {
+func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstream.KeyValue, streamName string, consumerName string, publishFn func(context.Context) error) error {
 	consumer, err := js.Consumer(ctx, streamName, consumerName)
 	if err != nil {
 		return fmt.Errorf("get consumer: %w", err)
@@ -613,30 +614,10 @@ func PublishOnce(ctx context.Context, js jetstream.JetStream, lockingKV jetstrea
 					slog.Warn("releasing lock for publish once consumer")
 				}
 			}()
-			if _, err := js.PublishMsg(ctx, msg); err != nil {
+			if err := publishFn(ctx); err != nil {
 				return fmt.Errorf("starting publish once message: %w", err)
 			}
 		}
-	}
-	return nil
-}
-
-// PublishObj publishes a proto message to a subject.
-func PublishObj(ctx context.Context, conn NatsConn, subject string, prot proto.Message, middlewareFn func(*nats.Msg) error) error {
-	msg := nats.NewMsg(subject)
-	b, err := proto.Marshal(prot)
-	msg.Header.Add("Type", reflect.TypeOf(prot).String())
-	if err != nil {
-		return fmt.Errorf("serialize proto: %w", err)
-	}
-	msg.Data = b
-	if middlewareFn != nil {
-		if err := middlewareFn(msg); err != nil {
-			return fmt.Errorf("middleware: %w", err)
-		}
-	}
-	if err = conn.PublishMsg(msg); err != nil {
-		return fmt.Errorf("publish message: %w", err)
 	}
 	return nil
 }

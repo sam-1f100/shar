@@ -36,6 +36,13 @@ func NewMapCarrier() *MapCarrier {
 	}
 }
 
+// NewNatsCarrier creates a new instance of NatsCarrier
+func NewNatsCarrier(msg *nats.Msg) *NatsCarrier {
+	return &NatsCarrier{
+		msg: msg,
+	}
+}
+
 // NatsCarrier defines an open telemetry carrier that serialises to NATS headers
 type NatsCarrier struct {
 	msg *nats.Msg
