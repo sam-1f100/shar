@@ -1220,7 +1220,7 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	}
 
 	if err = s.natsService.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemProcessCreate, ns), []natz.MsgHeader{
-		natz.AddMessageHeader("ProtoFullName", string(pi.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader(header.ProtoFullName, string(pi.ProtoReflect().Descriptor().FullName())),
 		natz.AddMessageHeader("Type", reflect.TypeOf(pi).String()),
 	}, natz.ProtoSerializer(pi)); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
@@ -1434,7 +1434,7 @@ func (s *Operations) Heartbeat(ctx context.Context, req *model.HeartbeatRequest)
 // Log publishes LogRequest to WorkflowTelemetry Logs subject
 func (s *Operations) Log(ctx context.Context, req *model.LogRequest) error {
 	if err := s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryLog, []natz.MsgHeader{
-		natz.AddMessageHeader("ProtoFullName", string(req.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader(header.ProtoFullName, string(req.ProtoReflect().Descriptor().FullName())),
 		natz.AddMessageHeader("Type", reflect.TypeOf(req).String()),
 	}, natz.ProtoSerializer(req)); err != nil {
 		return fmt.Errorf("publish object: %w", err)
