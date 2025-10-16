@@ -24,6 +24,7 @@ const SharNamespace = "Shar-Namespace"
 // NatsCompatHeader is the name of the header used to pass the compatible version of SHAR.
 const NatsCompatHeader = "Shar-Compat"
 
+// ProtoFullName the full name of a protobuf message. Useful when we want to dynamically deserialise a proto message using proto reflection
 const ProtoFullName = "ProtoFullName"
 
 type contextKey string
