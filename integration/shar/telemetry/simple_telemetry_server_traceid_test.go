@@ -3,7 +3,6 @@ package telemetry
 import (
 	"context"
 	"crypto/rand"
-	"log/slog"
 	"os"
 	"testing"
 
@@ -117,12 +116,8 @@ func (d *testSimpleTelemetrySvrTraceHandlerDef) assertTraceIdSvcTask(expectedTra
 	}
 
 }
+
 func (d *testSimpleTelemetrySvrTraceHandlerDef) processEnd(s *model.WorkflowState, vars model.Vars) error {
-	// sc := trace.SpanContextFromContext(ctx)
-	// assert.True(d.t, sc.IsValid(), "Invalid span context")
-
-	slog.Info("^^^", "s.TraceParent", s.TraceParent)
-
 	close(d.finished)
 	return nil
 }
