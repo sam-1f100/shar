@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"path"
+	"runtime"
+
 	"github.com/nats-io/nats.go"
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
+	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/model"
+	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
-	"path"
-	"runtime"
 )
 
 // Log is the generic metod to output to SHAR telemetry.
@@ -51,4 +55,17 @@ func GetCallerInfo(skip int) (info string) {
 	funcName := runtime.FuncForPC(pc).Name()
 	fileName := path.Base(file) // The Base function returns the last element of the path
 	return fmt.Sprintf("FuncName:%s, file:%s, line:%d ", funcName, fileName, lineNo)
+}
+
+// ContextLoggerWithWfState will populate a context with relevant fields from a WorkflowState model
+func ContextLoggerWithWfState(ctx context.Context, state *model.WorkflowState) (context.Context, *slog.Logger) {
+	logger := logx.FromContext(ctx).
+		With(wfStatePrefix(keys.ExecutionID), state.ExecutionId).
+		With(wfStatePrefix(keys.TrackingID), TrackingID(state.Id).ID()).
+		With(wfStatePrefix(keys.ParentTrackingID), TrackingID(state.Id).ParentID())
+	return logx.NewContext(ctx, logger), logger
+}
+
+func wfStatePrefix(keyName string) string {
+	return fmt.Sprintf("%s%s", logx.WfStateLoggingKeyPrefix, keyName)
 }

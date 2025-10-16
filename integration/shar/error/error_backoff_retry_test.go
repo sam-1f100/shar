@@ -82,11 +82,6 @@ func TestBackoffRetryExhausted(t *testing.T) {
 		return h.instanceSvcTaskInvocations[instanceNameTwo] == expectedInvokationCount
 	}, time.Second*10, time.Second, "expected single invokation")
 
-	assert.Never(t, func() bool {
-		expectedInvokationCount := 1
-		return h.instanceCompletionInvocations[instanceNameOne] == expectedInvokationCount
-	}, time.Second*10, time.Second, "instance one should never have completed")
-
 	assert.Eventually(t, func() bool {
 		h.mapLock.Lock()
 		defer h.mapLock.Unlock()
@@ -118,6 +113,9 @@ func (h *backoffRetryHandlerDef) svcTask(_ context.Context, _ task.JobClient, va
 
 func (h *backoffRetryHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	instanceName, err := vars.GetString(instanceNameVarName)
+	if instanceName == instanceNameOne {
+		h.t.Fatalf("instance one should never have completed")
+	}
 	h.mapLock.Lock()
 	defer h.mapLock.Unlock()
 	if err == nil {
