@@ -23,18 +23,20 @@ import (
 )
 
 // NewNatsHistory creates a new history store based upon NATS JetStream KV
-func NewNatsHistory(natsService *natz.NatsService) *natsHistoryStore {
+func NewNatsHistory(natsService *natz.NatsService, storageType jetstream.StorageType) *natsHistoryStore {
 	s := &natsHistoryStore{
-		natsSvc: natsService,
-		nsKv:    make(map[string]jetstream.KeyValue),
+		natsSvc:     natsService,
+		nsKv:        make(map[string]jetstream.KeyValue),
+		storageType: storageType,
 	}
 	return s
 }
 
 type natsHistoryStore struct {
-	natsSvc  *natz.NatsService
-	nsKv     map[string]jetstream.KeyValue
-	nsKvLock sync.RWMutex
+	natsSvc     *natz.NatsService
+	nsKv        map[string]jetstream.KeyValue
+	storageType jetstream.StorageType
+	nsKvLock    sync.RWMutex
 }
 
 func (s *natsHistoryStore) IsComplete(ctx context.Context, ns string, processInstanceId string, id string) (bool, error) {
@@ -272,7 +274,8 @@ func (s *natsHistoryStore) kvFor(ctx context.Context, ns string) (jetstream.KeyV
 	kv, err := s.natsSvc.Js.KeyValue(ctx, namespace.PrefixWith(ns, "history"))
 	if errors2.Is(err, jetstream.ErrBucketNotFound) {
 		kv, err = s.natsSvc.Js.CreateKeyValue(ctx, jetstream.KeyValueConfig{
-			Bucket: namespace.PrefixWith(ns, "history"),
+			Bucket:  namespace.PrefixWith(ns, "history"),
+			Storage: s.storageType,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create history KV for ns %s: %w", ns, err)
