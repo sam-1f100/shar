@@ -81,7 +81,7 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 		return nil, fmt.Errorf("create wfOperations: %w", err)
 	}
 	// Get history operations store.
-	historyOperations, err := getRuntimeStores(ctx, defaultServerOptions, natsService)
+	historyOperations, err := getRuntimeStores(ctx, defaultServerOptions, natsService, natsConnConfig.StorageType)
 	if err != nil {
 		return nil, fmt.Errorf("connect history operations store: %w", err)
 	}
@@ -120,11 +120,11 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	return s, nil
 }
 
-func getRuntimeStores(ctx context.Context, config *option.ServerOptions, natsService *natz.NatsService) (store.WorkflowHistoryOperations, error) { // nolint: ireturn
+func getRuntimeStores(ctx context.Context, config *option.ServerOptions, natsService *natz.NatsService, storage jetstream.StorageType) (store.WorkflowHistoryOperations, error) { // nolint: ireturn
 	var historyStore store.WorkflowHistoryOperations
 	switch config.HistoryStore {
 	case option.NatsKV:
-		historyStore = store.NewNatsHistory(natsService)
+		historyStore = store.NewNatsHistory(natsService, storage)
 	case option.Postgres:
 		conn, err := pgxpool.New(ctx, config.HistoryStoreConnection)
 		if err != nil {

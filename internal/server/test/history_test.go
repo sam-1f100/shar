@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +21,7 @@ func TestHistoryIsRetrievableByElementId(t *testing.T) {
 	natsService, err := natz.NewNatsService(natsConn)
 	require.NoError(t, err)
 
-	historyOperations := store.NewNatsHistory(natsService)
+	historyOperations := store.NewNatsHistory(natsService, jetstream.MemoryStorage)
 
 	ctx := context.Background()
 
