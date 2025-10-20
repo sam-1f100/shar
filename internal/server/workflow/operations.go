@@ -50,7 +50,7 @@ type Ops interface {
 	CompleteServiceTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error
 	CompleteSendMessageTask(ctx context.Context, job *model.WorkflowState, newvars []byte) error
 	CompleteUserTask(ctx context.Context, jobId string) error
-	ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error
+	ProcessTasks(ctx context.Context, wf *model.Workflow, wfProcessMappingFn WorkflowProcessMappingFn) error
 	GetExecution(ctx context.Context, executionID string) (*model.Execution, error)
 	GetJob(ctx context.Context, trackingID string) (*model.WorkflowState, error)
 	DeleteJob(ctx context.Context, trackingID string) error
@@ -83,6 +83,7 @@ type Ops interface {
 	OpenUserTask(ctx context.Context, id string, owner string) ([]byte, error)
 	PauseServiceTask(ctx context.Context, uid string) error
 	ResumeServiceTask(ctx context.Context, uid string) error
+	GetServiceTaskConsumer(ctx context.Context, zone string, spec *model.TaskSpec) (string, string, error)
 }
 
 // Features to be enabled or disabled.
@@ -592,8 +593,8 @@ func (s *Operations) SaveUserTask(ctx context.Context, id string, b []byte, over
 }
 
 // ProcessTasks iterates over service tasks in the processes of a given workflow setting, validating them and setting their uid into their element definitions
-func (s *Operations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
-	return s.workflowOperations.ProcessTasks(ctx, wf, svcTaskConsFn, wfProcessMappingFn)
+func (s *Operations) ProcessTasks(ctx context.Context, wf *model.Workflow, wfProcessMappingFn WorkflowProcessMappingFn) error {
+	return s.workflowOperations.ProcessTasks(ctx, wf, wfProcessMappingFn)
 }
 
 // WorkflowProcessMappingFn defines the type of a function that creates a workflow to process mapping
@@ -2136,4 +2137,18 @@ func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowStat
 		}
 	}
 	return nil
+}
+
+// GetExecutionZone returns the execution zone.
+func (c *Operations) GetExecutionZone(ctx context.Context, state *model.WorkflowState) string {
+	return "default"
+}
+
+// GetServiceTaskConsumer gets the durable name and subject for a task.
+func (c *Operations) GetServiceTaskConsumer(ctx context.Context, zone string, spec *model.TaskSpec) (string, string, error) {
+	name, subject, err := c.taskOperations.EnsureServiceConsumer(ctx, spec, zone)
+	if err != nil {
+		return "", "", fmt.Errorf("ensure service consumer: %w", err)
+	}
+	return name, subject, nil
 }

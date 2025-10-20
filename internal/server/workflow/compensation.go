@@ -168,11 +168,12 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 
 		switch compensationJob.ElementType {
 		case element.ServiceTask:
+			zone := s.operations.GetExecutionZone(ctx, compensationJob)
 			var jobSubject string
 			if el.ServiceTaskSetName != nil {
-				jobSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *el.ServiceTaskSetName, ".default", *el.Version)
+				jobSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, ns, *el.ServiceTaskSetName, "."+zone, *el.Version)
 			} else {
-				jobSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + ".default" + "." + compensationJob.ExecuteVersion
+				jobSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, ns) + "." + zone + "." + compensationJob.ExecuteVersion
 			}
 
 			if err := s.operations.startJob(ctx, jobSubject, compensationJob, el, state.Vars); err != nil {

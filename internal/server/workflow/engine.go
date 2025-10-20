@@ -428,6 +428,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 			}
 		}
 	case element.ServiceTask:
+		zone := c.operations.GetExecutionZone(ctx, newState)
 		if el.Version == nil {
 			taskUid, err := c.operations.GetTaskSpecUID(ctx, el.Execute)
 			if errors2.Is(err, jetstream.ErrKeyNotFound) {
@@ -441,9 +442,9 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 
 		var serviceTaskSubject string
 		if el.ServiceTaskSetName != nil {
-			serviceTaskSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, "%s", *el.ServiceTaskSetName, "default", *el.Version) // ".default"
+			serviceTaskSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, "%s", *el.ServiceTaskSetName, zone, *el.Version)
 		} else {
-			serviceTaskSubject = messages.WorkflowJobServiceTaskExecute + ".default" + "." + *el.Version
+			serviceTaskSubject = messages.WorkflowJobServiceTaskExecute + "." + zone + "." + *el.Version
 		}
 		if err := c.operations.startJob(ctx, serviceTaskSubject, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start service task job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
@@ -478,8 +479,8 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		}
 		msgState := common.CopyWorkflowState(newState)
 		msgState.Condition = &wf.Messages[ix].Execute //this is the correlation key
-
-		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+".default"+"."+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
+		zone := c.operations.GetExecutionZone(ctx, newState)
+		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+zone+"."+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start message job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.CallActivity:

@@ -280,6 +280,9 @@ const (
 	APILaunchProcess = "WORKFLOW.Api.LaunchProcess"
 	// APIListWorkflows is the list workflows API subject.
 	APIListWorkflows = "WORKFLOW.Api.ListWorkflows"
+	// APIEnsureTaskSubject is the ensure task subject API subject.
+	APIEnsureTaskSubject = "WORKFLOW.Api.Ensur" +
+		"eTaskSubject"
 	// APIListExecution is the list workflow instances API subject.
 	APIListExecution = "WORKFLOW.Api.ListExecution"
 	// APIListExecutionProcesses is the get processes of a running workflow instance API subject.

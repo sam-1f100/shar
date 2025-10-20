@@ -61,7 +61,7 @@ func TestServiceTaskSet(t *testing.T) {
 	require.NoError(t, err)
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
-	cx, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTaskSet_"+ns+"_AServiceTaskSet")
+	cx, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTaskSet_GLOBAL_NS_AServiceTaskSet")
 	require.NoError(t, err)
 	cxi, err := cx.Info(ctx)
 	require.NoError(t, err)

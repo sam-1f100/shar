@@ -27,15 +27,11 @@ func TestSimple(t *testing.T) {
 
 	// Dial shar
 	ns := ksuid.New().String()
-	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns), client.WithOTELService("simple-test", "1.0.0"))
-
-	err := cl.Dial(ctx, tst.NatsURL)
-	require.NoError(t, err)
 
 	// Register a service task with a client in a different namespace
 	d := &testSimpleHandlerDef{t: t, finished: make(chan struct{}), trackingReceived: make(chan struct{}, 1)}
 	client2 := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace("otherspace"))
-	err = client2.Dial(ctx, tst.NatsURL)
+	err := client2.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 	taskId, err := support.RegisterTaskYamlFile(ctx, client2, "simple_test.yaml", d.integrationSimple)
 	require.NoError(t, err)
@@ -47,11 +43,18 @@ func TestSimple(t *testing.T) {
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/simple-workflow.bpmn")
 	require.NoError(t, err)
+	cl := client.New(client.WithEphemeralStorage(), client.WithConcurrency(10), client.WithNamespace(ns), client.WithOTELService("simple-test", "1.0.0"))
+
+	err = cl.Dial(ctx, tst.NatsURL)
+	require.NoError(t, err)
+
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
+	require.NoError(t, err)
+	err = cl.Listen(ctx)
 	require.NoError(t, err)
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
-	cons, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTask_"+ns+"_"+taskId)
+	cons, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTask_GLOBAL_NS_"+taskId)
 	require.NoError(t, err)
 	cif, err := cons.Info(ctx)
 	require.NoError(t, err)

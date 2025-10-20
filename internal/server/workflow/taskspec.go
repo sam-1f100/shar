@@ -87,30 +87,32 @@ func (to *TaskOperations) GetTaskSpecByUID(ctx context.Context, uid string) (*mo
 	return spec, nil
 }
 
-func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec) (string, string) {
+func consumerDetailsFrom(ctx context.Context, spec *model.TaskSpec, zone string) (string, string) {
 	var durableName string
 	var filterSubject string
 	ns := subj.GetNS(ctx)
 	operationalNS := ns
+	durableNS := ns
 	if spec.Behaviour != nil && spec.Behaviour.Global {
+		durableNS = internal.GlobalNamespace
 		operationalNS = "*"
 	}
 
 	if spec.Metadata.ServiceTaskSetName == nil {
 		uid := spec.Metadata.Uid
-		durableName = task.ServiceTaskConsumerName(ns, uid)
-		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, operationalNS) + ".default" + "." + uid
+		durableName = task.ServiceTaskConsumerName(durableNS, uid)
+		filterSubject = subj.NS(messages.WorkflowJobServiceTaskExecute, operationalNS) + "." + zone + "." + uid
 	} else {
-		durableName = task.ServiceTaskSetConsumerName(ns, *spec.Metadata.ServiceTaskSetName)
-		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, operationalNS, *spec.Metadata.ServiceTaskSetName, "default", "*") // ".default"
+		durableName = task.ServiceTaskSetConsumerName(durableNS, *spec.Metadata.ServiceTaskSetName)
+		filterSubject = fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, operationalNS, *spec.Metadata.ServiceTaskSetName, zone, "*")
 	}
 
 	return durableName, filterSubject
 }
 
-// ensureServiceConsumer creates or updates a service task consumer.
-func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model.TaskSpec) error {
-	durableName, filterSubject := consumerDetailsFrom(ctx, spec)
+// EnsureServiceConsumer creates or updates a service task consumer.
+func (to *TaskOperations) EnsureServiceConsumer(ctx context.Context, spec *model.TaskSpec, zone string) (string, string, error) {
+	durableName, filterSubject := consumerDetailsFrom(ctx, spec, zone)
 
 	jxCfg := jetstream.ConsumerConfig{
 		Durable:       durableName,
@@ -121,9 +123,9 @@ func (to *TaskOperations) ensureServiceConsumer(ctx context.Context, spec *model
 	}
 
 	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jxCfg); err != nil {
-		return fmt.Errorf("add service task consumer: %w", err)
+		return "", "", fmt.Errorf("add service task consumer: %w", err)
 	}
-	return nil
+	return durableName, filterSubject, nil
 }
 
 func serviceTaskConsumerNameFrom(ns string, uid string) string {
@@ -202,9 +204,6 @@ func (s *Operations) PutTaskSpec(ctx context.Context, spec *model.TaskSpec) (str
 		return "", fmt.Errorf("put task spec: hash task: %w", err)
 	}
 	spec.Metadata.Uid = uid
-	if err := s.taskOperations.ensureServiceConsumer(ctx, spec); err != nil {
-		return "", fmt.Errorf("ensure consumer for service task %s:%w", uid, err)
-	}
 
 	if err := common.SaveObj(ctx, nsKVs.WfTaskSpec, spec.Metadata.Uid, spec); err != nil {
 		return "", fmt.Errorf("saving task spec: %w", err)

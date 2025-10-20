@@ -247,7 +247,7 @@ func New(option ...ConfigurationOption) *Client {
 		otelResource:                    resource.Default(),
 		zone:                            "default",
 	}
-	
+
 	for _, i := range option {
 		i(c)
 	}
@@ -625,18 +625,21 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	for taskUid, subject := range tasks {
-		cName := task.ServiceTaskConsumerName(c.ns, taskUid)
-		c.logger.DebugContext(ctx, "listening for tasks", "subject", cName)
-		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, cName)
+		durable, err := c.getConsumer(ctx, c.taskSpec[taskUid])
 		if err != nil {
-			return fmt.Errorf("get consumer '%s': %w", cName, err)
+			return fmt.Errorf("get consumer for task '%s': %w", taskUid, err)
+		}
+		c.logger.DebugContext(ctx, "listening for tasks", "subject", durable)
+		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, durable)
+		if err != nil {
+			return fmt.Errorf("get consumer '%s': %w", durable, err)
 		}
 		cInf, err := consumer.Info(ctx)
 		if err != nil {
-			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
+			return fmt.Errorf("listen obtaining consumer info for %s: %w", durable, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		fmt.Println("TSK LISTENING TO:", subject)
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
@@ -644,20 +647,47 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	for serviceTaskSetName := range c.listenTaskSets {
-		cName := task.ServiceTaskSetConsumerName(c.ns, serviceTaskSetName)
-		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", cName)
-		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, cName)
+		var global bool
+		var j int
+		for _, i := range c.taskSpec {
+			if i.Metadata.ServiceTaskSetName != nil && *i.Metadata.ServiceTaskSetName == serviceTaskSetName {
+				j++
+				if j == 1 {
+					global = i.Behaviour != nil && i.Behaviour.Global
+				} else {
+					newGlobal := i.Behaviour != nil && i.Behaviour.Global
+					if newGlobal != global {
+						return fmt.Errorf("service task set '%s' has multiple task specs with different global values", serviceTaskSetName)
+					}
+				}
+
+			}
+		}
+		durable, err := c.getConsumer(ctx, &model.TaskSpec{
+			Kind: "ServiceTaskSet",
+			Metadata: &model.TaskMetadata{
+				ServiceTaskSetName: &serviceTaskSetName,
+			},
+			Behaviour: &model.TaskBehaviour{
+				Global: global,
+			},
+		})
 		if err != nil {
-			return fmt.Errorf("get consumer '%s': %w", cName, err)
+			return fmt.Errorf("get consumer for task set '%s': %w", serviceTaskSetName, err)
+		}
+		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", durable)
+		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, durable)
+		if err != nil {
+			return fmt.Errorf("get consumer '%s': %w", durable, err)
 		}
 		cInf, err := consumer.Info(ctx)
 		if err != nil {
-			return fmt.Errorf("listen obtaining consumer info for %s: %w", cName, err)
+			return fmt.Errorf("listen obtaining consumer info for %s: %w", durable, err)
 		}
 
 		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "."+c.zone, "*")
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, cName, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task set consumer: %w", err)
 		}
@@ -1478,4 +1508,13 @@ func (c *Client) setNS(ctx context.Context, n string) context.Context {
 		return subj.SetNS(ctx, v.(string))
 	}
 	return subj.SetNS(ctx, n)
+}
+
+func (c *Client) getConsumer(ctx context.Context, spec *model.TaskSpec) (string, error) {
+	req := &model.EnsureTaskSubjectRequest{Task: spec, Zone: "default"}
+	res := &model.EnsureTaskSubjectResponse{}
+	if err := api2.Call(ctx, c.txCon, messages.APIEnsureTaskSubject, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
+		return "", fmt.Errorf("get consumer name: %w", err)
+	}
+	return res.Durable, nil
 }
