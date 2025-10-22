@@ -654,7 +654,7 @@ func (s *Endpoints) log(ctx context.Context, req *model.LogRequest) (*model.LogR
 
 func (s *Endpoints) resolveWorkflow(ctx context.Context, req *model.ResolveWorkflowRequest) (*model.ResolveWorkflowResponse, error) {
 	wf := req.Workflow
-	if err := s.operations.ProcessTasks(ctx, wf, workflow.NoOpServiceTaskConsumerFn, workflow.NoOpWorkFlowProcessMappingFn); err != nil {
+	if err := s.operations.ProcessTasks(ctx, wf, workflow.NoOpWorkFlowProcessMappingFn); err != nil {
 		return nil, fmt.Errorf("resolveWorkflow: %w", err)
 	}
 
@@ -748,4 +748,12 @@ func (s *Endpoints) resumeServiceTask(ctx context.Context, req *model.ResumeServ
 	}
 
 	return &model.ResumeServiceTaskResponse{}, nil
+}
+
+func (s *Endpoints) ensureTaskSubject(ctx context.Context, req *model.EnsureTaskSubjectRequest) (*model.EnsureTaskSubjectResponse, error) {
+	durable, subject, err := s.operations.GetServiceTaskConsumer(ctx, req.Zone, req.Task)
+	if err != nil {
+		return nil, fmt.Errorf("get service task consumer: %w", err)
+	}
+	return &model.EnsureTaskSubjectResponse{Durable: durable, Subject: subject}, nil
 }

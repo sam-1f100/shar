@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/data"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 )
