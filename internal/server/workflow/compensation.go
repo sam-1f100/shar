@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
@@ -17,6 +16,7 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
+	"gitlab.com/shar-workflow/shar/server/services/natz"
 	"gitlab.com/shar-workflow/shar/server/vars"
 	"google.golang.org/protobuf/proto"
 )
@@ -41,7 +41,7 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 		return fmt.Errorf("get history items to compensate: %w", err)
 	}
 
-	err = s.publishCompensationPlan(forCompensation, planSubject, ns)
+	err = s.publishCompensationPlan(ctx, forCompensation, planSubject, ns)
 	if err != nil {
 		return fmt.Errorf("publish compensation plan: %w", err)
 	}
@@ -53,19 +53,16 @@ func (s *Engine) Compensate(ctx context.Context, state *model.WorkflowState) err
 	return nil
 }
 
-func (s *Engine) publishCompensationPlan(forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string) error {
+func (s *Engine) publishCompensationPlan(ctx context.Context, forCompensation []*model.ProcessHistoryEntry, planSubject string, ns string) error {
 	length := len(forCompensation)
-	for i, v := range forCompensation {
-		msg := nats.NewMsg(planSubject)
-		msg.Header.Set(header.SharNamespace, ns)
-		msg.Header.Set("Step", strconv.Itoa(i))
-		msg.Header.Set("Steps", strconv.Itoa(length))
-		var err error
-		msg.Data, err = proto.Marshal(v)
+	for i, compensationEntry := range forCompensation {
+		err := s.natsService.Publisher.Publish(ctx, planSubject, []natz.MsgHeader{
+			natz.SetMessageHeader(header.SharNamespace, ns),
+			natz.SetMessageHeader("Step", strconv.Itoa(i)),
+			natz.SetMessageHeader("Steps", strconv.Itoa(length)),
+		}, natz.ProtoSerializer(compensationEntry))
+
 		if err != nil {
-			return fmt.Errorf("marshal process history entry: %w", err)
-		}
-		if err := s.natsService.Conn.PublishMsg(msg); err != nil {
 			return fmt.Errorf("publish compensation plan entry: %w", err)
 		}
 	}

@@ -3,10 +3,11 @@ package header
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/server/errors"
-	"strings"
 )
 
 // Values is a container for SHAR header values
@@ -22,6 +23,9 @@ const SharNamespace = "Shar-Namespace"
 
 // NatsCompatHeader is the name of the header used to pass the compatible version of SHAR.
 const NatsCompatHeader = "Shar-Compat"
+
+// ProtoFullName the full name of a protobuf message. Useful when we want to dynamically deserialise a proto message using proto reflection
+const ProtoFullName = "ProtoFullName"
 
 type contextKey string
 

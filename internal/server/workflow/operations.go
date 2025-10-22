@@ -6,6 +6,7 @@ import (
 	errors2 "errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -15,6 +16,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/setup"
 	"gitlab.com/shar-workflow/shar/common/subj"
@@ -56,7 +58,7 @@ type Ops interface {
 	DeleteJob(ctx context.Context, trackingID string) error
 	ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem]
 	ListExecutionProcesses(ctx context.Context, id string) ([]string, error)
-	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error
+	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.MsgHeader) error
 	SignalFatalErrorTeardown(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	SignalFatalErrorPause(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
 	PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error
@@ -973,10 +975,29 @@ func (s *Operations) ListExecutionProcesses(ctx context.Context, id string) ([]s
 }
 
 // PublishWorkflowState publishes a SHAR state object to a given subject
-func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error {
-	if err := s.natsService.PublishWorkflowState(ctx, stateName, state, opts...); err != nil {
+func (s *Operations) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, headers ...natz.MsgHeader) error {
+	if err := publishWorkflowState(ctx, s.natsService.Publisher, stateName, state, headers...); err != nil {
 		return fmt.Errorf("publish workflow state: %w", err)
 	}
+	return nil
+}
+
+func publishWorkflowState(ctx context.Context, publisher *natz.Publisher, stateName string, state *model.WorkflowState, headers ...natz.MsgHeader) error {
+	pubHeaders := make([]natz.MsgHeader, 0, len(headers)+4)
+	pubHeaders = append(pubHeaders, headers...)
+	pubHeaders = append(pubHeaders, []natz.MsgHeader{
+		natz.SetMessageHeader("Type", "*model.WorkflowState"),
+		natz.TraceParentFromCtxToNatsHeader(ctx, state.TraceParent),
+		natz.CtxVarsToNatsHeader(ctx),
+		natz.SetMessageHeader(header.SharNamespace, subj.GetNS(ctx)),
+	}...)
+
+	state.UnixTimeNano = time.Now().UnixNano()
+	err := publisher.Publish(ctx, subj.NS(stateName, subj.GetNS(ctx)), pubHeaders, natz.ProtoSerializer(state))
+	if err != nil {
+		return fmt.Errorf("publish message: %w", err)
+	}
+
 	return nil
 }
 
@@ -1001,11 +1022,16 @@ func (s *Operations) signaFatalError(ctx context.Context, state *model.WorkflowS
 	}
 }
 
-// PublishMsg publishes a workflow message.
-func (s *Operations) PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error {
-	if err := s.natsService.PublishMsg(ctx, subject, sharMsg); err != nil {
-		return fmt.Errorf("publish msg: %w", err)
+// PublishMsg publishes a proto message.
+func (s *Operations) PublishMsg(ctx context.Context, subject string, msg proto.Message) error {
+	err := s.natsService.Publisher.Publish(ctx, subject, []natz.MsgHeader{
+		natz.CtxVarsToNatsHeader(ctx),
+		natz.SetMessageHeader(header.SharNamespace, subj.GetNS(ctx)),
+	}, natz.ProtoSerializer(msg))
+	if err != nil {
+		return fmt.Errorf("publish message: %w", err)
 	}
+
 	return nil
 }
 
@@ -1193,7 +1219,11 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 	if err != nil {
 		return nil, fmt.Errorf("save process instance: %w", err)
 	}
-	if err = common.PublishObj(ctx, s.natsService.Conn, subj.NS(messages.WorkflowSystemProcessCreate, ns), pi, nil); err != nil {
+
+	if err = s.natsService.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemProcessCreate, ns), []natz.MsgHeader{
+		natz.AddMessageHeader(header.ProtoFullName, string(pi.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader("Type", reflect.TypeOf(pi).String()),
+	}, natz.ProtoSerializer(pi)); err != nil {
 		return nil, fmt.Errorf("publish process instance system message to nats: %w", err)
 	}
 	if _, err := s.addExecutionProcessInstance(ctx, executionId, pi.ProcessInstanceId); err != nil {
@@ -1404,7 +1434,10 @@ func (s *Operations) Heartbeat(ctx context.Context, req *model.HeartbeatRequest)
 
 // Log publishes LogRequest to WorkflowTelemetry Logs subject
 func (s *Operations) Log(ctx context.Context, req *model.LogRequest) error {
-	if err := common.PublishObj(ctx, s.natsService.Conn, messages.WorkflowTelemetryLog, req, nil); err != nil {
+	if err := s.natsService.Publisher.Publish(ctx, messages.WorkflowTelemetryLog, []natz.MsgHeader{
+		natz.AddMessageHeader(header.ProtoFullName, string(req.ProtoReflect().Descriptor().FullName())),
+		natz.AddMessageHeader("Type", reflect.TypeOf(req).String()),
+	}, natz.ProtoSerializer(req)); err != nil {
 		return fmt.Errorf("publish object: %w", err)
 	}
 	return nil
@@ -1504,7 +1537,7 @@ func (s *Operations) ListExecutableProcesses(ctx context.Context) <-chan data.Re
 }
 
 // startJob launches a user/service task
-func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte, opts ...natz.PublishOpt) error {
+func (s *Operations) startJob(ctx context.Context, subject string, job *model.WorkflowState, el *model.Element, v []byte) error {
 	job.Execute = &el.Execute
 	// el.Version is only used for versioned tasks such as service tasks
 	if el.Version != nil {
@@ -1576,7 +1609,7 @@ func (s *Operations) startJob(ctx context.Context, subject string, job *model.Wo
 	ns := subj.GetNS(ctx)
 	// Single instance launch
 	if el.Iteration == nil {
-		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job, opts...); err != nil {
+		if err := s.PublishWorkflowState(ctx, subj.NS(subject, subj.GetNS(ctx)), job); err != nil {
 			return fmt.Errorf("start job failed to publish: %w", err)
 		}
 		if err := s.historyOperations.Record(ctx, ns, job, model.ProcessHistoryType_jobExecute); err != nil {
@@ -2132,7 +2165,7 @@ func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowStat
 		if err != nil {
 			return fmt.Errorf("get process instance: %w", err)
 		}
-		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.WithHeaders(map[string]string{"AbortProcessInstanceID": pi.ProcessInstanceId})); err != nil {
+		if err := c.PublishWorkflowState(ctx, subj.NS(messages.WorkflowProcessAbort, subj.GetNS(ctx)), state, natz.SetMessageHeader("AbortProcessInstanceID", pi.ProcessInstanceId)); err != nil {
 			return fmt.Errorf("publish to job abort: %w", err)
 		}
 	}

@@ -9,35 +9,34 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/data"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
-	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
-	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
 // NewNatsHistory creates a new history store based upon NATS JetStream KV
-func NewNatsHistory(ns *natz.NatsService) *natsHistoryStore {
+func NewNatsHistory(natsService *natz.NatsService, storageType jetstream.StorageType) *natsHistoryStore {
 	s := &natsHistoryStore{
-		natsSvc: ns,
-		nsKv:    make(map[string]jetstream.KeyValue),
+		natsSvc:     natsService,
+		nsKv:        make(map[string]jetstream.KeyValue),
+		storageType: storageType,
 	}
 	return s
 }
 
 type natsHistoryStore struct {
-	natsSvc  *natz.NatsService
-	nsKv     map[string]jetstream.KeyValue
-	nsKvLock sync.RWMutex
+	natsSvc     *natz.NatsService
+	nsKv        map[string]jetstream.KeyValue
+	storageType jetstream.StorageType
+	nsKvLock    sync.RWMutex
 }
 
 func (s *natsHistoryStore) IsComplete(ctx context.Context, ns string, processInstanceId string, id string) (bool, error) {
@@ -56,14 +55,11 @@ func (s *natsHistoryStore) Delete(ctx context.Context, ns string, processInstanc
 		if item, err := nsKV.Get(ctx, k); err != nil {
 			return fmt.Errorf("get workflow history item: %w", err)
 		} else {
-			msg := nats.NewMsg(subj.NS(messages.WorkflowSystemHistoryArchive, ns))
-			msg.Header.Add("KEY", k)
-			msg.Header.Add(header.SharNamespace, ns)
-			if spCtx := trace.SpanContextFromContext(ctx); spCtx.IsValid() {
-				msg.Header.Add("traceparent", telemetry.NewTraceParent(spCtx.TraceID(), spCtx.SpanID()))
-			}
-			msg.Data = item.Value()
-			if err := s.natsSvc.Conn.PublishMsg(msg); err != nil {
+			if err = s.natsSvc.Publisher.Publish(ctx, subj.NS(messages.WorkflowSystemHistoryArchive, ns), []natz.MsgHeader{
+				natz.AddMessageHeader("KEY", k),
+				natz.AddMessageHeader(header.SharNamespace, ns),
+				natz.TraceParentFromCtxToNatsHeader(ctx, ""),
+			}, natz.ByteArraySerializer(item.Value())); err != nil {
 				return fmt.Errorf("publish workflow history archive item: %w", err)
 			}
 		}
@@ -278,7 +274,8 @@ func (s *natsHistoryStore) kvFor(ctx context.Context, ns string) (jetstream.KeyV
 	kv, err := s.natsSvc.Js.KeyValue(ctx, namespace.PrefixWith(ns, "history"))
 	if errors2.Is(err, jetstream.ErrBucketNotFound) {
 		kv, err = s.natsSvc.Js.CreateKeyValue(ctx, jetstream.KeyValueConfig{
-			Bucket: namespace.PrefixWith(ns, "history"),
+			Bucket:  namespace.PrefixWith(ns, "history"),
+			Storage: s.storageType,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create history KV for ns %s: %w", ns, err)

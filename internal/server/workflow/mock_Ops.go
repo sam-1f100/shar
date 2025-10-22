@@ -2258,7 +2258,7 @@ func (_c *MockOps_PublishMsg_Call) RunAndReturn(run func(context.Context, string
 }
 
 // PublishWorkflowState provides a mock function with given fields: ctx, stateName, state, opts
-func (_m *MockOps) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt) error {
+func (_m *MockOps) PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.MsgHeader) error {
 	_va := make([]interface{}, len(opts))
 	for _i := range opts {
 		_va[_i] = opts[_i]
@@ -2273,7 +2273,7 @@ func (_m *MockOps) PublishWorkflowState(ctx context.Context, stateName string, s
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, *model.WorkflowState, ...natz.PublishOpt) error); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, *model.WorkflowState, ...natz.MsgHeader) error); ok {
 		r0 = rf(ctx, stateName, state, opts...)
 	} else {
 		r0 = ret.Error(0)
@@ -2291,18 +2291,18 @@ type MockOps_PublishWorkflowState_Call struct {
 //   - ctx context.Context
 //   - stateName string
 //   - state *model.WorkflowState
-//   - opts ...natz.PublishOpt
+//   - opts ...natz.MsgHeader
 func (_e *MockOps_Expecter) PublishWorkflowState(ctx interface{}, stateName interface{}, state interface{}, opts ...interface{}) *MockOps_PublishWorkflowState_Call {
 	return &MockOps_PublishWorkflowState_Call{Call: _e.mock.On("PublishWorkflowState",
 		append([]interface{}{ctx, stateName, state}, opts...)...)}
 }
 
-func (_c *MockOps_PublishWorkflowState_Call) Run(run func(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.PublishOpt)) *MockOps_PublishWorkflowState_Call {
+func (_c *MockOps_PublishWorkflowState_Call) Run(run func(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.MsgHeader)) *MockOps_PublishWorkflowState_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		variadicArgs := make([]natz.PublishOpt, len(args)-3)
+		variadicArgs := make([]natz.MsgHeader, len(args)-3)
 		for i, a := range args[3:] {
 			if a != nil {
-				variadicArgs[i] = a.(natz.PublishOpt)
+				variadicArgs[i] = a.(natz.MsgHeader)
 			}
 		}
 		run(args[0].(context.Context), args[1].(string), args[2].(*model.WorkflowState), variadicArgs...)
@@ -2315,7 +2315,7 @@ func (_c *MockOps_PublishWorkflowState_Call) Return(_a0 error) *MockOps_PublishW
 	return _c
 }
 
-func (_c *MockOps_PublishWorkflowState_Call) RunAndReturn(run func(context.Context, string, *model.WorkflowState, ...natz.PublishOpt) error) *MockOps_PublishWorkflowState_Call {
+func (_c *MockOps_PublishWorkflowState_Call) RunAndReturn(run func(context.Context, string, *model.WorkflowState, ...natz.MsgHeader) error) *MockOps_PublishWorkflowState_Call {
 	_c.Call.Return(run)
 	return _c
 }

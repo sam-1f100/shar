@@ -450,12 +450,12 @@ func (c *Client) Listen(ctx context.Context) error {
 func (c *Client) listen(ctx context.Context) error {
 	ctx = context.WithValue(ctx, ctxkey.SharNamespace, c.ns)
 	ctx = context.WithValue(ctx, ctxkey.Service, "shar-client")
-	tasks := make(map[string]string)
+	tasks := make([]string, 0, len(c.listenTasks)+len(c.msgListenTasks))
 	for uid := range c.listenTasks {
-		tasks[uid] = subj.NS(messages.WorkflowJobServiceTaskExecute+"."+c.zone+"."+uid, c.ns)
+		tasks = append(tasks, uid)
 	}
 	for uid := range c.msgListenTasks {
-		tasks[uid] = subj.NS(messages.WorkflowJobSendMessageExecute+".d"+c.zone+"."+uid, c.ns)
+		tasks = append(tasks, uid)
 	}
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
@@ -624,8 +624,20 @@ func (c *Client) listen(ctx context.Context) error {
 		PiErrorCanceller: c.cancelProcessInstanceWithError,
 	}
 
-	for taskUid, subject := range tasks {
-		durable, err := c.getConsumer(ctx, c.taskSpec[taskUid])
+	for _, taskUid := range tasks {
+		spec := c.taskSpec[taskUid]
+		if spec == nil {
+			fmt.Println(c.MsgSender)
+			spec = &model.TaskSpec{
+				Version: "1.0",
+				Kind:    "MessageSender",
+				Metadata: &model.TaskMetadata{
+					Uid:  taskUid,
+					Type: taskUid,
+				},
+			}
+		}
+		durable, subject, err := c.getConsumer(ctx, spec)
 		if err != nil {
 			return fmt.Errorf("get consumer for task '%s': %w", taskUid, err)
 		}
@@ -660,10 +672,9 @@ func (c *Client) listen(ctx context.Context) error {
 						return fmt.Errorf("service task set '%s' has multiple task specs with different global values", serviceTaskSetName)
 					}
 				}
-
 			}
 		}
-		durable, err := c.getConsumer(ctx, &model.TaskSpec{
+		durable, subject, err := c.getConsumer(ctx, &model.TaskSpec{
 			Kind: "ServiceTaskSet",
 			Metadata: &model.TaskMetadata{
 				ServiceTaskSetName: &serviceTaskSetName,
@@ -686,6 +697,7 @@ func (c *Client) listen(ctx context.Context) error {
 		}
 
 		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "."+c.zone, "*")
+		fmt.Println("TSK LISTENING TO:", "\n", serviceTaskSetSubject, "\n", subject)
 		ackTimeout := cInf.Config.AckWait
 		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
@@ -1510,11 +1522,11 @@ func (c *Client) setNS(ctx context.Context, n string) context.Context {
 	return subj.SetNS(ctx, n)
 }
 
-func (c *Client) getConsumer(ctx context.Context, spec *model.TaskSpec) (string, error) {
+func (c *Client) getConsumer(ctx context.Context, spec *model.TaskSpec) (string, string, error) {
 	req := &model.EnsureTaskSubjectRequest{Task: spec, Zone: "default"}
 	res := &model.EnsureTaskSubjectResponse{}
 	if err := api2.Call(ctx, c.txCon, messages.APIEnsureTaskSubject, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
-		return "", fmt.Errorf("get consumer name: %w", err)
+		return "", "", fmt.Errorf("get consumer name: %w", err)
 	}
-	return res.Durable, nil
+	return res.Durable, res.Subject, nil
 }

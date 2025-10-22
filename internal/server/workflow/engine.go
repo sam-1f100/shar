@@ -21,6 +21,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
+	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/internal/store"
@@ -393,7 +394,8 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 				}
 				ut = dur.Shift(ut)
 			}
-			err = c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowElementTimedExecute, subj.GetNS(ctx)), timerState, natz.WithEmbargo(int(ut.UnixNano())))
+
+			err = c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowElementTimedExecute, subj.GetNS(ctx)), timerState, natz.SetMessageHeader(internal.EmbargoNatsHeader, strconv.Itoa(int(ut.UnixNano()))))
 			if err != nil {
 				return fmt.Errorf("publish timed execute during activity start: %w", err)
 			}
@@ -529,9 +531,10 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskExecute, subj.GetNS(ctx)), newState); err != nil {
 			return fmt.Errorf("publish timer task execute job: %w", err)
 		}
-		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskComplete, subj.GetNS(ctx)), newState, natz.WithEmbargo(embargo)); err != nil {
+		if err := c.operations.PublishWorkflowState(ctx, subj.NS(messages.WorkflowJobTimerTaskComplete, subj.GetNS(ctx)), newState, natz.SetMessageHeader(internal.EmbargoNatsHeader, strconv.Itoa(embargo))); err != nil {
 			return fmt.Errorf("publish timer task execute complete: %w", err)
 		}
+
 	case element.EndEvent:
 		if pi.ParentProcessId == nil || *pi.ParentProcessId == "" {
 			if len(el.Errors) == 0 {
@@ -578,7 +581,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 					newState.Vars = finalVars
 				}
 			}
-			if err := c.operations.PublishWorkflowState(ctx, messages.WorkflowProcessComplete, newState); err != nil {
+			if err := c.operations.publishWorkflowState(ctx, messages.WorkflowProcessComplete, newState); err != nil {
 				return engineErr(ctx, "publish workflow status", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 			}
 		}
@@ -1109,7 +1112,7 @@ func (s *Engine) processExecutionComplete(ctx context.Context) error {
 		} else if err != nil {
 			return false, err
 		}
-		if err := s.natsService.PublishWorkflowState(ctx, messages.WorkflowExecutionTerminated, &state); err != nil {
+		if err := s.operations.PublishWorkflowState(ctx, messages.WorkflowExecutionTerminated, &state); err != nil {
 			return false, fmt.Errorf("publish execution terminated: %w", err)
 		}
 		return true, nil
