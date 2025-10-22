@@ -765,7 +765,7 @@ func StreamingReplyClient(ctx context.Context, nc *nats.Conn, msg *nats.Msg, fn 
 			case <-cancel:
 				m := nats.NewMsg(cancelInbox)
 				if err := nc.PublishMsg(m); err != nil {
-					fmt.Println("send cancel msg: %w", err)
+					slog.ErrorContext(ctx, "send cancel msg: %w", slog.String("error", err.Error()))
 				}
 				ctxCancel()
 				return

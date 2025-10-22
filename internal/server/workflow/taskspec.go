@@ -114,7 +114,7 @@ func (to *TaskOperations) EnsureServiceConsumer(ctx context.Context, spec *model
 	ns := subj.GetNS(ctx)
 	if spec.Kind == "MessageSender" {
 		durableName = ns + "_" + spec.Metadata.Type
-		filterSubject = subj.NS(messages.WorkflowJobSendMessageExecute+"."+zone+"."+spec.Metadata.Uid, ns)
+		filterSubject = subj.NS(messages.WorkflowJobSendMessageExecute+"."+spec.Metadata.Uid, ns)
 	} else {
 		durableName, filterSubject = consumerDetailsFrom(ctx, spec, zone)
 	}
