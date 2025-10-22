@@ -52,13 +52,13 @@ func TestLongRunningServiceTaskShouldOnlyBeExecutedOnce(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	svcTaskConsumerName := fmt.Sprintf("ServiceTask_%s_%s", ns, uid)
-	//reduce ack wait to make test complete in reasonable time
-	setSvcTaskConsumerAckWait(ctx, t, svcTaskConsumerAckTimeout, svcTaskConsumerName)
-
 	// Listen for service tasks
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
+
+	svcTaskConsumerName := fmt.Sprintf("ServiceTask_%s_%s", ns, uid)
+	//reduce ack wait to make test complete in reasonable time
+	setSvcTaskConsumerAckWait(ctx, t, cl, svcTaskConsumerAckTimeout, svcTaskConsumerName)
 
 	// Launch the workflow
 	pid1 := "pid1"
@@ -72,7 +72,7 @@ func TestLongRunningServiceTaskShouldOnlyBeExecutedOnce(t *testing.T) {
 	assert.Equal(t, 1, d.svcTaskInvokationCount[pid1])
 }
 
-func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, svcTaskConsumerAckTimeout time.Duration, svcTaskConsumerName string) {
+func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, cl *client.Client, svcTaskConsumerAckTimeout time.Duration, svcTaskConsumerName string) {
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
 
@@ -86,6 +86,11 @@ func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, svcTaskConsume
 	conf.AckWait = svcTaskConsumerAckTimeout
 
 	_, err = js.UpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, conf)
+	require.NoError(t, err)
+
+	//needed to ensure the svc task changes are picked up since consumer creation
+	//now takes place inside the Listen func
+	err = cl.Listen(ctx)
 	require.NoError(t, err)
 }
 

@@ -49,6 +49,16 @@ service Shar {
   rpc ResumeServiceTask (ResumeServiceTaskRequest) returns (ResumeServiceTaskResponse);
 }
 
+message EnsureTaskSubjectRequest {
+  TaskSpec Task = 1;
+  string Zone = 2;
+}
+
+message EnsureTaskSubjectResponse {
+  string Durable = 1;
+  string Subject = 2;
+}
+
 message StoreWorkflowRequest {
   Workflow workflow = 1; // Workflow describes the bpmn processes
 }

@@ -106,7 +106,7 @@ const (
 	// WorkflowJobSendMessageComplete is the state message subject for completing a send message task.
 	WorkflowJobSendMessageComplete = "WORKFLOW.%s" + StateJobCompleteSendMessage
 	// WorkflowJobSendMessageExecute is the state message subject for executing a send workfloe message task.
-	WorkflowJobSendMessageExecute = "WORKFLOW.%s" + StateJobExecute + "SendMessage"
+	WorkflowJobSendMessageExecute = "WORKFLOW.%s" + StateJobExecute + "SendMessage.*"
 	// WorkflowJobSendMessageExecuteWild is the wildcard state message subject for executing a send workfloe message task.
 	WorkflowJobSendMessageExecuteWild = "WORKFLOW.%s" + StateJobExecute + "SendMessage.>"
 	// WorkflowJobServiceTaskAbort is the state message subject for aborting an in progress service task.
@@ -118,7 +118,7 @@ const (
 	// WorkflowJobServiceTaskExecuteWild is the wildcard state message subject for all execute service task messages.
 	WorkflowJobServiceTaskExecuteWild = "WORKFLOW.%s" + StateJobExecute + "ServiceTask.>"
 	// WorkflowJobServiceTaskSetExecuteWild is the state message subject for service tasks that are a part of a service task set
-	WorkflowJobServiceTaskSetExecuteWild = "WORKFLOW.%s" + StateJobExecute + "Set.%s.ServiceTask.%s"
+	WorkflowJobServiceTaskSetExecuteWild = "WORKFLOW.%s" + StateJobExecute + "Set.%s.ServiceTask.%s.%s"
 	// WorkflowJobTimerTaskComplete is the state message subject for completing a timed task.
 	WorkflowJobTimerTaskComplete = "WORKFLOW.%s.State.Job.Complete.Timer"
 	// WorkflowJobTimerTaskExecute is the state message subject for executing a timed task.
@@ -280,6 +280,9 @@ const (
 	APILaunchProcess = "WORKFLOW.Api.LaunchProcess"
 	// APIListWorkflows is the list workflows API subject.
 	APIListWorkflows = "WORKFLOW.Api.ListWorkflows"
+	// APIEnsureTaskSubject is the ensure task subject API subject.
+	APIEnsureTaskSubject = "WORKFLOW.Api.Ensur" +
+		"eTaskSubject"
 	// APIListExecution is the list workflow instances API subject.
 	APIListExecution = "WORKFLOW.Api.ListExecution"
 	// APIListExecutionProcesses is the get processes of a running workflow instance API subject.

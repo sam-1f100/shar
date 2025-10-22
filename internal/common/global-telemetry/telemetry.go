@@ -383,7 +383,7 @@ func Get(ctx context.Context) *Telemetry {
 	if s == nil || s.(string) == "service.name" {
 		t := NoopTelemetry(ctx, "anonymous")
 		lg := slog.New(t.SlogHandler)
-		lg.WarnContext(ctx, "no service in context")
+		lg.DebugContext(ctx, "no service in context")
 		return t
 	}
 	service := s.(string)

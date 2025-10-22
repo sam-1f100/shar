@@ -36,6 +36,7 @@ func (s *Endpoints) StartListening() error {
 
 	RegisterEndpointFn(s.Listener, "APIStoreWorkflow", messages.APIStoreWorkflow, func() *model.StoreWorkflowRequest { return &model.StoreWorkflowRequest{} }, s.storeWorkflow)
 	RegisterEndpointFn(s.Listener, "APICancelProcessInstance", messages.APICancelProcessInstance, func() *model.CancelProcessInstanceRequest { return &model.CancelProcessInstanceRequest{} }, s.cancelProcessInstance)
+	RegisterEndpointFn(s.Listener, "APIEnsureTaskSubject", messages.APIEnsureTaskSubject, func() *model.EnsureTaskSubjectRequest { return &model.EnsureTaskSubjectRequest{} }, s.ensureTaskSubject)
 	RegisterEndpointFn(s.Listener, "APILaunchProcess", messages.APILaunchProcess, func() *model.LaunchWorkflowRequest { return &model.LaunchWorkflowRequest{} }, s.launchProcess)
 	RegisterEndpointFn(s.Listener, "APISendMessage", messages.APISendMessage, func() *model.SendMessageRequest { return &model.SendMessageRequest{} }, s.sendMessage)
 	RegisterEndpointFn(s.Listener, "APICompleteManualTask", messages.APICompleteManualTask, func() *model.CompleteManualTaskRequest { return &model.CompleteManualTaskRequest{} }, s.completeManualTask)
