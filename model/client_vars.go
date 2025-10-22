@@ -342,7 +342,6 @@ func scanType[T any](t *T) error {
 }
 
 func scanReflect(t reflect.Type) error {
-	fmt.Println(t.Name())
 	if t.Kind() != reflect.Struct {
 		return fmt.Errorf("type %s is not a struct", t.Name())
 	}

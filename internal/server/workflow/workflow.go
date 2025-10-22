@@ -189,7 +189,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		return ret, nil
 	}
 
-	err3 := wfo.ProcessTasks(ctx, wf, wfo.taskOperations.ensureServiceConsumer, createWorkflowProcessMappingFn)
+	err3 := wfo.ProcessTasks(ctx, wf, createWorkflowProcessMappingFn)
 	if err3 != nil {
 		return "", err3
 	}
@@ -373,7 +373,7 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 		jxCfg := jetstream.ConsumerConfig{
 			Durable:       "ServiceTask_" + subj.GetNS(ctx) + "_" + wf.Name + "_" + m.Name,
 			Description:   "",
-			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + "." + wf.Name + "_" + m.Name,
+			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + ".*." + wf.Name + "_" + m.Name,
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 65536,
 		}
@@ -385,7 +385,7 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 }
 
 // ProcessTasks iterates over service tasks in the processes of a given workflow setting, validating them and setting their uid into their element definitions
-func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workflow, svcTaskConsFn ServiceTaskConsumerFn, wfProcessMappingFn WorkflowProcessMappingFn) error {
+func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workflow, wfProcessMappingFn WorkflowProcessMappingFn) error {
 	for _, process := range wf.Process {
 		for _, elem := range process.Elements {
 			if elem.Type == element.ServiceTask || elem.Type == element.UserTask {
@@ -473,10 +473,6 @@ func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workf
 					if handleIndex == -1 {
 						return fmt.Errorf("%s retry exceeded error code %s can be thrown but is not handled", elem.Id, errCode)
 					}
-				}
-
-				if err := svcTaskConsFn(ctx, taskSpec); err != nil {
-					return fmt.Errorf("ensure consumer for service task %s:%w", elem.Execute, err)
 				}
 			}
 		}

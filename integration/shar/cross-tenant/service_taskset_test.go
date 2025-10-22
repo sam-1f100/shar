@@ -61,11 +61,11 @@ func TestServiceTaskSet(t *testing.T) {
 	require.NoError(t, err)
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
-	cx, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTaskSet_"+ns+"_AServiceTaskSet")
+	cx, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTaskSet_GLOBAL_NS_AServiceTaskSet")
 	require.NoError(t, err)
 	cxi, err := cx.Info(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, "WORKFLOW.*.State.Job.Execute.Set.AServiceTaskSet.ServiceTask.*", cxi.Config.FilterSubject)
+	assert.Equal(t, "WORKFLOW.*.State.Job.Execute.Set.AServiceTaskSet.ServiceTask.default.*", cxi.Config.FilterSubject)
 	// Load BPMN workflow
 	b, err := os.ReadFile("../../../testdata/service-task-set-workflow.bpmn")
 	require.NoError(t, err)
