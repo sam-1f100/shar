@@ -11,7 +11,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 
 	"github.com/nats-io/nats.go"
 	"github.com/spf13/cobra"
@@ -66,7 +66,7 @@ func run(cmd *cobra.Command, args []string) error {
 			panic(err)
 		}
 
-		if _, err := js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jetstream.ConsumerConfig{
+		if _, err := js.CreateOrUpdateConsumer(ctx, constants.WORKFLOW_STREAM, jetstream.ConsumerConfig{
 			Durable:       "Tracing",
 			Description:   "Sequential Trace Consumer",
 			DeliverPolicy: jetstream.DeliverAllPolicy,

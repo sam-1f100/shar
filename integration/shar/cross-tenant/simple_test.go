@@ -10,7 +10,7 @@ import (
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/stretchr/testify/assert"
@@ -54,7 +54,7 @@ func TestSimple(t *testing.T) {
 	require.NoError(t, err)
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
-	cons, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTask_GLOBAL_NS_"+taskId)
+	cons, err := js.Consumer(ctx, constants.WORKFLOW_STREAM, "ServiceTask_GLOBAL_NS_"+taskId)
 	require.NoError(t, err)
 	cif, err := cons.Info(ctx)
 	require.NoError(t, err)

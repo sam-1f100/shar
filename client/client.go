@@ -42,7 +42,7 @@ import (
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
@@ -642,7 +642,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("get consumer for task '%s': %w", taskUid, err)
 		}
 		c.logger.DebugContext(ctx, "listening for tasks", "subject", durable)
-		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, durable)
+		consumer, err := c.js.Consumer(ctx, constants.WORKFLOW_STREAM, durable)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", durable, err)
 		}
@@ -651,7 +651,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", durable, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, constants.WORKFLOW_STREAM, "jobExecute", c.closer, subject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		fmt.Println("TSK LISTENING TO:", subject)
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
@@ -687,7 +687,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("get consumer for task set '%s': %w", serviceTaskSetName, err)
 		}
 		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", durable)
-		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, durable)
+		consumer, err := c.js.Consumer(ctx, constants.WORKFLOW_STREAM, durable)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", durable, err)
 		}
@@ -699,7 +699,7 @@ func (c *Client) listen(ctx context.Context) error {
 		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "."+c.zone, "*")
 		fmt.Println("TSK LISTENING TO:", "\n", serviceTaskSetSubject, "\n", subject)
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, constants.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task set consumer: %w", err)
 		}

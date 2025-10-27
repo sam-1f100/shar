@@ -19,7 +19,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/workflow"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
@@ -379,7 +379,7 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 65536,
 		}
-		if _, err := wfo.natsService.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jxCfg); err != nil {
+		if _, err := wfo.natsService.Js.CreateOrUpdateConsumer(ctx, constants.WORKFLOW_STREAM, jxCfg); err != nil {
 			return fmt.Errorf("add service task consumer: %w", err)
 		}
 	}

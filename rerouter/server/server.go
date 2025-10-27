@@ -10,7 +10,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/vmihailenco/msgpack/v5"
 	"gitlab.com/shar-workflow/shar/common/cache"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
@@ -113,7 +113,7 @@ func New(ctx context.Context, nc *natz.NatsConnConfiguration, transforms *Transf
 		return s, fmt.Errorf("create or updave kv: %w", err)
 	}
 
-	hc, err := js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jetstream.ConsumerConfig{
+	hc, err := js.CreateOrUpdateConsumer(ctx, constants.WORKFLOW_STREAM, jetstream.ConsumerConfig{
 		Durable:        "ProcessInstanceCapture",
 		Description:    "Captures process instance headers for use during routing",
 		FilterSubjects: []string{"WORKFLOW.*.System.ProcessInstance.Create"},
@@ -140,7 +140,7 @@ func New(ctx context.Context, nc *natz.NatsConnConfiguration, transforms *Transf
 	}
 
 	for _, i := range s.Transforms.Transforms {
-		consumer, err := js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jetstream.ConsumerConfig{
+		consumer, err := js.CreateOrUpdateConsumer(ctx, constants.WORKFLOW_STREAM, jetstream.ConsumerConfig{
 			Durable:        "route_" + i.Name,
 			MaxAckPending:  1,
 			MemoryStorage:  nc.StorageType == jetstream.MemoryStorage,
