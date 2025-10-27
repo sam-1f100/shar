@@ -3,15 +3,16 @@ package data
 import (
 	"context"
 	"fmt"
+
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
-	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
 	"gitlab.com/shar-workflow/shar/internal/client/api"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 )
@@ -38,7 +39,7 @@ type Option interface {
 func New(option ...Option) *Client {
 	client := &Client{
 		storageType:       jetstream.FileStorage,
-		ns:                namespace.Default,
+		ns:                constants.DEFAULT,
 		concurrency:       10,
 		SendMiddleware:    make([]middleware2.Send, 0),
 		ReceiveMiddleware: make([]middleware2.Receive, 0),

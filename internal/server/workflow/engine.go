@@ -18,7 +18,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/middleware"
-	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/internal"
@@ -69,7 +68,7 @@ func NewEngine(natsService *natz.NatsService, operations *Operations, historyOpe
 
 	e.receiveMiddleware = append(e.receiveMiddleware, telemetry.NatsMsgToCtxWithSpanMiddleware())
 
-	if err := e.startTelemetry(ctx, namespace.Default); err != nil {
+	if err := e.startTelemetry(ctx, constants.DEFAULT); err != nil {
 		return nil, fmt.Errorf("start telemetry: %w", err)
 	}
 

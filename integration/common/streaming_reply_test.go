@@ -18,6 +18,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/middleware"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	integration_support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/api"
@@ -227,7 +228,7 @@ func TestStreamingAPI(t *testing.T) {
 	assert.NoError(t, err)
 	client := task.New()
 	ctx := context.Background()
-	ctx = context.WithValue(ctx, ctxkey.SharNamespace, "default")
+	ctx = context.WithValue(ctx, ctxkey.SharNamespace, constants.DEFAULT)
 	err = client.Dial(ctx, it.NatsURL)
 	assert.NoError(t, err)
 	var topic = "Test.Topic"

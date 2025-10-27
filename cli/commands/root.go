@@ -13,6 +13,7 @@ import (
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 
 	"github.com/caarlos0/env/v6"
 	"github.com/spf13/cobra"
@@ -73,7 +74,7 @@ func init() {
 	RootCmd.AddCommand(stream.Cmd)
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Server, flag.Server, flag.ServerShort, natsDefaultURL, "sets the address of a NATS server")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "error", "sets the logging level for the CLI")
-	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, "default", "sets the SHAR namespace for CLI operations")
+	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, constants.DEFAULT, "sets the SHAR namespace for CLI operations")
 	RootCmd.PersistentFlags().BoolVarP(&flag.Value.Json, flag.JsonOutput, flag.JsonOutputShort, true, "sets the CLI output to json")
 
 	RootCmd.SetOut(output.Stream)

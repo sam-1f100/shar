@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
-	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 )
 
 // NS returns a subject with the placeholder replaced with the namespace
@@ -23,7 +23,7 @@ func GetNS(ctx context.Context) string {
 	if v != nil {
 		return v.(string)
 	}
-	return namespace.Default
+	return constants.DEFAULT
 }
 
 // SetNS sets the namespace in the given context and returns a new context.

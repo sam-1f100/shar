@@ -31,7 +31,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
-	ns "gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
@@ -41,8 +40,8 @@ import (
 	"gitlab.com/shar-workflow/shar/internal"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
-	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
+	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
@@ -231,7 +230,7 @@ func New(option ...ConfigurationOption) *Client {
 		listenTaskSets:                  make(map[string]struct{}),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		taskSpec:                        make(map[string]*model.TaskSpec),
-		ns:                              ns.Default,
+		ns:                              constants.DEFAULT,
 		concurrency:                     10,
 		version:                         ver,
 		ExpectedCompatibleServerVersion: upgrader.GetCompatibleVersion(),
@@ -245,7 +244,7 @@ func New(option ...ConfigurationOption) *Client {
 		tracer:                          global_telemetry.Get(ctx).TracerProvider.Tracer(""),
 		otelServiceName:                 serviceName,
 		otelResource:                    resource.Default(),
-		zone:                            "default",
+		zone:                            constants.DEFAULT,
 	}
 
 	for _, i := range option {
@@ -1523,7 +1522,7 @@ func (c *Client) setNS(ctx context.Context, n string) context.Context {
 }
 
 func (c *Client) getConsumer(ctx context.Context, spec *model.TaskSpec) (string, string, error) {
-	req := &model.EnsureTaskSubjectRequest{Task: spec, Zone: "default"}
+	req := &model.EnsureTaskSubjectRequest{Task: spec, Zone: constants.DEFAULT}
 	res := &model.EnsureTaskSubjectResponse{}
 	if err := api2.Call(ctx, c.txCon, messages.APIEnsureTaskSubject, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return "", "", fmt.Errorf("get consumer name: %w", err)

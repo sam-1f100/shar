@@ -13,6 +13,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/server/messages"
 )
 
@@ -90,7 +91,7 @@ func NewNatsService(nc *NatsConnConfiguration) (*NatsService, error) {
 		return nil, fmt.Errorf("create publisher: %w", err)
 	}
 
-	ns := namespace.Default
+	ns := constants.DEFAULT
 
 	ctx := context.Background()
 	if err := setup.Nats(ctx, nc.Conn, js, nc.StorageType, NatsConfig, true, ns); err != nil {

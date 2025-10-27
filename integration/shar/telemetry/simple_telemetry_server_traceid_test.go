@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 	"go.opentelemetry.io/otel/trace"
@@ -97,7 +97,7 @@ func runTraceTest(t *testing.T, ctx context.Context, expectedTraceId string) {
 	require.NoError(t, err)
 	support.WaitForChan(t, d.finished, support.DefaultWait)
 
-	tst.AssertCleanKV(namespace.Default, t, 120)
+	tst.AssertCleanKV(constants.DEFAULT, t, 120)
 }
 
 type testSimpleTelemetrySvrTraceHandlerDef struct {

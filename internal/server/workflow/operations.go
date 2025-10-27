@@ -22,6 +22,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/common/version"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
@@ -2177,7 +2178,7 @@ func (c *Operations) AbortProcess(ctx context.Context, state *model.WorkflowStat
 
 // GetExecutionZone returns the execution zone.
 func (c *Operations) GetExecutionZone(ctx context.Context, state *model.WorkflowState) string {
-	return "default"
+	return constants.DEFAULT
 }
 
 // GetServiceTaskConsumer gets the durable name and subject for a task.

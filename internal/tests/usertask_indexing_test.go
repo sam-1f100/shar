@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/logx"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/usertaskindexer"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
@@ -73,7 +74,7 @@ func Test_UserTaskIndex(t *testing.T) {
 		fmt.Println("timeout")
 	}
 	<-time.After(1 * time.Second)
-	ret := svr.QueryByUser(ctx, "default", "gareth")
+	ret := svr.QueryByUser(ctx, constants.DEFAULT, "gareth")
 	testRes1 := make([]*model.WorkflowState, 0)
 	for r1 := range ret {
 		require.NoError(t, r1.Err)

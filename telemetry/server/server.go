@@ -14,6 +14,7 @@ import (
 
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
@@ -127,7 +128,7 @@ func New(ctx context.Context, nc *nats.Conn, js jetstream.JetStream, storageType
 		t.Render()
 	}
 
-	if err := setup.Nats(ctx, nc, js, storageType, NatsConfig, true, namespace.Default); err != nil {
+	if err := setup.Nats(ctx, nc, js, storageType, NatsConfig, true, constants.DEFAULT); err != nil {
 		panic(err)
 	}
 	time.Sleep(1 * time.Second)
@@ -172,7 +173,7 @@ func (s *Server) Listen() error {
 
 	closer := make(chan struct{})
 
-	kv, err := s.js.KeyValue(ctx, namespace.PrefixWith(namespace.Default, messages.KvTelemetry))
+	kv, err := s.js.KeyValue(ctx, namespace.PrefixWith(constants.DEFAULT, messages.KvTelemetry))
 	if err != nil {
 		return fmt.Errorf("listen failed to attach to tracking key value database: %w", err)
 	}
