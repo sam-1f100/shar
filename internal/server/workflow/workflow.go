@@ -93,6 +93,7 @@ func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context) <-chan data.Re
 			return
 		}
 
+		//TODO refactor to use .ListKeysFiltered() so that we can filter by partition suffix
 		ks, err := nsKVs.WfVersion.Keys(ctx)
 		if errors2.Is(err, jetstream.ErrNoKeysFound) {
 			ks = []string{}
@@ -160,7 +161,7 @@ func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workf
 func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
 	err := wfo.validateUniqueProcessIdFor(ctx, wf)
 	if err != nil {
-		return "", fmt.Errorf("process names are not unique: %w", err)
+		return "", fmt.Errorf("process ids are not unique: %w", err)
 	}
 
 	err = wfo.validateUniqueMessageNames(ctx, wf)
@@ -171,18 +172,15 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 	// Populate Metadata
 	wfo.populateMetadata(wf)
 
-	// get this workflow name if it has already been registered
 	ns := subj.GetNS(ctx)
-
 	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	wfID := ksuid.New().String()
-
-	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, i *model.Process) (uint64, error) {
-		ret, err := nsKVs.WfProcess.Put(ctx, i.Id, []byte(wf.Name))
+	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, process *model.Process) (uint64, error) {
+		//TODO can we prefix the key with the wf partition iff it exists?
+		ret, err := nsKVs.WfProcess.Put(ctx, process.Id, []byte(wf.Name))
 		if err != nil {
 			return 0, fmt.Errorf("store the workflow process mapping: %w", err)
 		}
@@ -194,32 +192,36 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		return "", err3
 	}
 
+	//TODO adding the partition as an optional field here will make wfs within a partition unique
+	//and avoid the same workflow across different partitions overwriting each other
 	hash, err2 := workflow.GetHash(wf)
 	if err2 != nil {
 		return "", fmt.Errorf("store workflow failed to get the workflow hash: %w", err2)
 	}
 
+	wfID := ksuid.New().String()
 	var newWf bool
 	log := logx.FromContext(ctx)
-	if err := common.UpdateObj(ctx, nsKVs.WfVersion, wf.Name, &model.WorkflowVersions{}, func(v *model.WorkflowVersions) (*model.WorkflowVersions, error) {
-		n := len(v.Version)
-		if v.Version == nil || n == 0 {
-			v.Version = make([]*model.WorkflowVersion, 0, 1)
+	//TODO can we prefix the key with the wf partition iff it exists?
+	if err := common.UpdateObj(ctx, nsKVs.WfVersion, wf.Name, &model.WorkflowVersions{}, func(wfVers *model.WorkflowVersions) (*model.WorkflowVersions, error) {
+		n := len(wfVers.Version)
+		if wfVers.Version == nil || n == 0 {
+			wfVers.Version = make([]*model.WorkflowVersion, 0, 1)
 		} else {
-			if bytes.Equal(hash, v.Version[n-1].Sha256) {
-				wfID = v.Version[n-1].Id
-				log.Info("workflow version already exists", keys.WorkflowID, v.Version[n-1].Sha256)
-				return v, nil
+			if bytes.Equal(hash, wfVers.Version[n-1].Sha256) {
+				wfID = wfVers.Version[n-1].Id
+				log.Info("workflow version already exists", keys.WorkflowID, wfVers.Version[n-1].Sha256)
+				return wfVers, nil
 			}
 		}
 		newWf = true
 		err = common.SaveObj(ctx, nsKVs.Wf, wfID, wf)
 		if err != nil {
 			return nil, fmt.Errorf("save workflow: %s", wf.Name)
-		}
-		v.Version = append(v.Version, &model.WorkflowVersion{Id: wfID, Sha256: hash, Number: int32(n) + 1}) //nolint:gosec
+		} //TODO prefix iff wf partition exists
+		wfVers.Version = append(wfVers.Version, &model.WorkflowVersion{Id: wfID, Sha256: hash, Number: int32(n) + 1}) //nolint:gosec
 		log.DebugContext(ctx, "workflow version created", keys.WorkflowID, hash)
-		return v, nil
+		return wfVers, nil
 	}); err != nil {
 		return "", fmt.Errorf("update workflow version for: %s", wf.Name)
 	}

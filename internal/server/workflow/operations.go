@@ -766,6 +766,7 @@ func (s *Operations) getWorkflowVersions(ctx context.Context, workflowName strin
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
+	//TODO optionally pass in the partition
 	v := &model.WorkflowVersions{}
 	if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, v); errors2.Is(err, jetstream.ErrKeyNotFound) {
 		return nil, fmt.Errorf("get latest workflow version: %w", errors.ErrWorkflowNotFound)
@@ -921,6 +922,7 @@ func (s *Operations) ListExecutions(ctx context.Context, workflowName string) <-
 		}
 
 		wfv := &model.WorkflowVersions{}
+		//TODO optionally pass in the partition
 		if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, wfv); err != nil {
 			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
 			return
@@ -1485,6 +1487,7 @@ func (s *Operations) ListExecutableProcesses(ctx context.Context) <-chan data.Re
 			res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get KVs for ns %s: %w", ns, err)}
 			return
 		}
+		//TODO refactor to use .ListKeysFiltered() so that we can filter by partition suffix
 		wfVerKeys, err := nsKVs.WfVersion.Keys(ctx)
 		if err != nil {
 			res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get workflow keys: %w", err)}

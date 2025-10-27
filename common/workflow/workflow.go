@@ -13,14 +13,14 @@ func GetHash(wf *model.Workflow) ([]byte, error) {
 	b2 := wf.GzipSource
 	wf.GzipSource = nil
 	md := map[string]*model.Metadata{}
-	for k, v := range wf.Process {
-		md[k] = v.Metadata
-		v.Metadata = nil
+	for processId, process := range wf.Process {
+		md[processId] = process.Metadata
+		process.Metadata = nil
 	}
 	defer func(wf *model.Workflow) {
 		wf.GzipSource = b2
-		for k, v := range wf.Process {
-			v.Metadata = md[k]
+		for processId, process := range wf.Process {
+			process.Metadata = md[processId]
 		}
 	}(wf)
 	b, err := json.Marshal(wf)
