@@ -7,14 +7,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/goccy/go-yaml"
-	"gitlab.com/shar-workflow/shar/client/parser"
-	"gitlab.com/shar-workflow/shar/common/expression"
-	"gitlab.com/shar-workflow/shar/model"
 	"io"
 	"log"
 	"path/filepath"
 	"strings"
+
+	"github.com/goccy/go-yaml"
+	"gitlab.com/shar-workflow/shar/client/parser"
+	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
+	"gitlab.com/shar-workflow/shar/model"
 )
 
 type yamlKind struct {
@@ -64,7 +66,7 @@ func (c *Client) LoadBundleBytes(ctx context.Context, b io.Reader) error {
 		fmt.Println(taskId)
 	}
 	for _, wf := range manifest.bpmn {
-		_, err := c.loadWorkflow(ctx, wf)
+		_, err := c.loadWorkflow(ctx, constants.DEFAULT, wf)
 		if err != nil {
 			return fmt.Errorf("load workflow: %w", err)
 		}

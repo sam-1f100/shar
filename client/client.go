@@ -39,6 +39,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	"gitlab.com/shar-workflow/shar/internal"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
+	comm "gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
@@ -119,11 +120,12 @@ type messageClient struct {
 	activityID        string
 	processInstanceID string
 	executionID       string
+	partition         string
 }
 
 // SendMessage sends a Workflow Message into the SHAR engine
 func (c *messageClient) SendMessage(ctx context.Context, name string, key any, vars model.Vars) error {
-	return c.cl.SendMessage(ctx, name, key, vars)
+	return c.cl.SendMessage(ctx, c.partition, name, key, vars)
 }
 
 func (c *messageClient) Headers(ctx context.Context) (map[string]string, error) {
@@ -415,17 +417,22 @@ func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, d
 }
 
 // RegisterMessageSender registers a function that requires support for sending Workflow Messages
-func (c *Client) RegisterMessageSender(ctx context.Context, workflowName string, messageName string, sender task2.SenderFn) error {
+func (c *Client) RegisterMessageSender(ctx context.Context, partition string, workflowName string, messageName string, sender task2.SenderFn) error {
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+
 	_, span := c.tracer.Start(ctx, "RegisterMessageSender")
 	defer span.End()
-	if _, ok := c.MsgSender[workflowName+"_"+messageName]; ok {
+	if _, ok := c.MsgSender[comm.MessageIdentifier(partition, workflowName, messageName)]; ok {
 		return fmt.Errorf("message sender '%s' already registered: %w", messageName, errors2.ErrMessageSenderAlreadyRegistered)
 	}
-	c.MsgSender[workflowName+"_"+messageName] = &task2.FnDef{
-		Type: task2.ExecutionTypeVars,
-		Fn:   sender,
+	c.MsgSender[comm.MessageIdentifier(partition, workflowName, messageName)] = &task2.FnDef{
+		Type:      task2.ExecutionTypeVars,
+		Fn:        sender,
+		Partition: partition,
 	}
-	c.msgListenTasks[workflowName+"_"+messageName] = struct{}{}
+	c.msgListenTasks[comm.MessageIdentifier(partition, workflowName, messageName)] = struct{}{}
 	return nil
 }
 
@@ -453,8 +460,8 @@ func (c *Client) listen(ctx context.Context) error {
 	for uid := range c.listenTasks {
 		tasks = append(tasks, uid)
 	}
-	for uid := range c.msgListenTasks {
-		tasks = append(tasks, uid)
+	for messageName := range c.msgListenTasks {
+		tasks = append(tasks, messageName)
 	}
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
@@ -557,9 +564,11 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	msgFnLocator := func(job *model.WorkflowState) (*task2.FnDef, error) {
-		sendFn, ok := c.MsgSender[job.WorkflowName+"_"+*job.Execute]
+		partitionAndWfName := strings.Split(job.WorkflowName, ".")
+		messageIdentifier := comm.MessageIdentifier(partitionAndWfName[0], partitionAndWfName[1], *job.Execute)
+		sendFn, ok := c.MsgSender[messageIdentifier]
 		if !ok {
-			return nil, fmt.Errorf("msg send task '%s' not found", *job.Execute)
+			return nil, fmt.Errorf("msg send task '%s' not found", messageIdentifier)
 		}
 		return sendFn, nil
 	}
@@ -573,6 +582,7 @@ func (c *Client) listen(ctx context.Context) error {
 				executionID:       job.ExecutionId,
 				processInstanceID: job.ProcessInstanceId,
 				activityID:        common.TrackingID(job.Id).ParentID(),
+				partition:         def.Partition,
 			}, inVars); err != nil {
 				c.logger.WarnContext(ctx, "nats listener", "error", err)
 				return err
@@ -626,12 +636,12 @@ func (c *Client) listen(ctx context.Context) error {
 	for _, taskUid := range tasks {
 		spec := c.taskSpec[taskUid]
 		if spec == nil {
-			fmt.Println(c.MsgSender)
+			slog.Info("msg sender", "c.MsgSender", c.MsgSender)
 			spec = &model.TaskSpec{
 				Version: "1.0",
 				Kind:    "MessageSender",
 				Metadata: &model.TaskMetadata{
-					Uid:  taskUid,
+					Uid:  taskUid, //This is the message name in the format partition_wfName_messageName
 					Type: taskUid,
 				},
 			}
@@ -813,17 +823,17 @@ func (c *Client) LoadBPMNWorkflowFromBytes(ctx context.Context, loadParams LoadW
 		return "", fmt.Errorf("encode headers as bytes: %w", err)
 	}
 	wf.AutoLaunchHeaders = hdr
-	wfID, err := c.loadWorkflow(ctx, wf)
+	wfID, err := c.loadWorkflow(ctx, loadParams.Partition, wf)
 	if err != nil {
 		return "", c.clientErr(ctx, err)
 	}
 	return wfID, err
 }
 
-func (c *Client) loadWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
+func (c *Client) loadWorkflow(ctx context.Context, partition string, wf *model.Workflow) (string, error) {
 	res := &model.StoreWorkflowResponse{}
 	ctx = c.setNS(ctx, c.ns)
-	if err := api2.Call(ctx, c.txCon, messages.APIStoreWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, &model.StoreWorkflowRequest{Workflow: wf}, res); err != nil {
+	if err := api2.Call(ctx, c.txCon, messages.APIStoreWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, &model.StoreWorkflowRequest{Workflow: wf, Partition: partition}, res); err != nil {
 		return "", c.clientErr(ctx, err)
 	}
 	return res.WorkflowId, nil
@@ -979,7 +989,7 @@ func (c *Client) LaunchProcess(ctx context.Context, launchParams LaunchParams) (
 		return "", "", fmt.Errorf("encode headers as bytes: %w", err)
 	}
 
-	req := &model.LaunchWorkflowRequest{ProcessId: launchParams.ProcessID, Vars: ev, Headers: b}
+	req := &model.LaunchWorkflowRequest{ProcessId: launchParams.ProcessID, Vars: ev, Headers: b, Partition: launchParams.Partition}
 	res := &model.LaunchWorkflowResponse{}
 	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APILaunchProcess, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
@@ -1071,7 +1081,10 @@ func (c *Client) GetProcessInstanceStatus(ctx context.Context, id string) ([]*mo
 }
 
 // SendMessage sends a Workflow Message to a specific workflow instance
-func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars model.Vars) error {
+func (c *Client) SendMessage(ctx context.Context, partition string, messageName string, key any, mvars model.Vars) error {
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
 	ctx, span := c.tracer.Start(ctx, "SendMessage")
 	defer span.End()
 	skey := fmt.Sprintf("%+v", key)
@@ -1079,7 +1092,7 @@ func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars mo
 	if err != nil {
 		return fmt.Errorf("encode variables for send message: %w", err)
 	}
-	req := &model.SendMessageRequest{Name: name, CorrelationKey: skey, Vars: b}
+	req := &model.SendMessageRequest{Partition: partition, Name: messageName, CorrelationKey: skey, Vars: b}
 	res := &model.SendMessageResponse{}
 	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APISendMessage, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {

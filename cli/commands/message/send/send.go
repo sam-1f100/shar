@@ -3,6 +3,7 @@ package send
 import (
 	"context"
 	"fmt"
+
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/util"
@@ -27,7 +28,7 @@ func run(cmd *cobra.Command, args []string) error {
 	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
 		return fmt.Errorf("dialling server: %w", err)
 	}
-	err := shar.SendMessage(ctx, args[0], flag.Value.CorrelationKey, model.NewVars())
+	err := shar.SendMessage(ctx, "", args[0], flag.Value.CorrelationKey, model.NewVars())
 	if err != nil {
 		return fmt.Errorf("send message failed: %w", err)
 	}

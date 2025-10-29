@@ -40,7 +40,7 @@ func TestConcurrentMessaging(t *testing.T) {
 	require.NoError(t, err)
 	_, err = support.RegisterTaskYamlFile(ctx, cl, "concurrent_messaging_2_test_step2.yaml", handlers.step2)
 	require.NoError(t, err)
-	err = cl.RegisterMessageSender(ctx, "TestConcurrentMessaging", "continueMessage", handlers.sendMessage)
+	err = cl.RegisterMessageSender(ctx, "", "TestConcurrentMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
 	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
 	defer w.Close(t, "")

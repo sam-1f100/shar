@@ -7,7 +7,6 @@ import (
 
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/watch"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"

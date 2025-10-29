@@ -734,7 +734,8 @@ func (x *EnsureTaskSubjectResponse) GetSubject() string {
 
 type StoreWorkflowRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Workflow      *Workflow              `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"` // Workflow describes the bpmn processes
+	Workflow      *Workflow              `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"`   // Workflow describes the bpmn processes
+	Partition     string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"` // Partition isolates this workflow from others within a namespace of the same name
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -774,6 +775,13 @@ func (x *StoreWorkflowRequest) GetWorkflow() *Workflow {
 		return x.Workflow
 	}
 	return nil
+}
+
+func (x *StoreWorkflowRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type StoreWorkflowResponse struct {
@@ -1679,6 +1687,7 @@ type Workflow struct {
 	Collaboration     *Collaboration               `protobuf:"bytes,6,opt,name=collaboration,proto3" json:"collaboration,omitempty"`                                                                                 // Collaboration between processes.
 	MessageReceivers  map[string]*MessageReceivers `protobuf:"bytes,7,rep,name=messageReceivers,proto3" json:"messageReceivers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` //MessageReceivers are the activity ids that receive a given message.
 	AutoLaunchHeaders []byte                       `protobuf:"bytes,8,opt,name=autoLaunchHeaders,proto3" json:"autoLaunchHeaders,omitempty"`                                                                         // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
+	Partition         string                       `protobuf:"bytes,9,opt,name=partition,proto3" json:"partition,omitempty"`                                                                                         // Partition that isolates workflows with the same name from each other within a namespace
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1767,6 +1776,13 @@ func (x *Workflow) GetAutoLaunchHeaders() []byte {
 		return x.AutoLaunchHeaders
 	}
 	return nil
+}
+
+func (x *Workflow) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type MessageReceivers struct {
@@ -4104,6 +4120,7 @@ type MessageInstance struct {
 	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                     // MessageId - the unique messageId for the message.
 	CorrelationKey string                 `protobuf:"bytes,2,opt,name=correlationKey,proto3" json:"correlationKey,omitempty"` // CorrelationKey - a receiving key to correlate this message to.
 	Vars           []byte                 `protobuf:"bytes,3,opt,name=vars,proto3" json:"vars,omitempty"`                     // Vars - A go binary encoded map[string]interface{} of variables.
+	Partition      string                 `protobuf:"bytes,4,opt,name=partition,proto3" json:"partition,omitempty"`           // Partition the partition the workflow this message belongs to is within
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -4157,6 +4174,13 @@ func (x *MessageInstance) GetVars() []byte {
 		return x.Vars
 	}
 	return nil
+}
+
+func (x *MessageInstance) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type MessageRecipient struct {
@@ -4484,6 +4508,7 @@ type LaunchWorkflowRequest struct {
 	ProcessId     string                 `protobuf:"bytes,1,opt,name=processId,proto3" json:"processId,omitempty"`
 	Vars          []byte                 `protobuf:"bytes,2,opt,name=vars,proto3" json:"vars,omitempty"`
 	Headers       []byte                 `protobuf:"bytes,3,opt,name=headers,proto3" json:"headers,omitempty"`
+	Partition     string                 `protobuf:"bytes,4,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4537,6 +4562,13 @@ func (x *LaunchWorkflowRequest) GetHeaders() []byte {
 		return x.Headers
 	}
 	return nil
+}
+
+func (x *LaunchWorkflowRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type LaunchWorkflowResponse struct {
@@ -5164,6 +5196,7 @@ type SendMessageRequest struct {
 	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	CorrelationKey string                 `protobuf:"bytes,2,opt,name=correlationKey,proto3" json:"correlationKey,omitempty"`
 	Vars           []byte                 `protobuf:"bytes,3,opt,name=vars,proto3" json:"vars,omitempty"`
+	Partition      string                 `protobuf:"bytes,4,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -5217,6 +5250,13 @@ func (x *SendMessageRequest) GetVars() []byte {
 		return x.Vars
 	}
 	return nil
+}
+
+func (x *SendMessageRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type SendMessageResponse struct {
@@ -9811,9 +9851,10 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x04Zone\x18\x02 \x01(\tR\x04Zone\"O\n" +
 	"\x19EnsureTaskSubjectResponse\x12\x18\n" +
 	"\aDurable\x18\x01 \x01(\tR\aDurable\x12\x18\n" +
-	"\aSubject\x18\x02 \x01(\tR\aSubject\"B\n" +
+	"\aSubject\x18\x02 \x01(\tR\aSubject\"`\n" +
 	"\x14StoreWorkflowRequest\x12*\n" +
-	"\bworkflow\x18\x01 \x01(\v2\x0e.shar.WorkflowR\bworkflow\"7\n" +
+	"\bworkflow\x18\x01 \x01(\v2\x0e.shar.WorkflowR\bworkflow\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\"7\n" +
 	"\x15StoreWorkflowResponse\x12\x1e\n" +
 	"\n" +
 	"WorkflowId\x18\x01 \x01(\tR\n" +
@@ -9853,7 +9894,7 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
 	"\x04time\x18\x03 \x01(\x03R\x04time\"\x13\n" +
-	"\x11HeartbeatResponse\"\xa8\x04\n" +
+	"\x11HeartbeatResponse\"\xc6\x04\n" +
 	"\bWorkflow\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\aprocess\x18\x02 \x03(\v2\x1b.shar.Workflow.ProcessEntryR\aprocess\x12)\n" +
@@ -9864,7 +9905,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"gzipSource\x129\n" +
 	"\rcollaboration\x18\x06 \x01(\v2\x13.shar.CollaborationR\rcollaboration\x12P\n" +
 	"\x10messageReceivers\x18\a \x03(\v2$.shar.Workflow.MessageReceiversEntryR\x10messageReceivers\x12,\n" +
-	"\x11autoLaunchHeaders\x18\b \x01(\fR\x11autoLaunchHeaders\x1aI\n" +
+	"\x11autoLaunchHeaders\x18\b \x01(\fR\x11autoLaunchHeaders\x12\x1c\n" +
+	"\tpartition\x18\t \x01(\tR\tpartition\x1aI\n" +
 	"\fProcessEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12#\n" +
 	"\x05value\x18\x02 \x01(\v2\r.shar.ProcessR\x05value:\x028\x01\x1a[\n" +
@@ -10129,11 +10171,12 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value:\x028\x01B\x12\n" +
 	"\x10_parentProcessIdB\x12\n" +
-	"\x10_parentElementId\"a\n" +
+	"\x10_parentElementId\"\x7f\n" +
 	"\x0fMessageInstance\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12&\n" +
 	"\x0ecorrelationKey\x18\x02 \x01(\tR\x0ecorrelationKey\x12\x12\n" +
-	"\x04vars\x18\x03 \x01(\fR\x04vars\"s\n" +
+	"\x04vars\x18\x03 \x01(\fR\x04vars\x12\x1c\n" +
+	"\tpartition\x18\x04 \x01(\tR\tpartition\"s\n" +
 	"\x10MessageRecipient\x12'\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x13.shar.RecipientTypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12&\n" +
@@ -10160,11 +10203,12 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"U\n" +
 	"\x19ApiAuthenticationResponse\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\x12$\n" +
-	"\rAuthenticated\x18\x02 \x01(\bR\rAuthenticated\"c\n" +
+	"\rAuthenticated\x18\x02 \x01(\bR\rAuthenticated\"\x81\x01\n" +
 	"\x15LaunchWorkflowRequest\x12\x1c\n" +
 	"\tprocessId\x18\x01 \x01(\tR\tprocessId\x12\x12\n" +
 	"\x04vars\x18\x02 \x01(\fR\x04vars\x12\x18\n" +
-	"\aheaders\x18\x03 \x01(\fR\aheaders\"Z\n" +
+	"\aheaders\x18\x03 \x01(\fR\aheaders\x12\x1c\n" +
+	"\tpartition\x18\x04 \x01(\tR\tpartition\"Z\n" +
 	"\x16LaunchWorkflowResponse\x12 \n" +
 	"\vexecutionId\x18\x01 \x01(\tR\vexecutionId\x12\x1e\n" +
 	"\n" +
@@ -10200,11 +10244,12 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x06result\x18\x01 \x03(\v2\x1a.shar.ListWorkflowResponseR\x06result\"D\n" +
 	"\x14ListWorkflowResponse\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x05R\aversion\"d\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\"\x82\x01\n" +
 	"\x12SendMessageRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12&\n" +
 	"\x0ecorrelationKey\x18\x02 \x01(\tR\x0ecorrelationKey\x12\x12\n" +
-	"\x04vars\x18\x03 \x01(\fR\x04vars\"W\n" +
+	"\x04vars\x18\x03 \x01(\fR\x04vars\x12\x1c\n" +
+	"\tpartition\x18\x04 \x01(\tR\tpartition\"W\n" +
 	"\x13SendMessageResponse\x12 \n" +
 	"\vexecutionId\x18\x01 \x01(\tR\vexecutionId\x12\x1e\n" +
 	"\n" +

@@ -480,7 +480,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		}
 		msgState := common.CopyWorkflowState(newState)
 		msgState.Condition = &wf.Messages[ix].Execute //this is the correlation key
-		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
+		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+strings.Replace(pi.WorkflowName, ".", "_", 1)+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start message job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.CallActivity:
@@ -766,7 +766,9 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 	if el.Type == element.SubProcess {
 		subProcessWorkflowID = state.WorkflowId
 	}
-	if _, _, err := c.operations.LaunchWithParent(ctx, el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
+	// TODO this is called from call activity and subProcess - need to figure out how the partition is passed in this case
+	// for now, it defaults to default partition
+	if _, _, err := c.operations.LaunchWithParent(ctx, "", el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
 		return engineErr(ctx, "launch child workflow", &errors.ErrWorkflowFatal{Err: err})
 	}
 	return nil

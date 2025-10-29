@@ -19,6 +19,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/workflow"
+	comm "gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
@@ -121,9 +122,9 @@ func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context) <-chan data.Re
 }
 
 // LoadWorkflow loads a model.Process describing a workflow into the engine ready for execution.
-func (wfo *WorkflowOperations) LoadWorkflow(ctx context.Context, model *model.Workflow) (string, error) {
+func (wfo *WorkflowOperations) LoadWorkflow(ctx context.Context, partition string, workflow *model.Workflow) (string, error) {
 	// Store the workflow model and return an ID
-	wfID, err := wfo.storeWorkflow(ctx, model)
+	wfID, err := wfo.storeWorkflow(ctx, partition, workflow)
 	if err != nil {
 		return "", fmt.Errorf("store workflow: %w", err)
 	}
@@ -158,13 +159,18 @@ func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workf
 }
 
 // StoreWorkflow stores a workflow definition and returns a unique ID
-func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
-	err := wfo.validateUniqueProcessIdFor(ctx, wf)
+func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition string, wf *model.Workflow) (string, error) {
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	wf.Partition = partition
+
+	err := wfo.validateUniqueProcessIdFor(ctx, partition, wf)
 	if err != nil {
 		return "", fmt.Errorf("process ids are not unique: %w", err)
 	}
 
-	err = wfo.validateUniqueMessageNames(ctx, wf)
+	err = wfo.validateUniqueMessageNames(ctx, partition, wf)
 	if err != nil {
 		return "", fmt.Errorf("message names are not globally unique: %w", err)
 	}
@@ -178,9 +184,9 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
+	partitionedWorkflowName := joinWithDot([]string{partition, wf.Name})
 	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, process *model.Process) (uint64, error) {
-		//TODO can we prefix the key with the wf partition iff it exists?
-		ret, err := nsKVs.WfProcess.Put(ctx, process.Id, []byte(wf.Name))
+		ret, err := nsKVs.WfProcess.Put(ctx, joinWithDot([]string{partition, process.Id}), []byte(partitionedWorkflowName))
 		if err != nil {
 			return 0, fmt.Errorf("store the workflow process mapping: %w", err)
 		}
@@ -192,7 +198,6 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		return "", err3
 	}
 
-	//TODO adding the partition as an optional field here will make wfs within a partition unique
 	//and avoid the same workflow across different partitions overwriting each other
 	hash, err2 := workflow.GetHash(wf)
 	if err2 != nil {
@@ -202,8 +207,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 	wfID := ksuid.New().String()
 	var newWf bool
 	log := logx.FromContext(ctx)
-	//TODO can we prefix the key with the wf partition iff it exists?
-	if err := common.UpdateObj(ctx, nsKVs.WfVersion, wf.Name, &model.WorkflowVersions{}, func(wfVers *model.WorkflowVersions) (*model.WorkflowVersions, error) {
+	if err := common.UpdateObj(ctx, nsKVs.WfVersion, partitionedWorkflowName, &model.WorkflowVersions{}, func(wfVers *model.WorkflowVersions) (*model.WorkflowVersions, error) {
 		n := len(wfVers.Version)
 		if wfVers.Version == nil || n == 0 {
 			wfVers.Version = make([]*model.WorkflowVersion, 0, 1)
@@ -217,8 +221,8 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		newWf = true
 		err = common.SaveObj(ctx, nsKVs.Wf, wfID, wf)
 		if err != nil {
-			return nil, fmt.Errorf("save workflow: %s", wf.Name)
-		} //TODO prefix iff wf partition exists
+			return nil, fmt.Errorf("save workflow: %s", partitionedWorkflowName)
+		}
 		wfVers.Version = append(wfVers.Version, &model.WorkflowVersion{Id: wfID, Sha256: hash, Number: int32(n) + 1}) //nolint:gosec
 		log.DebugContext(ctx, "workflow version created", keys.WorkflowID, hash)
 		return wfVers, nil
@@ -230,7 +234,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 		return wfID, nil
 	}
 
-	if err := wfo.ensureMessageBuckets(ctx, wf); err != nil {
+	if err := wfo.ensureMessageBuckets(ctx, partition, wf); err != nil {
 		return "", fmt.Errorf("create workflow message buckets: %w", err)
 	}
 
@@ -269,23 +273,26 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 	return wfID, nil
 }
 
-func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, wf *model.Workflow) error {
-	existingProcessWorkflowNames := make(map[string]string)
+func joinWithDot(names []string) string {
+	return strings.Join(names, ".")
+}
 
+func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, partition string, wf *model.Workflow) error {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
+	existingProcessWorkflowNames := make(map[string]string)
 	for processId := range wf.Process {
-		workFlowName, err := nsKVs.WfProcess.Get(ctx, processId)
+		workFlowName, err := nsKVs.WfProcess.Get(ctx, joinWithDot([]string{partition, processId}))
 		if errors2.Is(err, jetstream.ErrKeyNotFound) {
 			continue
 		}
-		wfName := string(workFlowName.Value())
-		if wfName != wf.Name {
-			existingProcessWorkflowNames[processId] = wfName
+		partitionedWfName := string(workFlowName.Value())
+		if partitionedWfName != joinWithDot([]string{partition, wf.Name}) {
+			existingProcessWorkflowNames[processId] = partitionedWfName
 		}
 	}
 
@@ -297,13 +304,13 @@ func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, w
 		}
 
 		existingProcessWorkflows := strings.Join(s, ",")
-		return fmt.Errorf("These process names already exist under different workflows %s", existingProcessWorkflows)
+		return fmt.Errorf("these process names already exist under different workflows %s", existingProcessWorkflows)
 	}
 
 	return nil
 }
 
-func (wfo *WorkflowOperations) validateUniqueMessageNames(ctx context.Context, wf *model.Workflow) error {
+func (wfo *WorkflowOperations) validateUniqueMessageNames(ctx context.Context, partition string, wf *model.Workflow) error {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
 	if err != nil {
@@ -313,10 +320,10 @@ func (wfo *WorkflowOperations) validateUniqueMessageNames(ctx context.Context, w
 	existingMessageTypes := map[string]struct{}{}
 	for _, msgType := range wf.Messages {
 		messageReceivers := &model.MessageReceivers{}
-		err := common.LoadObj(ctx, nsKVs.WfMsgTypes, msgType.Name, messageReceivers)
+		err := common.LoadObj(ctx, nsKVs.WfMsgTypes, joinWithDot([]string{partition, msgType.Name}), messageReceivers)
 
-		if err == nil && messageReceivers.AssociatedWorkflowName != wf.Name {
-			existingMessageTypes[msgType.Name] = struct{}{}
+		if err == nil && joinWithDot([]string{partition, messageReceivers.AssociatedWorkflowName}) != joinWithDot([]string{partition, wf.Name}) {
+			existingMessageTypes[joinWithDot([]string{partition, msgType.Name})] = struct{}{}
 		}
 	}
 	existingMessages := strings.Join(maps2.Keys(existingMessageTypes), ",")
@@ -339,7 +346,7 @@ func (wfo *WorkflowOperations) populateMetadata(wf *model.Workflow) {
 	}
 }
 
-func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *model.Workflow) error {
+func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, partition string, wf *model.Workflow) error {
 	//TODO should this be in natsService???
 	ns := subj.GetNS(ctx)
 	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
@@ -361,21 +368,21 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, wf *mod
 			}
 		}
 
-		if err := common.Save(ctx, nsKVs.WfMsgTypes, m.Name, rcvrBytes); err != nil {
+		if err := common.Save(ctx, nsKVs.WfMsgTypes, joinWithDot([]string{partition, m.Name}), rcvrBytes); err != nil {
 			return &errors.ErrWorkflowFatal{Err: err}
 		}
 
 		ks := ksuid.New()
 
 		//TODO: this should only happen if there is a task associated with message send
-		if err := common.Save(ctx, nsKVs.WfClientTask, wf.Name+"_"+m.Name, []byte(ks.String())); err != nil {
+		if err := common.Save(ctx, nsKVs.WfClientTask, comm.MessageIdentifier(partition, wf.Name, m.Name), []byte(ks.String())); err != nil {
 			return fmt.Errorf("create a client task during workflow creation: %w", err)
 		}
 
 		jxCfg := jetstream.ConsumerConfig{
-			Durable:       "ServiceTask_" + subj.GetNS(ctx) + "_" + wf.Name + "_" + m.Name,
+			Durable:       "ServiceTask_" + subj.GetNS(ctx) + "_" + comm.MessageIdentifier(partition, wf.Name, m.Name),
 			Description:   "",
-			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + ".*." + wf.Name + "_" + m.Name,
+			FilterSubject: subj.NS(messages.WorkflowJobSendMessageExecute, subj.GetNS(ctx)) + ".*." + comm.MessageIdentifier(partition, wf.Name, m.Name),
 			AckPolicy:     jetstream.AckExplicitPolicy,
 			MaxAckPending: 65536,
 		}

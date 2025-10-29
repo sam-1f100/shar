@@ -34,7 +34,7 @@ func (s *Engine) processMessages(ctx context.Context) error {
 	return nil
 }
 
-func (s *Engine) processMessage(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+func (s *Engine) processMessage(ctx context.Context, _ *slog.Logger, msg jetstream.Msg) (bool, error) {
 	// Unpack the message Instance
 	instance := &model.MessageInstance{}
 	if err := proto.Unmarshal(msg.Data(), instance); err != nil {
@@ -49,7 +49,8 @@ func (s *Engine) processMessage(ctx context.Context, log *slog.Logger, msg jetst
 		return exch, nil
 	}
 
-	if err2 := s.handleMessageExchange(ctx, senderParty, setPartyFn, "", exchange, instance.Name, instance.CorrelationKey); err2 != nil {
+	partitionedMessageName := joinWithDot([]string{instance.Partition, instance.Name})
+	if err2 := s.handleMessageExchange(ctx, senderParty, setPartyFn, "", exchange, partitionedMessageName, instance.CorrelationKey); err2 != nil {
 		return false, err2
 	}
 
@@ -58,24 +59,24 @@ func (s *Engine) processMessage(ctx context.Context, log *slog.Logger, msg jetst
 
 type setPartyFn func(exch *model.Exchange) (*model.Exchange, error)
 
-func (s *Engine) handleMessageExchange(ctx context.Context, party string, setPartyFn setPartyFn, elementId string, exchange *model.Exchange, messageName string, correlationKey string) error {
+func (s *Engine) handleMessageExchange(ctx context.Context, party string, setPartyFn setPartyFn, elementId string, exchange *model.Exchange, partitionedMessageName string, correlationKey string) error {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	messageKey := messageKeyFrom([]string{messageName, correlationKey})
+	partitionedMessageKey := messageKeyFrom([]string{partitionedMessageName, correlationKey})
 
 	exchangeProto, err3 := proto.Marshal(exchange)
 	if err3 != nil {
 		return fmt.Errorf("error serialising "+party+" message %w", err3)
 	}
 	//use optimistic locking capabilities on create/update to ensure no lost writes...
-	_, createErr := nsKVs.WfMessages.Create(ctx, messageKey, exchangeProto)
+	_, createErr := nsKVs.WfMessages.Create(ctx, partitionedMessageKey, exchangeProto)
 
 	if errors2.Is(createErr, jetstream.ErrKeyExists) {
-		err3 := common.UpdateObj(ctx, nsKVs.WfMessages, messageKey, &model.Exchange{}, setPartyFn)
+		err3 := common.UpdateObj(ctx, nsKVs.WfMessages, partitionedMessageKey, &model.Exchange{}, setPartyFn)
 		if err3 != nil {
 			return fmt.Errorf("failed to update exchange with %s: %w", party, err3)
 		}
@@ -84,16 +85,16 @@ func (s *Engine) handleMessageExchange(ctx context.Context, party string, setPar
 	}
 
 	updatedExchange := &model.Exchange{}
-	if err3 = common.LoadObj(ctx, nsKVs.WfMessages, messageKey, updatedExchange); err3 != nil {
+	if err3 = common.LoadObj(ctx, nsKVs.WfMessages, partitionedMessageKey, updatedExchange); err3 != nil {
 		return fmt.Errorf("failed to retrieve exchange: %w", err3)
-	} else if err3 = s.attemptMessageDelivery(ctx, updatedExchange, elementId, party, messageName, correlationKey); err3 != nil {
+	} else if err3 = s.attemptMessageDelivery(ctx, updatedExchange, elementId, party, partitionedMessageName, correlationKey); err3 != nil {
 		return fmt.Errorf("failed attempted delivery: %w", err3)
 	}
 	//}
 	return nil
 }
 
-func (s *Engine) hasAllReceivers(ctx context.Context, exchange *model.Exchange, messageName string) (bool, error) {
+func (s *Engine) hasAllReceivers(ctx context.Context, exchange *model.Exchange, partitionedMessageName string) (bool, error) {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
@@ -101,7 +102,7 @@ func (s *Engine) hasAllReceivers(ctx context.Context, exchange *model.Exchange, 
 	}
 
 	expectedMessageReceivers := &model.MessageReceivers{}
-	err = common.LoadObj(ctx, nsKVs.WfMsgTypes, messageName, expectedMessageReceivers)
+	err = common.LoadObj(ctx, nsKVs.WfMsgTypes, partitionedMessageName, expectedMessageReceivers)
 	if err != nil {
 		return false, fmt.Errorf("load expected receivers: %w", err)
 	}
@@ -119,14 +120,8 @@ func (s *Engine) hasAllReceivers(ctx context.Context, exchange *model.Exchange, 
 	return allMessagesReceived, nil
 }
 
-func (s *Engine) attemptMessageDelivery(ctx context.Context, exchange *model.Exchange, receiverName string, justArrivedParty string, messageName string, correlationKey string) error {
-	slog.Debug("attemptMessageDelivery", "exchange", exchange, "messageName", messageName, "correlationKey", correlationKey)
-
-	ns := subj.GetNS(ctx)
-	nsKVs, err := s.natsService.KvsFor(ctx, ns)
-	if err != nil {
-		return fmt.Errorf("get KVs for ns %s: %w", ns, err)
-	}
+func (s *Engine) attemptMessageDelivery(ctx context.Context, exchange *model.Exchange, receiverName string, justArrivedParty string, partitionedMessageName string, correlationKey string) error {
+	slog.Debug("attemptMessageDelivery", "exchange", exchange, "partitionedMessageName", partitionedMessageName, "correlationKey", correlationKey)
 
 	if exchange.Sender != nil && exchange.Receivers != nil {
 		var receivers []*model.Receiver
@@ -149,13 +144,19 @@ func (s *Engine) attemptMessageDelivery(ctx context.Context, exchange *model.Exc
 				return fmt.Errorf("publishing complete message job: %w", err)
 			}
 		}
-		hasAllReceivers, err := s.hasAllReceivers(ctx, exchange, messageName)
+		hasAllReceivers, err := s.hasAllReceivers(ctx, exchange, partitionedMessageName)
 		if err != nil {
 			return fmt.Errorf("failed has expected receivers: %w", err)
 		}
 
+		ns := subj.GetNS(ctx)
+		nsKVs, err := s.natsService.KvsFor(ctx, ns)
+		if err != nil {
+			return fmt.Errorf("get KVs for ns %s: %w", ns, err)
+		}
+
 		if exchange.Sender != nil && hasAllReceivers {
-			messageKey := messageKeyFrom([]string{messageName, correlationKey})
+			messageKey := messageKeyFrom([]string{partitionedMessageName, correlationKey})
 			err := nsKVs.WfMessages.Delete(ctx, messageKey)
 			if err != nil {
 				return fmt.Errorf("error deleting exchange %w", err)
@@ -179,7 +180,7 @@ func messageKeyFrom(keyElements []string) string {
 }
 
 // awaitMessageProcessor waits for WORKFLOW.*.State.Job.AwaitMessage.Execute job and executes a delivery
-func (s *Engine) awaitMessageProcessor(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+func (s *Engine) awaitMessageProcessor(ctx context.Context, _ *slog.Logger, msg jetstream.Msg) (bool, error) {
 	job := &model.WorkflowState{}
 	if err := proto.Unmarshal(msg.Data(), job); err != nil {
 		return false, fmt.Errorf("unmarshal during process launch: %w", err)
@@ -225,7 +226,12 @@ func (s *Engine) awaitMessageProcessor(ctx context.Context, log *slog.Logger, ms
 		return exch, nil
 	}
 
-	messageName := el.Msg
+	workflow, err := s.workflowOperations.GetWorkflow(ctx, job.WorkflowId)
+	if err != nil {
+		return false, fmt.Errorf("await receiver message get workflow: %w", err)
+	}
+
+	messageName := joinWithDot([]string{workflow.Partition, el.Msg})
 	if err2 := s.handleMessageExchange(ctx, receiverParty, setPartyFn, elementId, exchange, messageName, correlationKey); err2 != nil {
 		return false, fmt.Errorf("failed to handle receiver message: %w", err2)
 	}

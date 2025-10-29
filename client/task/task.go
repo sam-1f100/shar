@@ -63,6 +63,7 @@ const (
 type FnDef struct {
 	Type       ExecutionType
 	Fn         any
+	Partition  string
 	OutMapping map[string]string
 	InMapping  map[string]string
 }

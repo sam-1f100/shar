@@ -147,7 +147,7 @@ func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageReque
 
 	messageName := req.Name
 	if req.CorrelationKey == "" {
-		if processId, err := s.operations.GetProcessIdFor(ctx, messageName); err != nil {
+		if processId, err := s.operations.GetProcessIdFor(ctx, fmt.Sprintf("%s.%s", req.Partition, messageName)); err != nil {
 			return nil, fmt.Errorf("error retrieving process id for message name: %w", err)
 		} else {
 			launchWorkflowRequest := &model.LaunchWorkflowRequest{
@@ -168,6 +168,7 @@ func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageReque
 			Name:           messageName,
 			CorrelationKey: req.CorrelationKey,
 			Vars:           req.Vars,
+			Partition:      req.Partition,
 		}
 		if err := s.operations.PublishMsg(ctx, subject, sharMsg); err != nil {
 			return nil, fmt.Errorf("send message: %w", err)
@@ -249,12 +250,12 @@ func (s *Endpoints) getCompensationOutputVariables(ctx context.Context, req *mod
 	}, nil
 }
 
-func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRequest) (*model.StoreWorkflowResponse, error) {
-	ctx, err2 := s.auth.authForNamedWorkflow(ctx, wf.Workflow.Name)
+func (s *Endpoints) storeWorkflow(ctx context.Context, wfReq *model.StoreWorkflowRequest) (*model.StoreWorkflowResponse, error) {
+	ctx, err2 := s.auth.authForNamedWorkflow(ctx, wfReq.Workflow.Name)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize complete user task: %w", err2)
 	}
-	res, err := s.workflowOperations.LoadWorkflow(ctx, wf.Workflow)
+	res, err := s.workflowOperations.LoadWorkflow(ctx, wfReq.Partition, wfReq.Workflow)
 	if err != nil {
 		return nil, fmt.Errorf("store workflow: %w", err)
 	}
@@ -266,7 +267,7 @@ func (s *Endpoints) launchProcess(ctx context.Context, req *model.LaunchWorkflow
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize complete user task: %w", err2)
 	}
-	executionID, wfID, err := s.operations.Launch(ctx, req.ProcessId, req.Vars, req.Headers)
+	executionID, wfID, err := s.operations.Launch(ctx, req.Partition, req.ProcessId, req.Vars, req.Headers)
 	if err != nil {
 		return nil, fmt.Errorf("launch execution kv: %w", err)
 	}

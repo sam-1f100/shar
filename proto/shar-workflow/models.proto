@@ -61,6 +61,7 @@ message EnsureTaskSubjectResponse {
 
 message StoreWorkflowRequest {
   Workflow workflow = 1; // Workflow describes the bpmn processes
+  string partition = 2; // Partition isolates this workflow from others within a namespace of the same name
 }
 
 message StoreWorkflowResponse {
@@ -164,6 +165,7 @@ message Workflow {
   Collaboration collaboration = 6; // Collaboration between processes.
   map<string, MessageReceivers> messageReceivers = 7; //MessageReceivers are the activity ids that receive a given message.
   bytes autoLaunchHeaders = 8; // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
+  string partition = 9; // Partition that isolates workflows with the same name from each other within a namespace
 }
 
 message MessageReceivers {
@@ -464,6 +466,7 @@ message MessageInstance {
   string name = 1; // MessageId - the unique messageId for the message.
   string correlationKey = 2; // CorrelationKey - a receiving key to correlate this message to.
   bytes vars = 3; // Vars - A go binary encoded map[string]interface{} of variables.
+  string partition = 4; // Partition the partition the workflow this message belongs to is within
 }
 
 enum RecipientType {
@@ -505,6 +508,7 @@ message LaunchWorkflowRequest {
   string processId = 1;
   bytes vars = 2;
   bytes headers = 3;
+  string partition = 4;
 }
 
 message LaunchWorkflowResponse {
@@ -579,6 +583,7 @@ message SendMessageRequest {
   string name = 1;
   string correlationKey = 2;
   bytes vars = 3;
+  string partition = 4;
 }
 
 message SendMessageResponse {

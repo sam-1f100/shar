@@ -45,6 +45,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflow | Workflow | Workflow describes the bpmn processes |  -  |
+| partition | string | Partition isolates this workflow from others within a namespace of the same name |   |
 ### Workflow
 
 | name | type | description | validation |
@@ -57,6 +58,7 @@
 | collaboration | Collaboration | Collaboration between processes. |  -  |
 | messageReceivers | map[string]MessageReceivers | are the activity ids that receive a given message. |  -  |
 | autoLaunchHeaders | bytes | AutoLaunchHeaders contains any headers added to processes that are launched non-interactively. |   |
+| partition | string | Partition that isolates workflows with the same name from each other within a namespace |   |
 ### Process
 
 | name | type | description | validation |
@@ -289,6 +291,7 @@
 | processId | string |  |   |
 | vars | bytes |  |   |
 | headers | bytes |  |   |
+| partition | string |  |   |
 ### LaunchWorkflowResponse
 
 | name | type | description | validation |
@@ -343,6 +346,7 @@
 | name | string |  |   |
 | correlationKey | string |  |   |
 | vars | bytes |  |   |
+| partition | string |  |   |
 ### SendMessageResponse
 
 | name | type | description | validation |
