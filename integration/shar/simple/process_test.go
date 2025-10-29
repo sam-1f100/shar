@@ -2,9 +2,10 @@ package simple
 
 import (
 	"context"
-	"gitlab.com/shar-workflow/shar/internal/integration-support"
 	"os"
 	"testing"
+
+	"gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/require"
@@ -41,5 +42,5 @@ func TestProcessPersistenceNonUniqueName(t *testing.T) {
 
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowSameProcessIdTest", WorkflowBPMN: pb})
 	require.Error(t, err)
-	require.ErrorContains(t, err, "[process: SimpleProcess, workflow: SimpleWorkflowTest]")
+	require.ErrorContains(t, err, "[process: SimpleProcess, workflow: default.SimpleWorkflowTest]")
 }
