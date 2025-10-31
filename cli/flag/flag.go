@@ -17,6 +17,8 @@ const (
 	LogLevel = "loglevel"
 	// Vars is the flag name for variables passed to the workflow engine.
 	Vars = "vars"
+	// Version is the flag name for the version command.
+	Version = "version"
 	// VarsShort is the flag name for variables passed to the workflow engine.
 	VarsShort = "v"
 	// CorrelationKeyShort is the short flag name for the correlation key for a BPMN message.
@@ -117,6 +119,7 @@ type Set struct {
 	Raw                bool
 	Namespace          string
 	Filter             string
+	Version            bool
 	Ago                time.Duration
 	EnabledStreamTypes EnabledStreamTypes
 }
