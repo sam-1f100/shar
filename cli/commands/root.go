@@ -52,14 +52,14 @@ var RootCmd = &cobra.Command{
 		if vs != nil && *vs {
 			ctx := context.Background()
 			shar := util.GetClient()
-			if err := shar.Dial(ctx, flag.Value.Server); err == nil {
-				// do nothing
-			}
+
+			conErr := shar.Dial(ctx, flag.Value.Server)
 			type VersionInfo struct {
 				Version           string `json:"version,omitempty"`
 				CompatibleVersion string `json:"compatible-version,omitempty"`
 				NatsServer        string `json:"tested-against-nats-server,omitempty"`
 				NatsClient        string `json:"tested-against-nats-client,omitempty"`
+				Error             string `json:"error,omitempty"`
 			}
 
 			vinfo, err := shar.GetServerVersionInfo(ctx)
@@ -82,13 +82,23 @@ var RootCmd = &cobra.Command{
 				}
 				output.Current.Output(v)
 			} else {
+				var e string
+				if conErr != nil {
+					e = conErr.Error()
+				} else {
+					e = err.Error()
+				}
 				v := &struct {
 					Client VersionInfo `json:"client"`
+					Server VersionInfo `json:"server"`
 				}{
 					Client: VersionInfo{
 						Version:    version.Version,
 						NatsServer: version.NatsServerVersion,
 						NatsClient: version.NatsGoVersion,
+					},
+					Server: VersionInfo{
+						Error: e,
 					},
 				}
 				output.Current.Output(v)
