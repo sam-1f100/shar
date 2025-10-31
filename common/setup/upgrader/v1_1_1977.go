@@ -2,12 +2,13 @@ package upgrader
 
 import (
 	"context"
+	"log/slog"
+
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
-	"log/slog"
 )
 
-var ver = "1.1.503"
+var ver = "1.1.1977"
 
 /*
 In this upgrade the database changes are as follows:
@@ -15,7 +16,7 @@ In this upgrade the database changes are as follows:
 */
 
 //goland:noinspection GoSnakeCaseUsage
-func v1_1_503(ctx context.Context, nc common.NatsConn, js jetstream.JetStream) error {
+func v1_1_1977(ctx context.Context, nc common.NatsConn, js jetstream.JetStream) error {
 	slog.Error("attempt upgrade to: " + ver)
 	// *Upgrade data in service task registry
 	/*

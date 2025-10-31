@@ -3,13 +3,14 @@ package upgrader
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/go-version"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/common"
 	"log/slog"
 	"reflect"
 	"runtime"
 	"strings"
+
+	"github.com/hashicorp/go-version"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common"
 )
 
 type patch func(ctx context.Context, nc common.NatsConn, js jetstream.JetStream) error
@@ -21,7 +22,7 @@ and then include the function in the list below.
 Always add the latest version at the bottom of the list.
 */
 var list = []patch{
-	v1_1_503,
+	v1_1_1977,
 }
 
 var nver int
