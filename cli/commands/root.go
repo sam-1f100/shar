@@ -108,10 +108,6 @@ var RootCmd = &cobra.Command{
 				}
 				output.Current.Output(v)
 			}
-		} else {
-			if err := cmd.Help(); err != nil {
-				panic(err)
-			}
 		}
 	},
 }
