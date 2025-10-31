@@ -28,7 +28,7 @@ var RootCmd = &cobra.Command{
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("shar")
+
 	},
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 		if flag.Value.Json {
@@ -86,11 +86,15 @@ var RootCmd = &cobra.Command{
 					Client VersionInfo `json:"client"`
 				}{
 					Client: VersionInfo{
-						Version: version.Version,
+						Version:    version.Version,
+						NatsServer: version.NatsServerVersion,
+						NatsClient: version.NatsGoVersion,
 					},
 				}
 				output.Current.Output(v)
 			}
+		} else {
+			cmd.Help()
 		}
 	},
 }
