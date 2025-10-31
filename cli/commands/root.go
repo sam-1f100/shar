@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/caarlos0/env/v6"
 	"github.com/spf13/cobra"
@@ -59,6 +60,7 @@ var RootCmd = &cobra.Command{
 				CompatibleVersion string `json:"compatible-version,omitempty"`
 				NatsServer        string `json:"tested-against-nats-server,omitempty"`
 				NatsClient        string `json:"tested-against-nats-client,omitempty"`
+				Go                string `json:"compiled-with,omitempty"`
 				Error             string `json:"error,omitempty"`
 			}
 
@@ -72,12 +74,14 @@ var RootCmd = &cobra.Command{
 						Version:    version.Version,
 						NatsServer: version.NatsServerVersion,
 						NatsClient: version.NatsGoVersion,
+						Go:         runtime.Version(),
 					},
 					Server: VersionInfo{
 						Version:           vinfo.ServerVersion,
 						CompatibleVersion: vinfo.MinCompatibleVersion,
 						NatsServer:        vinfo.NatsServerVersion,
 						NatsClient:        vinfo.NatsClientVersion,
+						Go:                vinfo.GoVersion,
 					},
 				}
 				output.Current.Output(v)
@@ -96,6 +100,7 @@ var RootCmd = &cobra.Command{
 						Version:    version.Version,
 						NatsServer: version.NatsServerVersion,
 						NatsClient: version.NatsGoVersion,
+						Go:         runtime.Version(),
 					},
 					Server: VersionInfo{
 						Error: e,
@@ -104,7 +109,9 @@ var RootCmd = &cobra.Command{
 				output.Current.Output(v)
 			}
 		} else {
-			cmd.Help()
+			if err := cmd.Help(); err != nil {
+				panic(err)
+			}
 		}
 	},
 }

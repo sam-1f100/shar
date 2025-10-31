@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -544,6 +545,7 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 		NatsServerVersion:    version2.NatsServerVersion,
 		NatsClientVersion:    version2.NatsGoVersion,
 		Connect:              ok,
+		GoVersion:            runtime.Version(),
 	}
 	return ret, nil
 }
