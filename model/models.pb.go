@@ -6443,6 +6443,8 @@ type GetVersionInfoResponse struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	ServerVersion        string                 `protobuf:"bytes,1,opt,name=serverVersion,proto3" json:"serverVersion,omitempty"`
 	MinCompatibleVersion string                 `protobuf:"bytes,2,opt,name=minCompatibleVersion,proto3" json:"minCompatibleVersion,omitempty"`
+	NatsServerVersion    string                 `protobuf:"bytes,4,opt,name=natsServerVersion,proto3" json:"natsServerVersion,omitempty"`
+	NatsClientVersion    string                 `protobuf:"bytes,5,opt,name=natsClientVersion,proto3" json:"natsClientVersion,omitempty"`
 	Connect              bool                   `protobuf:"varint,3,opt,name=connect,proto3" json:"connect,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
@@ -6488,6 +6490,20 @@ func (x *GetVersionInfoResponse) GetServerVersion() string {
 func (x *GetVersionInfoResponse) GetMinCompatibleVersion() string {
 	if x != nil {
 		return x.MinCompatibleVersion
+	}
+	return ""
+}
+
+func (x *GetVersionInfoResponse) GetNatsServerVersion() string {
+	if x != nil {
+		return x.NatsServerVersion
+	}
+	return ""
+}
+
+func (x *GetVersionInfoResponse) GetNatsClientVersion() string {
+	if x != nil {
+		return x.NatsClientVersion
 	}
 	return ""
 }
@@ -10294,10 +10310,12 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"k\n" +
 	"\x15GetVersionInfoRequest\x12$\n" +
 	"\rclientVersion\x18\x01 \x01(\tR\rclientVersion\x12,\n" +
-	"\x11compatibleVersion\x18\x02 \x01(\tR\x11compatibleVersion\"\x8c\x01\n" +
+	"\x11compatibleVersion\x18\x02 \x01(\tR\x11compatibleVersion\"\xe8\x01\n" +
 	"\x16GetVersionInfoResponse\x12$\n" +
 	"\rserverVersion\x18\x01 \x01(\tR\rserverVersion\x122\n" +
-	"\x14minCompatibleVersion\x18\x02 \x01(\tR\x14minCompatibleVersion\x12\x18\n" +
+	"\x14minCompatibleVersion\x18\x02 \x01(\tR\x14minCompatibleVersion\x12,\n" +
+	"\x11natsServerVersion\x18\x04 \x01(\tR\x11natsServerVersion\x12,\n" +
+	"\x11natsClientVersion\x18\x05 \x01(\tR\x11natsClientVersion\x12\x18\n" +
 	"\aconnect\x18\x03 \x01(\bR\aconnect\"%\n" +
 	"\rGetJobRequest\x12\x14\n" +
 	"\x05jobId\x18\x01 \x01(\tR\x05jobId\"7\n" +

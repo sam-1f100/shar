@@ -712,6 +712,8 @@ message GetVersionInfoRequest {
 message GetVersionInfoResponse {
   string serverVersion = 1;
   string minCompatibleVersion = 2;
+  string natsServerVersion = 4;
+  string natsClientVersion = 5;
   bool connect = 3;
 }
 

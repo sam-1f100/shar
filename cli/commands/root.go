@@ -1,9 +1,12 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"os"
 
+	"github.com/caarlos0/env/v6"
+	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/commands/bpmn"
 	"gitlab.com/shar-workflow/shar/cli/commands/execution"
 	"gitlab.com/shar-workflow/shar/cli/commands/message"
@@ -13,19 +16,20 @@ import (
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
-
-	"github.com/caarlos0/env/v6"
-	"github.com/spf13/cobra"
+	"gitlab.com/shar-workflow/shar/cli/util"
+	"gitlab.com/shar-workflow/shar/common/version"
 )
 
 // RootCmd represents the base command when called without any subcommands
 var RootCmd = &cobra.Command{
 	Use:   "shar",
-	Short: "SHAR command line application",
+	Short: "SHAR command line application " + version.Version,
 	Long:  ``,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
-	// Run: func(cmd *cobra.Command, args []string) { },
+	Run: func(cmd *cobra.Command, args []string) {
+		fmt.Println("shar")
+	},
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 		if flag.Value.Json {
 			output.Current = &output.Json{}
@@ -44,6 +48,50 @@ var RootCmd = &cobra.Command{
 			*server = cfg.NatsURL
 		}
 
+		vs := &flag.Value.Version
+		if vs != nil && *vs {
+			ctx := context.Background()
+			shar := util.GetClient()
+			if err := shar.Dial(ctx, flag.Value.Server); err == nil {
+				// do nothing
+			}
+			type VersionInfo struct {
+				Version           string `json:"version,omitempty"`
+				CompatibleVersion string `json:"compatible-version,omitempty"`
+				NatsServer        string `json:"tested-against-nats-server,omitempty"`
+				NatsClient        string `json:"tested-against-nats-client,omitempty"`
+			}
+
+			vinfo, err := shar.GetServerVersionInfo(ctx)
+			if err == nil {
+				v := &struct {
+					Client VersionInfo `json:"client"`
+					Server VersionInfo `json:"server"`
+				}{
+					Client: VersionInfo{
+						Version:    version.Version,
+						NatsServer: version.NatsServerVersion,
+						NatsClient: version.NatsGoVersion,
+					},
+					Server: VersionInfo{
+						Version:           vinfo.ServerVersion,
+						CompatibleVersion: vinfo.MinCompatibleVersion,
+						NatsServer:        vinfo.NatsServerVersion,
+						NatsClient:        vinfo.NatsClientVersion,
+					},
+				}
+				output.Current.Output(v)
+			} else {
+				v := &struct {
+					Client VersionInfo `json:"client"`
+				}{
+					Client: VersionInfo{
+						Version: version.Version,
+					},
+				}
+				output.Current.Output(v)
+			}
+		}
 	},
 }
 
@@ -75,6 +123,7 @@ func init() {
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.LogLevel, flag.LogLevel, flag.LogLevelShort, "error", "sets the logging level for the CLI")
 	RootCmd.PersistentFlags().StringVarP(&flag.Value.Namespace, flag.Namespace, flag.NamespaceShort, "default", "sets the SHAR namespace for CLI operations")
 	RootCmd.PersistentFlags().BoolVarP(&flag.Value.Json, flag.JsonOutput, flag.JsonOutputShort, true, "sets the CLI output to json")
+	RootCmd.PersistentFlags().BoolVar(&flag.Value.Version, flag.Version, false, "gets version information for the CLI and the server if reachable")
 
 	RootCmd.SetOut(output.Stream)
 

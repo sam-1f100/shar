@@ -626,6 +626,8 @@
 |------|------|-------------|------------|
 | serverVersion | string |  |   |
 | minCompatibleVersion | string |  |   |
+| natsServerVersion | string |  |   |
+| natsClientVersion | string |  |   |
 | connect | bool |  |   |
 ### RegisterTaskRequest
 

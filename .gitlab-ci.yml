@@ -67,6 +67,12 @@ build_stage:
     - echo "package version" > common/version/version.go
     - echo "" >> common/version/version.go
     - echo "const Version = \"$tag\"" >> common/version/version.go
+    - ver1=$(grep 'nats-io/nats-server/v2' go.mod | awk -F ' ' '{print $2}')
+    - ver2=$(grep 'nats-io/nats.go' go.mod | awk -F ' ' '{print $2}')
+    - echo "package version" > common/version/nversion.go
+    - echo "" >> common/version/nversion.go
+    - echo "const NatsServerVersion = \"$ver1\"" >> common/version/nversion.go
+    - echo "const NatsGoVersion = \"$ver2\"" >> common/version/nversion.go
     - make configure
     - make
   artifacts:

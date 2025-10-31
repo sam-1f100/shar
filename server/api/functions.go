@@ -541,6 +541,8 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 	ret := &model.GetVersionInfoResponse{
 		ServerVersion:        version2.Version,
 		MinCompatibleVersion: ver.String(),
+		NatsServerVersion:    version2.NatsServerVersion,
+		NatsClientVersion:    version2.NatsGoVersion,
 		Connect:              ok,
 	}
 	return ret, nil
