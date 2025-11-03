@@ -2,10 +2,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/yoheimuta/go-protoparser"
-	"github.com/yoheimuta/go-protoparser/parser"
 	"os"
 	"strings"
+
+	"github.com/yoheimuta/go-protoparser"
+	"github.com/yoheimuta/go-protoparser/parser"
 )
 
 var protoScalarTypes = map[string]struct{}{"double": {},
@@ -191,7 +192,7 @@ func main() {
 func outputDocs(protoElems *protoElements, startAt string, filename string) error {
 	wri, err := os.OpenFile(filename, os.O_TRUNC+os.O_CREATE+os.O_WRONLY, 0777)
 	if err != nil {
-		panic(fmt.Errorf("failed to open for write, err %v\n", err))
+		panic(fmt.Errorf("open for write, err %v", err))
 	}
 	defer func() {
 		if err := wri.Close(); err != nil {
@@ -205,7 +206,7 @@ func outputDocs(protoElems *protoElements, startAt string, filename string) erro
 func parseProto() (*protoElements, error) {
 	protoFile, err := os.Open("./proto/shar-workflow/models.proto")
 	if err != nil {
-		return nil, fmt.Errorf("failed to open, err %v\n", err)
+		return nil, fmt.Errorf("failed to open, err %v", err)
 	}
 	defer func() {
 		if err := protoFile.Close(); err != nil {

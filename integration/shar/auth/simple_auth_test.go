@@ -12,8 +12,9 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"golang.org/x/exp/slices"
 
-	"github.com/golang-jwt/jwt"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -122,12 +123,30 @@ func testAuthNFn(ctx context.Context, request *model.ApiAuthenticationRequest) (
 	claims := jwt.MapClaims{}
 	if token, err := jwt.ParseWithClaims(j, claims, func(token *jwt.Token) (interface{}, error) { return []byte(testJWTKey), nil }); err != nil {
 		return nil, fmt.Errorf("invalid token: %w", errors.ErrApiAuthZFail)
-	} else if token.Header["alg"] != testAlg ||
-		!claims.VerifyAudience(testAud, true) ||
-		!claims.VerifyIssuer(testIssuer, true) ||
-		!claims.VerifyExpiresAt(time.Now().Unix(), true) ||
-		!claims.VerifyIssuedAt(time.Now().Unix(), true) {
-		return nil, fmt.Errorf("invalid token: %w", errors.ErrApiAuthZFail)
+	} else {
+		aud, err := claims.GetAudience()
+		if err != nil {
+			return nil, fmt.Errorf("get audience: %w", err)
+		}
+		issuer, err := claims.GetIssuer()
+		if err != nil {
+			return nil, fmt.Errorf("get issuer: %w", err)
+		}
+		at, err := claims.GetIssuedAt()
+		if err != nil {
+			return nil, fmt.Errorf("get issued at: %w", err)
+		}
+		exp, err := claims.GetExpirationTime()
+		if err != nil {
+			return nil, fmt.Errorf("get expiry: %w", err)
+		}
+		if token.Header["alg"] != testAlg ||
+			!slices.Contains(aud, testAud) ||
+			issuer != testIssuer ||
+			exp.Unix() < time.Now().Unix() ||
+			at.Unix() > time.Now().Unix() {
+			return nil, fmt.Errorf("invalid token: %w", errors.ErrApiAuthZFail)
+		}
 	}
 	return &model.ApiAuthenticationResponse{Authenticated: true, User: claims["user"].(string)}, nil
 }
@@ -139,7 +158,8 @@ func testAuthZFn(ctx context.Context, request *model.ApiAuthorizationRequest) (*
 	end := strings.LastIndexByte(j, '.')
 	seg := j[start:end]
 	var claims map[string]interface{}
-	if js, err := jwt.DecodeSegment(seg); err == nil {
+	p := jwt.NewParser()
+	if js, err := p.DecodeSegment(seg); err == nil {
 		err := json.Unmarshal(js, &claims)
 		if err != nil {
 			return nil, fmt.Errorf("invalid token: %w", errors.ErrApiAuthZFail)

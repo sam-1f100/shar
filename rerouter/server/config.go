@@ -86,7 +86,7 @@ func (tc *TransformConfig) initialize(s *Server) error {
 		nft := 0
 		for i := range t.Output.Subject {
 			if t.Output.Subject[i] == '.' {
-				ft[nft] = [2]int{lft + 1, i}
+				ft[nft] = [2]int{lft + 1, i} //nolint
 				lft = i
 				nft++
 			}

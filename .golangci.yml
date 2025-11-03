@@ -1,32 +1,46 @@
-# enable revive linter
+version: "2"
 linters:
   enable:
-    - revive
     - gosec
+    - revive
     - wrapcheck
-linters-settings:
-  gci:
-    no-inline-comments: false
-  revive:
-    rules:
-      - name: exported
-        arguments:
-          - disableStutteringCheck
-  wrapcheck:
-    ignoreSigs:
-      - logx.Err(
-      - fmt.Errorf(
-    ignorePackageGlobs:
-      - intTests
-  ireturn:
-    allow:
-      - anon
-      - error
-      - empty
-      - stdlib
-      - trace.Span
-      - model.Vars
-issues:
-  include:
-    - EXC0012  # EXC0012 revive: Annoying issue about not having a comment. The rare codebase has such comments
-    - EXC0014  # EXC0014 revive: Annoying issue about not having a comment. The rare codebase has such comments
+  settings:
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - trace.Span
+        - model.Vars
+    revive:
+      rules:
+        - name: exported
+          arguments:
+            - disableStutteringCheck
+    wrapcheck:
+      ignore-sigs:
+        - logx.Err(
+        - fmt.Errorf(
+      ignore-package-globs:
+        - intTests
+  exclusions:
+    generated: lax
+    presets:
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+formatters:
+  settings:
+    gci:
+      no-inline-comments: false
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
