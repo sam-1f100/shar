@@ -32,11 +32,7 @@ RUN apk add protoc
 # Dependency caching:
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download -x
-RUN --mount=type=cache,target=/go/pkg/mod go get -d google.golang.org/protobuf/cmd/protoc-gen-go@latest && \
-    	go get -d google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest && \
-    	go get -d github.com/golangci/golangci-lint/cmd/golangci-lint@latest && \
-    	go install google.golang.org/protobuf/cmd/protoc-gen-go@latest && \
-    	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+RUN --mount=type=cache,target=/go/pkg/mod go install tool
 
 COPY . .
 RUN --mount=type=cache,target=../model cd proto; protoc --go_opt=M=gitlab.com --go_out=../model shar-workflow/models.proto
