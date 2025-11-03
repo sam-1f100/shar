@@ -267,10 +267,7 @@ func inProcessSharServer(sharConcurrency int, apiAuth authz.APIFunc, authN authn
 		}
 	}()
 
-	for {
-		if ssvr.Ready() {
-			break
-		}
+	for !ssvr.Ready() {
 		slog.Debug("waiting for shar")
 		time.Sleep(500 * time.Millisecond)
 	}

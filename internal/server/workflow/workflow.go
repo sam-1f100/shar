@@ -295,7 +295,7 @@ func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, w
 		}
 
 		existingProcessWorkflows := strings.Join(s, ",")
-		return fmt.Errorf("These process names already exist under different workflows %s", existingProcessWorkflows)
+		return fmt.Errorf("these process names already exist under different workflows %s", existingProcessWorkflows)
 	}
 
 	return nil

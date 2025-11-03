@@ -79,7 +79,7 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 
 	if msgs, err := linter.Lint(wf, true); err != nil {
 		for _, i := range msgs {
-			os.Stderr.WriteString(fmt.Sprintf("%v: %s", i.Type, i.Text))
+			fmt.Fprintf(os.Stderr, "%v: %s", i.Type, i.Text)
 		}
 		return nil, fmt.Errorf("linting found issues: %w", err)
 	}

@@ -34,8 +34,8 @@ type UserTaskIndexer struct {
 
 const userTaskOps = "WORKFLOW.*.State.Job.Execute.UserTask"
 
-// IndexNotReadyErr is returned when an operation is attempted on an index that has not completed initialization.
-var IndexNotReadyErr = errors.New("index not ready")
+// ErrIndexNotReady is returned when an operation is attempted on an index that has not completed initialization.
+var ErrIndexNotReady = errors.New("index not ready")
 
 // IndexOptions holds configuration options for the indexing process.
 type IndexOptions struct {
