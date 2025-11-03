@@ -16,10 +16,11 @@ import (
 
 var cl *client.Client
 
-var finished = make(chan struct{})
-
 func main() {
 	ss, ns, err := zensvr.GetServers(8, nil, nil, zensvr.WithNoSplash())
+	if err != nil {
+		panic(err)
+	}
 	defer ss.Shutdown()
 	defer ns.Shutdown()
 
@@ -98,7 +99,7 @@ func step2(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, er
 func sendMessage(ctx context.Context, cl task.MessageClient, vars model.Vars) error {
 	orderId, err := vars.GetString("orderId")
 	if err != nil {
-		return err
+		return fmt.Errorf("get string: %w", err)
 	}
 	msgVars := model.NewVars()
 	msgVars.SetInt64("success", 32768)

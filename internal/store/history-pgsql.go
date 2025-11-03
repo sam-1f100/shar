@@ -167,7 +167,7 @@ func rowToHistoryEntry(row pgx.Rows, index int) (*model.ProcessHistoryEntry, err
 	entry := vals[index].([]byte)
 	ret := &model.ProcessHistoryEntry{}
 	if err = proto.Unmarshal(entry, ret); err != nil {
-		fmt.Println(entry)
+		fmt.Println(string(entry))
 		return nil, fmt.Errorf("unmarshal history entry: %w", err)
 	}
 	return ret, nil

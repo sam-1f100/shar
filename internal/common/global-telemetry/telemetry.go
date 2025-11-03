@@ -21,7 +21,7 @@ import (
 	noop2 "go.opentelemetry.io/otel/log/noop"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
-	"go.opentelemetry.io/otel/sdk/log"
+
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -238,10 +238,10 @@ func setupLogging(ctx context.Context, t *Telemetry) error {
 	}
 	t.LogExporter = le
 	// Create the logger provider
-	lp := log.NewLoggerProvider(
-		log.WithResource(t.Resource),
-		log.WithProcessor(
-			log.NewSimpleProcessor(t.LogExporter),
+	lp := sdklog.NewLoggerProvider(
+		sdklog.WithResource(t.Resource),
+		sdklog.WithProcessor(
+			sdklog.NewSimpleProcessor(t.LogExporter),
 		),
 	)
 	t.LoggerProvider = lp

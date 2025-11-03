@@ -570,7 +570,7 @@ func (s *Struct) nested(val reflect.Value) any {
 		// []string, co... We only iterate further if it's a struct.
 		// i.e []foo or []*foo
 		if val.Type().Elem().Kind() != reflect.Struct &&
-			!(val.Type().Elem().Kind() == reflect.Ptr &&
+			!(reflect.Ptr == val.Type().Elem().Kind() && //nolint
 				val.Type().Elem().Elem().Kind() == reflect.Struct) {
 			finalVal = val.Interface()
 			break

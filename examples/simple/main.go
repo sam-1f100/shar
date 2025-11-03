@@ -14,8 +14,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 )
 
-var finished = make(chan struct{})
-
 func main() {
 	// Create a starting context
 	ctx := context.Background()

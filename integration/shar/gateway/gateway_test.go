@@ -175,8 +175,8 @@ func (g *gatewayTest) processEnd(state *model.WorkflowState, vars model.Vars) er
 		require.NoError(g.t, err)
 		value2, err := vars.GetInt64("value2")
 		require.NoError(g.t, err)
-		assert.True(g.t, 1 == value1 || 11 == value1)
-		assert.True(g.t, 2 == value2 || 22 == value2)
+		assert.True(g.t, value1 == 1 || value1 == 11)
+		assert.True(g.t, value2 == 2 || value2 == 22)
 		assert.Equal(g.t, true, g.stg3)
 	case model.GatewayType_exclusive:
 		value1, err := vars.GetInt64("value1")

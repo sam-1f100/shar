@@ -15,10 +15,11 @@ import (
 	zensvr "gitlab.com/shar-workflow/shar/zen-shar/server"
 )
 
-var finished = make(chan struct{})
-
 func main() {
 	ss, ns, err := zensvr.GetServers(8, nil, nil, zensvr.WithNoSplash())
+	if err != nil {
+		panic(err)
+	}
 	defer ss.Shutdown()
 	defer ns.Shutdown()
 	// Create a starting context
@@ -92,8 +93,11 @@ func sendMessage(ctx context.Context, cmd task.MessageClient, vars model.Vars) e
 	msgVars := model.NewVars()
 	carried, err := vars.GetString("carried")
 	if err != nil {
-		return err
+		return fmt.Errorf("get stringL %w", err)
 	}
 	msgVars.SetString("carried", carried)
-	return cmd.SendMessage(ctx, "continueMessage", 57, msgVars)
+	if err := cmd.SendMessage(ctx, "continueMessage", 57, msgVars); err != nil {
+		return fmt.Errorf("send continue message: %w", err)
+	}
+	return nil
 }

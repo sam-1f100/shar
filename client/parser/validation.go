@@ -398,7 +398,7 @@ func validateInputVariables(ctx context.Context, eng expression.Engine, inputs m
 		for _, vm := range expectedVars {
 			for _, vr := range v {
 				if !slices.Contains(vm, vr.Name) {
-					return fmt.Errorf("A path to \"%s\" does not provide variable \"%s\"", elementId, vr.Name)
+					return fmt.Errorf("a path to \"%s\" does not provide variable \"%s\"", elementId, vr.Name)
 				}
 			}
 		}
