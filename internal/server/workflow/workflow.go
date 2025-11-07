@@ -158,13 +158,16 @@ func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workf
 
 // StoreWorkflow stores a workflow definition and returns a unique ID
 func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
-	err := wfo.validateUniqueProcessIdFor(ctx, wf)
+	depends, err := wfo.snapshotDependencies(ctx, wf)
 	if err != nil {
+		return "", fmt.Errorf("snapshot depencencies: %w", err)
+	}
+
+	if err := wfo.validateUniqueProcessIdFor(ctx, wf); err != nil {
 		return "", fmt.Errorf("process names are not unique: %w", err)
 	}
 
-	err = wfo.validateUniqueMessageNames(ctx, wf)
-	if err != nil {
+	if err := wfo.validateUniqueMessageNames(ctx, wf); err != nil {
 		return "", fmt.Errorf("message names are not globally unique: %w", err)
 	}
 
@@ -182,11 +185,12 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 	wfID := ksuid.New().String()
 
 	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, i *model.Process) (uint64, error) {
-		ret, err := nsKVs.WfProcess.Put(ctx, i.Id, []byte(wf.Name))
+		wp := &model.WorkflowProcess{WorkflowID: wfID, Name: wf.Name}
+		err := common.SaveObj(ctx, nsKVs.WfProcess, i.Id, wp)
 		if err != nil {
 			return 0, fmt.Errorf("store the workflow process mapping: %w", err)
 		}
-		return ret, nil
+		return 0, nil
 	}
 
 	err3 := wfo.ProcessTasks(ctx, wf, createWorkflowProcessMappingFn)
@@ -230,6 +234,10 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, wf *model.Work
 
 	if err := wfo.ensureMessageBuckets(ctx, wf); err != nil {
 		return "", fmt.Errorf("create workflow message buckets: %w", err)
+	}
+
+	if err := wfo.storeDependencies(ctx, wfID, depends); err != nil {
+		return "", fmt.Errorf("store dependencies: %w", err)
 	}
 
 	for _, pr := range wf.Process {
@@ -277,13 +285,13 @@ func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, w
 	}
 
 	for processId := range wf.Process {
-		workFlowName, err := nsKVs.WfProcess.Get(ctx, processId)
+		wfp := &model.WorkflowProcess{}
+		err := common.LoadObj(ctx, nsKVs.WfProcess, processId, wfp)
 		if errors2.Is(err, jetstream.ErrKeyNotFound) {
 			continue
 		}
-		wfName := string(workFlowName.Value())
-		if wfName != wf.Name {
-			existingProcessWorkflowNames[processId] = wfName
+		if wfp.Name != wf.Name {
+			existingProcessWorkflowNames[processId] = wfp.Name
 		}
 	}
 
@@ -513,5 +521,54 @@ func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName 
 		return fmt.Errorf("set makeExecutable %t: %w", isExecutionDisabled, err)
 	}
 
+	return nil
+}
+
+func (wfo *WorkflowOperations) snapshotDependencies(ctx context.Context, wf *model.Workflow) ([]string, error) {
+	depends := make([]string, 0)
+	for _, p := range wf.Process {
+		for _, elem := range p.Elements {
+			if elem.Type == element.CallActivity {
+				v, err := wfo.getLatestWorkflowVersionIDByProcess(ctx, elem.Execute)
+				if err != nil {
+					return nil, fmt.Errorf("get latest version id for %s: %w", elem.Execute, err)
+				}
+				elem.Version = &v
+				depends = append(depends, v)
+			}
+		}
+	}
+	return depends, nil
+}
+
+func (wfo *WorkflowOperations) getLatestWorkflowVersionIDByProcess(ctx context.Context, processName string) (string, error) {
+	ns := subj.GetNS(ctx)
+	kvs, err := wfo.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return "", fmt.Errorf("get kvs: %w", err)
+	}
+	pr := &model.WorkflowProcess{}
+	if err := common.LoadObj(ctx, kvs.WfProcess, processName, pr); err != nil {
+		return "", fmt.Errorf("get process workflow for %s: %w", processName, err)
+	}
+	wfVersion := &model.WorkflowVersions{}
+	err = common.LoadObj(ctx, kvs.WfVersion, pr.Name, wfVersion)
+	if err != nil {
+		return "", fmt.Errorf("get workflow versions: %w", err)
+	}
+	return wfVersion.Version[len(wfVersion.Version)-1].Id, nil
+}
+
+func (wfo *WorkflowOperations) storeDependencies(ctx context.Context, wfID string, depends []string) error {
+	ns := subj.GetNS(ctx)
+	kvs, err := wfo.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return fmt.Errorf("get kvs: %w", err)
+	}
+	for _, d := range depends {
+		if err := common.Save(ctx, kvs.WfDepends, d+"."+wfID, []byte{}); err != nil {
+			return fmt.Errorf("store dependencies: %w", err)
+		}
+	}
 	return nil
 }

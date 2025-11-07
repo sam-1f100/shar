@@ -2,6 +2,7 @@ streams:
   - nats-config:
       name: WORKFLOW
       subjects:
+        - WORKFLOW.*.System.Delete.WorkflowVersions
         - WORKFLOW.*.System.Task.Create
         - WORKFLOW.*.System.Task.Update
         - WORKFLOW.*.System.Workflow.DisableLaunchAttempted
@@ -199,6 +200,14 @@ streams:
           filter_subject: WORKFLOW.Message.Kick
           max_ack_pending: 1
       - nats-config:
+          durable_name: DeleteWfVersionsConsumer
+          description: Delete workflow versions consumer
+          ack_policy: 0
+          ack_wait: 2m0s
+          filter_subject: WORKFLOW.*.System.Delete.WorkflowVersions
+          max_ack_pending: 65535
+
+      - nats-config:
           durable_name: TelemetryTimerConsumer
           description: Server telemetry timer
           ack_policy: 0
@@ -293,4 +302,7 @@ buckets:
       description: ""
   - nats-config:
       bucket: WORKFLOW_TASK_STATE
+      description: ""
+  - nats-config:
+      bucket: WORKFLOW_DEPENDS
       description: ""

@@ -1522,6 +1522,19 @@ func (c *Client) ResumeServiceTask(ctx context.Context, uid string) error {
 	return nil
 }
 
+// PruneWorkflowVersions deletes inactive workflow versions
+func (c *Client) PruneWorkflowVersions(ctx context.Context, workflowName string) ([]string, error) {
+	ctx, span := c.tracer.Start(ctx, "PruneWorkflowVersions")
+	defer span.End()
+	req := &model.PruneWorkflowVersionsRequest{WorkflowName: workflowName}
+	res := &model.PruneWorkflowVersionsResponse{}
+	ctx = subj.SetNS(ctx, c.ns)
+	if err := api2.Call(ctx, c.txCon, messages.APIPruneWorkflowVersions, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
+		return nil, c.clientErr(ctx, err)
+	}
+	return res.WorkflowVersion, nil
+}
+
 func (c *Client) namespaceProxy(ctx context.Context, msg jetstream.Msg) (context.Context, error) {
 	msgNS := msg.Headers().Get(header.SharNamespace)
 	if msgNS != c.ns {

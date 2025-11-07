@@ -55,6 +55,7 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointFn(s.Listener, "APIGetTaskSpecUsage", messages.APIGetTaskSpecUsage, func() *model.GetTaskSpecUsageRequest { return &model.GetTaskSpecUsageRequest{} }, s.getTaskSpecUsage)
 	RegisterEndpointFn(s.Listener, "APIHeartbeat", messages.APIHeartbeat, func() *model.HeartbeatRequest { return &model.HeartbeatRequest{} }, s.heartbeat)
 	RegisterEndpointFn(s.Listener, "APILog", messages.APILog, func() *model.LogRequest { return &model.LogRequest{} }, s.log)
+	RegisterEndpointFn(s.Listener, "APIResolveWorkflow", messages.APIPruneWorkflowVersions, func() *model.PruneWorkflowVersionsRequest { return &model.PruneWorkflowVersionsRequest{} }, s.pruneWorkflowVersions)
 	RegisterEndpointFn(s.Listener, "APIResolveWorkflow", messages.APIResolveWorkflow, func() *model.ResolveWorkflowRequest { return &model.ResolveWorkflowRequest{} }, s.resolveWorkflow)
 	RegisterEndpointFn(s.Listener, "APIListExecutionProcesses", messages.APIListExecutionProcesses, func() *model.ListExecutionProcessesRequest { return &model.ListExecutionProcessesRequest{} }, s.listExecutionProcesses)
 	RegisterEndpointFn(s.Listener, "APIListTaskSpecUIDs", messages.APIListTaskSpecUIDs, func() *model.ListTaskSpecUIDsRequest { return &model.ListTaskSpecUIDsRequest{} }, s.listTaskSpecUIDs)

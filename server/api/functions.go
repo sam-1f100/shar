@@ -761,3 +761,17 @@ func (s *Endpoints) ensureTaskSubject(ctx context.Context, req *model.EnsureTask
 	}
 	return &model.EnsureTaskSubjectResponse{Durable: durable, Subject: subject}, nil
 }
+
+func (s *Endpoints) pruneWorkflowVersions(ctx context.Context, req *model.PruneWorkflowVersionsRequest) (*model.PruneWorkflowVersionsResponse, error) {
+	authCtx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+	if err != nil {
+		return nil, fmt.Errorf("failed auth: %w", err)
+	}
+	vers, err := s.operations.PruneWorkflow(authCtx, req.WorkflowName)
+	if err != nil {
+		return nil, fmt.Errorf("prune workflow: %w", err)
+	}
+	return &model.PruneWorkflowVersionsResponse{
+		WorkflowVersion: vers,
+	}, nil
+}
