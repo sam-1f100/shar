@@ -2209,6 +2209,65 @@ func (_c *MockOps_ProcessTasks_Call) RunAndReturn(run func(context.Context, *mod
 	return _c
 }
 
+// PruneWorkflow provides a mock function with given fields: ctx, workflowId
+func (_m *MockOps) PruneWorkflow(ctx context.Context, workflowId string) ([]string, error) {
+	ret := _m.Called(ctx, workflowId)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PruneWorkflow")
+	}
+
+	var r0 []string
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
+		return rf(ctx, workflowId)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) []string); ok {
+		r0 = rf(ctx, workflowId)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, workflowId)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOps_PruneWorkflow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PruneWorkflow'
+type MockOps_PruneWorkflow_Call struct {
+	*mock.Call
+}
+
+// PruneWorkflow is a helper method to define mock.On call
+//   - ctx context.Context
+//   - workflowId string
+func (_e *MockOps_Expecter) PruneWorkflow(ctx interface{}, workflowId interface{}) *MockOps_PruneWorkflow_Call {
+	return &MockOps_PruneWorkflow_Call{Call: _e.mock.On("PruneWorkflow", ctx, workflowId)}
+}
+
+func (_c *MockOps_PruneWorkflow_Call) Run(run func(ctx context.Context, workflowId string)) *MockOps_PruneWorkflow_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockOps_PruneWorkflow_Call) Return(_a0 []string, _a1 error) *MockOps_PruneWorkflow_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOps_PruneWorkflow_Call) RunAndReturn(run func(context.Context, string) ([]string, error)) *MockOps_PruneWorkflow_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PublishMsg provides a mock function with given fields: ctx, subject, sharMsg
 func (_m *MockOps) PublishMsg(ctx context.Context, subject string, sharMsg proto.Message) error {
 	ret := _m.Called(ctx, subject, sharMsg)

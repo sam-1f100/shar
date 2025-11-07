@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -86,6 +87,7 @@ type Ops interface {
 	PauseServiceTask(ctx context.Context, uid string) error
 	ResumeServiceTask(ctx context.Context, uid string) error
 	GetServiceTaskConsumer(ctx context.Context, zone string, spec *model.TaskSpec) (string, string, error)
+	PruneWorkflow(ctx context.Context, workflowId string) ([]string, error)
 }
 
 // Features to be enabled or disabled.
@@ -145,59 +147,72 @@ func (c *Operations) Launch(ctx context.Context, processId string, vars []byte, 
 func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string) (string, string, error) {
 	var reterr error
 
-	workflowName, err := c.getWorkflowNameFor(ctx, processId)
-	if err != nil {
-		reterr = engineErr(ctx, "get the workflow name for this process name", err,
-			slog.String(keys.ParentInstanceElementID, parentElID),
-			slog.String(keys.ParentProcessInstanceID, parentpiID),
-			slog.String(keys.ProcessId, processId),
-		)
-		return "", "", reterr
-	}
+	var (
+		wfVersionID string
+		processID   string
+		wf          *model.Workflow
+	)
 
-	// get the last ID of the workflow
-	var wfID string
-	if subProcessWorkflowID == "" {
-		wfv, err := c.getWorkflowVersions(ctx, workflowName)
-		if err != nil {
-			reterr = engineErr(ctx, "get versions of workflow", err,
-				slog.String(keys.ParentInstanceElementID, parentElID),
-				slog.String(keys.ParentProcessInstanceID, parentpiID),
-				slog.String(keys.WorkflowName, workflowName),
-			)
-			return "", "", reterr
-		}
-
-		if wfv.IsExecutionDisabled {
-			ns := subj.GetNS(ctx)
-			if err = c.PublishMsg(ctx, subj.NS(messages.WorkflowSystemWorkflowDisableLaunchAttempted, ns), &model.DisableWorkflowLaunch{Timestamp: time.Now().UnixMilli(), WorkflowName: workflowName}); err != nil {
-				return "", "", fmt.Errorf("failed to publish disable workflow launch notification: %w", err)
+	// find the correct workflow to launch if launched from an element
+	if parentpiID != "" {
+		if subProcessWorkflowID != "" {
+			wfVersionID = subProcessWorkflowID
+		} else {
+			parentPI, err := c.GetProcessInstance(ctx, parentpiID)
+			if err != nil {
+				return "", "", fmt.Errorf("get parent process instance: %w", err)
 			}
-
-			reterr = engineErr(ctx, "the workflow is not executable", errors2.New("the workflow is not executable"),
-				slog.String(keys.ParentInstanceElementID, parentElID),
-				slog.String(keys.ParentProcessInstanceID, parentpiID),
-				slog.String(keys.WorkflowName, workflowName),
-			)
-			return "", "", reterr
+			parentWf, err := c.workflowOperations.GetWorkflow(ctx, parentPI.WorkflowId)
+			if err != nil {
+				return "", "", fmt.Errorf("get parent workflow: %w", err)
+			}
+			parentEl := common.SeekElement(parentWf, parentElID)
+			wfVersionID = *parentEl.Version
 		}
-
-		wfID = wfv.Version[len(wfv.Version)-1].Id
+		wfRes, err := c.workflowOperations.GetWorkflow(ctx, wfVersionID)
+		if err != nil {
+			return "", "", fmt.Errorf("get workflow: %w", err)
+		}
+		wf = wfRes
 	} else {
-		wfID = subProcessWorkflowID
+		var err error
+		processID = processId
+		wfVersionID, err = c.workflowOperations.getLatestWorkflowVersionIDByProcess(ctx, processID)
+		if err != nil {
+			return "", "", fmt.Errorf("get workflow: %w", err)
+		}
+		wf, err = c.workflowOperations.GetWorkflow(ctx, wfVersionID)
+		if err != nil {
+			return "", "", fmt.Errorf("get workflow: %w", err)
+		}
 	}
 
-	// get the last version of the workflow
-	wf, err := c.workflowOperations.GetWorkflow(ctx, wfID)
-
+	wfv, err := c.getWorkflowVersions(ctx, wf.Name)
 	if err != nil {
-		reterr = engineErr(ctx, "get workflow", err,
+		reterr = engineErr(ctx, "get versions of workflow", err,
 			slog.String(keys.ParentInstanceElementID, parentElID),
 			slog.String(keys.ParentProcessInstanceID, parentpiID),
-			slog.String(keys.WorkflowName, workflowName),
-			slog.String(keys.WorkflowID, wfID),
+			slog.String(keys.WorkflowName, wf.Name),
 		)
 		return "", "", reterr
+	}
+
+	if wfv.IsExecutionDisabled {
+		ns := subj.GetNS(ctx)
+		if err = c.PublishMsg(ctx, subj.NS(messages.WorkflowSystemWorkflowDisableLaunchAttempted, ns), &model.DisableWorkflowLaunch{Timestamp: time.Now().UnixMilli(), WorkflowName: wf.Name}); err != nil {
+			return "", "", fmt.Errorf("failed to publish disable workflow launch notification: %w", err)
+		}
+
+		reterr = engineErr(ctx, "the workflow is not executable", errors2.New("the workflow is not executable"),
+			slog.String(keys.ParentInstanceElementID, parentElID),
+			slog.String(keys.ParentProcessInstanceID, parentpiID),
+			slog.String(keys.WorkflowName, wf.Name),
+		)
+		return "", "", reterr
+	}
+
+	if subProcessWorkflowID != "" {
+		wfVersionID = subProcessWorkflowID
 	}
 
 	if err := c.checkProcessTaskDeprecation(ctx, wf, processId); err != nil {
@@ -208,7 +223,7 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 
 	if parentpiID == "" {
 		e, err := c.createExecution(ctx, &model.Execution{
-			WorkflowId:   wfID,
+			WorkflowId:   wfVersionID,
 			WorkflowName: wf.Name,
 		})
 
@@ -216,8 +231,8 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 			reterr = engineErr(ctx, "create execution", err,
 				slog.String(keys.ParentInstanceElementID, parentElID),
 				slog.String(keys.ParentProcessInstanceID, parentpiID),
-				slog.String(keys.WorkflowName, workflowName),
-				slog.String(keys.WorkflowID, wfID),
+				slog.String(keys.WorkflowName, wf.Name),
+				slog.String(keys.WorkflowID, wfVersionID),
 			)
 			return "", "", reterr
 		}
@@ -247,8 +262,8 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 	if parentpiID == "" { // only publish on creation of top level process as this is the only place an execution is defined at
 		wiState := &model.WorkflowState{
 			ExecutionId:  executionId,
-			WorkflowId:   wfID,
-			WorkflowName: workflowName,
+			WorkflowId:   wfVersionID,
+			WorkflowName: wf.Name,
 			Vars:         vrs,
 			Id:           []string{executionId},
 		}
@@ -260,8 +275,8 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 		// fire off the new workflow state
 		if err := c.PublishWorkflowState(ctx, messages.WorkflowExecutionExecute, wiState); err != nil {
 			reterr = engineErr(ctx, "publish workflow instance execute", err,
-				slog.String(keys.WorkflowName, workflowName),
-				slog.String(keys.WorkflowID, wfID),
+				slog.String(keys.WorkflowName, wf.Name),
+				slog.String(keys.WorkflowID, wfVersionID),
 			)
 			return "", "", reterr
 		}
@@ -294,13 +309,13 @@ func (c *Operations) LaunchWithParent(ctx context.Context, processId string, ID 
 		if pr.SubProcess != (subProcessWorkflowID != "") {
 			continue
 		}
-		err2 := c.launchProcess(ctx, ID, pr.Id, pr, workflowName, wfID, executionId, vrs, parentpiID, parentElID, headers, nil)
+		err2 := c.launchProcess(ctx, ID, pr.Id, pr, wf.Name, wfVersionID, executionId, vrs, parentpiID, parentElID, headers, nil)
 		if err2 != nil {
 			return "", "", err2
 		}
 	}
 
-	return executionId, wfID, nil
+	return executionId, wfVersionID, nil
 }
 
 func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, prId string, pr *model.Process, workflowName string, wfID string, executionId string, vrs []byte, parentpiID string, parentElID string, headers []byte, startPoints []*model.Element) error {
@@ -628,23 +643,24 @@ func forEachTimedStartElement(pr *model.Process, fn func(element *model.Element)
 	return nil
 }
 
-// getWorkflowNameFor - get the worflow name a process is associated with
-func (s *Operations) getWorkflowNameFor(ctx context.Context, processId string) (string, error) {
+/*
+// getWorkflowIDFor - get the workflow ID a process is associated with
+func (s *Operations) getWorkflowIDFor(ctx context.Context, processId string) (string, error) {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := s.natsService.KvsFor(ctx, ns)
 	if err != nil {
 		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
-
-	if entry, err := common.Load(ctx, nsKVs.WfProcess, processId); errors2.Is(err, jetstream.ErrKeyNotFound) {
+	wp := &model.WorkflowProcess{}
+	if err := common.LoadObj(ctx, nsKVs.WfProcess, processId, wp); errors2.Is(err, jetstream.ErrKeyNotFound) {
 		return "", fmt.Errorf(fmt.Sprintf("get workflow name for process %s: %%w", processId), errors.ErrProcessNotFound)
 	} else if err != nil {
 		return "", fmt.Errorf("load workflow name for process: %w", err)
 	} else {
-		return string(entry), nil
+		return wp.WorkflowID, nil
 	}
 }
-
+*/
 // createExecution given a workflow, starts a new execution and returns its ID
 func (s *Operations) createExecution(ctx context.Context, execution *model.Execution) (*model.Execution, error) {
 	executionID := ksuid.New().String()
@@ -2184,4 +2200,89 @@ func (c *Operations) GetServiceTaskConsumer(ctx context.Context, zone string, sp
 		return "", "", fmt.Errorf("ensure service consumer: %w", err)
 	}
 	return name, subject, nil
+}
+
+// PruneWorkflow removes unused (not running) workflow versions.  If the workflow is launch disabled, then remove it altogether.
+func (c *Operations) PruneWorkflow(ctx context.Context, workflowName string) ([]string, error) {
+	ver, err := c.getWorkflowVersions(ctx, workflowName)
+	if err != nil {
+		return nil, fmt.Errorf("get workflow versions: %w", err)
+	}
+	execs := make([]string, 0)
+	res := c.ListExecutions(ctx, workflowName)
+	for i := range res {
+		if i.Err != nil {
+			return nil, fmt.Errorf("list executions: %w", err)
+		}
+		execs = append(execs, i.Value.Id)
+	}
+	runningVersions := make(map[string]struct{})
+	for _, exec := range execs {
+		exec, err := c.GetExecution(ctx, exec)
+		if errors2.Is(err, errors.ErrExecutionNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("get execution: %w", err)
+		}
+		for _, pid := range exec.ProcessInstanceId {
+			pi, err := c.GetProcessInstance(ctx, pid)
+			if errors2.Is(err, errors.ErrProcessInstanceNotFound) {
+				continue
+			}
+			runningVersions[pi.WorkflowId] = struct{}{}
+		}
+	}
+	toCheck := make([]string, 0, len(ver.Version))
+	last := len(ver.Version) - 1
+	for i, v := range ver.Version {
+		if i != last {
+			if _, ok := runningVersions[v.Id]; !ok {
+				toCheck = append(toCheck, v.Id)
+			}
+		}
+	}
+	if ver.IsExecutionDisabled {
+		toCheck = append(toCheck, ver.Version[last].Id)
+	}
+	toDelete := make([]string, 0, len(toCheck))
+	ns := subj.GetNS(ctx)
+	kvs, err := c.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return nil, fmt.Errorf("get kvs for prune workflow: %w", err)
+	}
+	for _, v := range toCheck {
+		r, err := common.KeyPrefixSearch(ctx, c.natsService.Js, kvs.WfDepends, v, common.KeyPrefixResultOpts{})
+		if err != nil {
+			return nil, fmt.Errorf("key prefix search: %w", err)
+		}
+		var uses int
+		for _, chk := range r {
+			caller := chk[strings.LastIndex(chk, ".")+1:]
+			_, err = kvs.WfVersion.Get(ctx, caller)
+			if errors2.Is(err, jetstream.ErrKeyNotFound) {
+				err := kvs.WfDepends.Delete(ctx, chk)
+				if err != nil {
+					return nil, fmt.Errorf("delete orphan dependency: %w", err)
+				}
+				continue
+			} else if err != nil {
+				return nil, fmt.Errorf("get wf version: %w", err)
+			}
+			uses++
+		}
+		if uses == 0 {
+			toDelete = append(toDelete, v)
+		}
+	}
+	if len(toDelete) == 0 {
+		return toDelete, nil
+	}
+	if err := c.PublishMsg(ctx, subj.NS(messages.WorkflowSystemDeleteWorkflowVersions, ns), &model.SystemDeleteWorkflowVersions{
+		Name:     workflowName,
+		Versions: toDelete,
+	}); err != nil {
+		return nil, fmt.Errorf("publish delete workflow instances: %w", err)
+	}
+	return toDelete, nil
 }
