@@ -188,6 +188,8 @@ const (
 	WorkflowSystemHistoryArchive = "WORKFLOW.%s.System.History.Archive"
 	// WorkflowSystemProcessFatalError is the process fatal error broadcast message.
 	WorkflowSystemProcessFatalError = "WORKFLOW.%s.System.Process.FatalError"
+	// WorkflowSystemDeleteWorkflowVersions is the delete workflow versions broadcast message.
+	WorkflowSystemDeleteWorkflowVersions = "WORKFLOW.%s.System.Delete.WorkflowVersions"
 )
 
 const (
@@ -351,6 +353,8 @@ const (
 	APIHeartbeat = "WORKFLOW.Api.Heartbeat"
 	// APILog // is the client logging message subject.
 	APILog = "WORKFLOW.Api.Log"
+	// APIPruneWorkflowVersions is the prune workflow versions API message subject.
+	APIPruneWorkflowVersions = "WORKFLOW.Api.PruneWorkflowVersions"
 	// APIGetJob is the get job API subject.
 	APIGetJob = "WORKFLOW.Api.GetJob"
 	// APIResolveWorkflow is the resolve workflow API subject.
@@ -410,4 +414,6 @@ var (
 	KvUserTaskState = "WORKFLOW_TASK_STATE"
 	// KvWorkflowHistory is the key value containing history
 	KvWorkflowHistory = "WORKFLOW_HISTORY"
+	// KvDepends is the key value containing workflow dependencies
+	KvDepends = "WORKFLOW_DEPENDS"
 )

@@ -343,7 +343,8 @@ func (s *Integration) checkCleanKVFor(ctx context.Context, namespace string, t *
 			ns.PrefixWith(namespace, messages.KvTaskSpec),
 			ns.PrefixWith(namespace, messages.KvTaskSpecVersions),
 			ns.PrefixWith(namespace, messages.KvProcess),
-			ns.PrefixWith(namespace, messages.KvClients):
+			ns.PrefixWith(namespace, messages.KvClients),
+			ns.PrefixWith(namespace, messages.KvDepends):
 			// noop
 		default:
 			if len(keys) > 0 {
