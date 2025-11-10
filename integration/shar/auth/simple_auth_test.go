@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
+	"gitlab.com/shar-workflow/shar/server/messages"
 	"golang.org/x/exp/slices"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -187,20 +188,18 @@ func testAuthZFn(ctx context.Context, request *model.ApiAuthorizationRequest) (*
 func APIauth(api string, permissions map[string]struct{}) bool {
 	fmt.Println(api)
 	switch api {
-	case "WORKFLOW.Api.StoreWorkflow":
+	case messages.APIStoreWorkflow:
 		_, ok := permissions["W"]
 		return ok
-	case "Workflow.Api.RegisterTask":
+	case messages.APIRegisterTask:
 		// IRL This should be checked versus a permission
 		return true
-	case "WORKFLOW.Api.GetServiceTaskRoutingID":
+	case messages.APIGetJob:
 		return true
-	case "WORKFLOW.Api.GetJob":
-		return true
-	case "WORKFLOW.Api.LaunchProcess":
+	case messages.APILaunchProcess:
 		_, ok := permissions["X"]
 		return ok
-	case "WORKFLOW.Api.CompleteServiceTask":
+	case messages.APICompleteServiceTask:
 		_, ok := permissions["S"]
 		return ok
 	default:
