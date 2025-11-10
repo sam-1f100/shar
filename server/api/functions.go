@@ -253,7 +253,7 @@ func (s *Endpoints) getCompensationOutputVariables(ctx context.Context, req *mod
 func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRequest) (*model.StoreWorkflowResponse, error) {
 	ctx, err2 := s.auth.authForNamedWorkflow(ctx, wf.Workflow.Name)
 	if err2 != nil {
-		return nil, fmt.Errorf("authorize complete user task: %w", err2)
+		return nil, fmt.Errorf("authorize store workflow: %w", err2)
 	}
 	res, err := s.workflowOperations.LoadWorkflow(ctx, wf.Workflow)
 	if err != nil {
@@ -265,7 +265,7 @@ func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRe
 func (s *Endpoints) launchProcess(ctx context.Context, req *model.LaunchWorkflowRequest) (*model.LaunchWorkflowResponse, error) {
 	ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.ProcessId)
 	if err2 != nil {
-		return nil, fmt.Errorf("authorize complete user task: %w", err2)
+		return nil, fmt.Errorf("authorize launch process: %w", err2)
 	}
 	executionID, wfID, err := s.operations.Launch(ctx, req.ProcessId, req.Vars, req.Headers)
 	if err != nil {
@@ -734,7 +734,7 @@ func (s *Endpoints) pauseServiceTask(ctx context.Context, req *model.PauseServic
 func (s *Endpoints) resumeServiceTask(ctx context.Context, req *model.ResumeServiceTaskRequest) (*model.ResumeServiceTaskResponse, error) {
 	authCtx, err := s.auth.authForNonWorkflow(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed auth: %w", err)
+		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
 	err = s.operations.ResumeServiceTask(authCtx, req.Uid)
