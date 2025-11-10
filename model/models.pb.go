@@ -866,6 +866,7 @@ func (*CancelProcessInstanceResponse) Descriptor() ([]byte, []int) {
 
 type ListWorkflowsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Partition     string                 `protobuf:"bytes,1,opt,name=Partition,proto3" json:"Partition,omitempty"` //Partition name to list workflows for
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -898,6 +899,13 @@ func (x *ListWorkflowsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListWorkflowsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkflowsRequest) Descriptor() ([]byte, []int) {
 	return file_shar_workflow_models_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListWorkflowsRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type CompleteManualTaskResponse struct {
@@ -6002,6 +6010,7 @@ func (x *HandleWorkflowFatalErrorResponse) GetHandled() bool {
 type GetWorkflowVersionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Partition     string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6039,6 +6048,13 @@ func (*GetWorkflowVersionsRequest) Descriptor() ([]byte, []int) {
 func (x *GetWorkflowVersionsRequest) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *GetWorkflowVersionsRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
 	}
 	return ""
 }
@@ -9368,6 +9384,7 @@ func (*RetryActivityResponse) Descriptor() ([]byte, []int) {
 type EnableWorkflowRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkflowName  string                 `protobuf:"bytes,1,opt,name=workflowName,proto3" json:"workflowName,omitempty"`
+	Partition     string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9405,6 +9422,13 @@ func (*EnableWorkflowRequest) Descriptor() ([]byte, []int) {
 func (x *EnableWorkflowRequest) GetWorkflowName() string {
 	if x != nil {
 		return x.WorkflowName
+	}
+	return ""
+}
+
+func (x *EnableWorkflowRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
 	}
 	return ""
 }
@@ -9448,6 +9472,7 @@ func (*EnableWorkflowResponse) Descriptor() ([]byte, []int) {
 type DisableWorkflowRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkflowName  string                 `protobuf:"bytes,1,opt,name=workflowName,proto3" json:"workflowName,omitempty"`
+	Partition     string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9485,6 +9510,13 @@ func (*DisableWorkflowRequest) Descriptor() ([]byte, []int) {
 func (x *DisableWorkflowRequest) GetWorkflowName() string {
 	if x != nil {
 		return x.WorkflowName
+	}
+	return ""
+}
+
+func (x *DisableWorkflowRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
 	}
 	return ""
 }
@@ -9859,8 +9891,9 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\n" +
 	"WorkflowId\x18\x01 \x01(\tR\n" +
 	"WorkflowId\"\x1f\n" +
-	"\x1dCancelProcessInstanceResponse\"\x16\n" +
-	"\x14ListWorkflowsRequest\"\x1c\n" +
+	"\x1dCancelProcessInstanceResponse\"4\n" +
+	"\x14ListWorkflowsRequest\x12\x1c\n" +
+	"\tPartition\x18\x01 \x01(\tR\tPartition\"\x1c\n" +
 	"\x1aCompleteManualTaskResponse\"\x1d\n" +
 	"\x1bCompleteServiceTaskResponse\"\x1a\n" +
 	"\x18CompleteUserTaskResponse\"s\n" +
@@ -10312,9 +10345,10 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12B\n" +
 	"\x10handlingStrategy\x18\x03 \x01(\x0e2\x16.shar.HandlingStrategyR\x10handlingStrategy\"<\n" +
 	" HandleWorkflowFatalErrorResponse\x12\x18\n" +
-	"\ahandled\x18\x01 \x01(\bR\ahandled\"0\n" +
+	"\ahandled\x18\x01 \x01(\bR\ahandled\"N\n" +
 	"\x1aGetWorkflowVersionsRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"Q\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\"Q\n" +
 	"\x1bGetWorkflowVersionsResponse\x122\n" +
 	"\bversions\x18\x01 \x01(\v2\x16.shar.WorkflowVersionsR\bversions\"$\n" +
 	"\x12GetWorkflowRequest\x12\x0e\n" +
@@ -10567,12 +10601,14 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\telementId\x18\x02 \x01(\tR\telementId\x12\x12\n" +
 	"\x04vars\x18\x03 \x01(\fR\x04vars\x12&\n" +
 	"\x0epriorElementId\x18\x04 \x01(\tR\x0epriorElementId\"\x17\n" +
-	"\x15RetryActivityResponse\";\n" +
+	"\x15RetryActivityResponse\"Y\n" +
 	"\x15EnableWorkflowRequest\x12\"\n" +
-	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\"\x18\n" +
-	"\x16EnableWorkflowResponse\"<\n" +
+	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\"\x18\n" +
+	"\x16EnableWorkflowResponse\"Z\n" +
 	"\x16DisableWorkflowRequest\x12\"\n" +
-	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\"\x19\n" +
+	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\"\x19\n" +
 	"\x17DisableWorkflowResponse\"+\n" +
 	"\x17PauseServiceTaskRequest\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\tR\x03uid\"\x1a\n" +

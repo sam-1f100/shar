@@ -302,6 +302,7 @@
 
 | name | type | description | validation |
 |------|------|-------------|------------|
+| Partition | string | name to list workflows for |   |
 ### ListWorkflowsResponse
 
 | name | type | description | validation |
@@ -549,6 +550,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | name | string |  |   |
+| partition | string |  |   |
 ### GetWorkflowVersionsResponse
 
 | name | type | description | validation |
@@ -867,6 +869,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflowName | string |  |   |
+| partition | string |  |   |
 ### DisableWorkflowResponse
 
 | name | type | description | validation |
@@ -876,6 +879,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflowName | string |  |   |
+| partition | string |  |   |
 ### EnableWorkflowResponse
 
 | name | type | description | validation |

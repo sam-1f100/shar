@@ -17,6 +17,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/validation"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
@@ -57,7 +58,7 @@ func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListE
 	return &model.ListExecutionProcessesResponse{ProcessInstanceId: res}, nil
 }
 
-func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsRequest) <-chan data.Result[*model.ListWorkflowResponse] {
+func (s *Endpoints) listWorkflows(ctx context.Context, listWorkflowsRequest *model.ListWorkflowsRequest) <-chan data.Result[*model.ListWorkflowResponse] {
 	ret := make(chan data.Result[*model.ListWorkflowResponse])
 	go func() {
 		defer close(ret)
@@ -66,7 +67,7 @@ func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsReq
 			ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
 			return
 		}
-		wfs := s.workflowOperations.ListWorkflows(ctx)
+		wfs := s.workflowOperations.ListWorkflows(ctx, listWorkflowsRequest.Partition)
 		for wf := range wfs {
 			if wf.Err != nil {
 				ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("list workflows: %w", wf.Err)}
@@ -377,6 +378,9 @@ func (s *Endpoints) getJob(ctx context.Context, req *model.GetJobRequest) (*mode
 }
 
 func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkflowVersionsRequest) <-chan data.Result[*model.WorkflowVersion] {
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
 	res := make(chan data.Result[*model.WorkflowVersion])
 	go func() {
 		defer close(res)
@@ -385,7 +389,7 @@ func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkf
 			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
 			return
 		}
-		versions := s.workflowOperations.StreamWorkflowVersions(ctx, req.Name)
+		versions := s.workflowOperations.StreamWorkflowVersions(ctx, req.Partition, req.Name)
 		for v := range versions {
 			if v.Err != nil {
 				res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("stream workflow versions: %w", v.Err)}
@@ -683,7 +687,7 @@ func (s *Endpoints) disableWorkflow(ctx context.Context, req *model.DisableWorkf
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.workflowOperations.DisableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.DisableWorkflow(authCtx, req.WorkflowName, req.Partition)
 	if err != nil {
 		return nil, fmt.Errorf("failed to disable workflow: %w", err)
 	}
@@ -697,7 +701,7 @@ func (s *Endpoints) enableWorkflow(ctx context.Context, req *model.EnableWorkflo
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.workflowOperations.EnableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.EnableWorkflow(authCtx, req.WorkflowName, req.Partition)
 	if err != nil {
 		return nil, fmt.Errorf("failed to enable workflow: %w", err)
 	}

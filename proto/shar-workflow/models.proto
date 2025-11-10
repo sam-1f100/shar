@@ -73,7 +73,7 @@ message CancelProcessInstanceResponse {
 }
 
 message ListWorkflowsRequest {
-
+  string Partition = 1; //Partition name to list workflows for
 }
 
 message CompleteManualTaskResponse {
@@ -671,6 +671,7 @@ message HandleWorkflowFatalErrorResponse {
 
 message GetWorkflowVersionsRequest {
   string name = 1;
+  string partition = 2;
 }
 
 message GetWorkflowVersionsResponse {
@@ -1030,6 +1031,7 @@ message RetryActivityResponse {
 
 message EnableWorkflowRequest {
   string workflowName = 1;
+  string partition = 2;
 }
 
 message EnableWorkflowResponse {
@@ -1038,6 +1040,7 @@ message EnableWorkflowResponse {
 
 message DisableWorkflowRequest {
   string workflowName = 1;
+  string partition = 2;
 }
 
 message DisableWorkflowResponse {

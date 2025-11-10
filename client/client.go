@@ -841,6 +841,12 @@ func (c *Client) loadWorkflow(ctx context.Context, partition string, wf *model.W
 
 // HasWorkflowDefinitionChanged - given a workflow name and a BPMN xml, return true if the resulting definition is different.
 func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, b []byte) (bool, error) {
+	partition := constants.DEFAULT
+	return c.HasWorkflowDefinitionChangedWithPartition(ctx, name, partition, b)
+}
+
+// HasWorkflowDefinitionChangedWithPartition - given a workflow name and partition and a BPMN xml, return true if the resulting definition is different.
+func (c *Client) HasWorkflowDefinitionChangedWithPartition(ctx context.Context, name string, partition string, b []byte) (bool, error) {
 	ctx, span := c.tracer.Start(ctx, "HasWorkflowDefinitionChanged")
 	defer span.End()
 	versions, err := c.GetWorkflowVersions(ctx, name)
@@ -861,6 +867,7 @@ func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, 
 		return false, c.clientErr(ctx, err)
 	}
 
+	wf.Partition = partition
 	hash, err := workflow.GetHash(wf)
 	if err != nil {
 		return false, c.clientErr(ctx, err)
@@ -870,10 +877,17 @@ func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, 
 
 // GetWorkflowVersions - returns a list of versions for a given workflow.
 func (c *Client) GetWorkflowVersions(ctx context.Context, name string) ([]*model.WorkflowVersion, error) {
+	partition := constants.DEFAULT
+	return c.GetWorkflowVersionsForPartition(ctx, name, partition)
+}
+
+// GetWorkflowVersionsForPartition - returns a list of versions for a given workflow name and partition.
+func (c *Client) GetWorkflowVersionsForPartition(ctx context.Context, name string, partition string) ([]*model.WorkflowVersion, error) {
 	ctx, span := c.tracer.Start(ctx, "GetWorkflowVersions")
 	defer span.End()
 	req := &model.GetWorkflowVersionsRequest{
-		Name: name,
+		Name:      name,
+		Partition: partition,
 	}
 	res := &model.WorkflowVersion{}
 	ctx = c.setNS(ctx, c.ns)
@@ -1032,9 +1046,15 @@ func (c *Client) ListExecutableProcesses(ctx context.Context) ([]*model.ListExec
 
 // ListWorkflows gets a list of launchable workflow in SHAR.
 func (c *Client) ListWorkflows(ctx context.Context) ([]*model.ListWorkflowResponse, error) {
+	partition := constants.DEFAULT
+	return c.ListWorkflowsForPartition(ctx, partition)
+}
+
+// ListWorkflowsForPartition gets a list of launchable workflow in SHAR for the given partition.
+func (c *Client) ListWorkflowsForPartition(ctx context.Context, partition string) ([]*model.ListWorkflowResponse, error) {
 	ctx, span := c.tracer.Start(ctx, "ListWorkflows")
 	defer span.End()
-	req := &model.ListWorkflowsRequest{}
+	req := &model.ListWorkflowsRequest{Partition: partition}
 	res := &model.ListWorkflowResponse{}
 	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListWorkflowResponse, 0)
@@ -1469,9 +1489,15 @@ func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId st
 
 // EnableWorkflowExecution will enable the workflow with the name to be executed
 func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName string) error {
+	partition := constants.DEFAULT
+	return c.EnableWorkflowExecutionWithPartition(ctx, workflowName, partition)
+}
+
+// EnableWorkflowExecutionWithPartition will enable the workflow with the name and partition to be executed
+func (c *Client) EnableWorkflowExecutionWithPartition(ctx context.Context, workflowName string, partition string) error {
 	ctx, span := c.tracer.Start(ctx, "EnableWorkflowExecution")
 	defer span.End()
-	req := &model.EnableWorkflowRequest{WorkflowName: workflowName}
+	req := &model.EnableWorkflowRequest{WorkflowName: workflowName, Partition: partition}
 	res := &model.EnableWorkflowResponse{}
 
 	ctx = c.setNS(ctx, c.ns)
@@ -1483,9 +1509,16 @@ func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName strin
 
 // DisableWorkflowExecution will stop the workflow with the name from being executed
 func (c *Client) DisableWorkflowExecution(ctx context.Context, workflowName string) error {
+	partition := constants.DEFAULT
+
+	return c.DisableWorkflowExecutionWithPartition(ctx, workflowName, partition)
+}
+
+// DisableWorkflowExecutionWithPartition will stop the workflow with the name and partition from being executed
+func (c *Client) DisableWorkflowExecutionWithPartition(ctx context.Context, workflowName string, partition string) error {
 	ctx, span := c.tracer.Start(ctx, "DisableWorkflowExecution")
 	defer span.End()
-	req := &model.DisableWorkflowRequest{WorkflowName: workflowName}
+	req := &model.DisableWorkflowRequest{WorkflowName: workflowName, Partition: partition}
 	res := &model.DisableWorkflowResponse{}
 
 	ctx = c.setNS(ctx, c.ns)

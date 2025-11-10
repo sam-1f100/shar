@@ -80,7 +80,7 @@ func (wfo *WorkflowOperations) GetWorkflow(ctx context.Context, workflowID strin
 }
 
 // ListWorkflows returns a list of all the workflows in SHAR.
-func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context) <-chan data.Result[*model.ListWorkflowResponse] {
+func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context, partition string) <-chan data.Result[*model.ListWorkflowResponse] {
 	ret := make(chan data.Result[*model.ListWorkflowResponse])
 	go func() {
 		defer close(ret)
@@ -94,17 +94,14 @@ func (wfo *WorkflowOperations) ListWorkflows(ctx context.Context) <-chan data.Re
 			return
 		}
 
-		//TODO refactor to use .ListKeysFiltered() so that we can filter by partition suffix
-		ks, err := nsKVs.WfVersion.Keys(ctx)
-		if errors2.Is(err, jetstream.ErrNoKeysFound) {
-			ks = []string{}
-		} else if err != nil {
+		filteredKeys, err := nsKVs.WfVersion.ListKeysFiltered(ctx, partition+".>")
+		if err != nil {
 			ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("get workflow version keys: %w", err)}
 			return
 		}
 
 		v := &model.WorkflowVersions{}
-		for _, k := range ks {
+		for k := range filteredKeys.Keys() {
 			err := common.LoadObj(ctx, nsKVs.WfVersion, k, v)
 			if errors2.Is(err, jetstream.ErrNoKeysFound) {
 				continue
@@ -132,7 +129,7 @@ func (wfo *WorkflowOperations) LoadWorkflow(ctx context.Context, partition strin
 }
 
 // StreamWorkflowVersions - send the versions of the workflow down the supplied channel
-func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workflowName string) <-chan data.Result[*model.WorkflowVersion] {
+func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, partition string, workflowName string) <-chan data.Result[*model.WorkflowVersion] {
 	res := make(chan data.Result[*model.WorkflowVersion])
 	go func() {
 		defer close(res)
@@ -144,7 +141,7 @@ func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, workf
 		}
 
 		ver := &model.WorkflowVersions{}
-		if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
+		if err := common.LoadObj(ctx, nsKVs.WfVersion, joinWithDot([]string{partition, workflowName}), ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
 			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("load object: %w", errors.ErrWorkflowVersionNotFound)}
 			return
 		} else if err != nil {
@@ -495,18 +492,18 @@ func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workf
 }
 
 // DisableWorkflow stops a workflow from being launched
-func (wfo *WorkflowOperations) DisableWorkflow(ctx context.Context, workflowName string) error {
+func (wfo *WorkflowOperations) DisableWorkflow(ctx context.Context, workflowName string, partition string) error {
 	isExecutionDisabled := true
-	return wfo.makeExecutable(ctx, workflowName, isExecutionDisabled)
+	return wfo.makeExecutable(ctx, workflowName, partition, isExecutionDisabled)
 }
 
 // EnableWorkflow allows a workflow to be launched
-func (wfo *WorkflowOperations) EnableWorkflow(ctx context.Context, workflowName string) error {
+func (wfo *WorkflowOperations) EnableWorkflow(ctx context.Context, workflowName string, partition string) error {
 	isExecutionDisabled := false
-	return wfo.makeExecutable(ctx, workflowName, isExecutionDisabled)
+	return wfo.makeExecutable(ctx, workflowName, partition, isExecutionDisabled)
 }
 
-func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName string, isExecutionDisabled bool) error {
+func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName string, partition string, isExecutionDisabled bool) error {
 	ns := subj.GetNS(ctx)
 	kvs, err := wfo.natsService.KvsFor(ctx, ns)
 	if err != nil {
@@ -514,7 +511,7 @@ func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName 
 	}
 
 	wfVersion := &model.WorkflowVersions{}
-	err = common.UpdateObj(ctx, kvs.WfVersion, workflowName, wfVersion, func(wfVersion *model.WorkflowVersions) (*model.WorkflowVersions, error) {
+	err = common.UpdateObj(ctx, kvs.WfVersion, joinWithDot([]string{partition, workflowName}), wfVersion, func(wfVersion *model.WorkflowVersions) (*model.WorkflowVersions, error) {
 		wfVersion.IsExecutionDisabled = isExecutionDisabled
 		return wfVersion, nil
 	})
