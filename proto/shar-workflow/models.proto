@@ -549,6 +549,7 @@ message GetProcessInstanceStatusResult {
 
 message ListExecutionRequest {
   string workflowName = 1;
+  string partition = 2;
 }
 
 message ListExecutionResponse {

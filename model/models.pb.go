@@ -4870,6 +4870,7 @@ func (x *GetProcessInstanceStatusResult) GetProcessState() []*WorkflowState {
 type ListExecutionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkflowName  string                 `protobuf:"bytes,1,opt,name=workflowName,proto3" json:"workflowName,omitempty"`
+	Partition     string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4907,6 +4908,13 @@ func (*ListExecutionRequest) Descriptor() ([]byte, []int) {
 func (x *ListExecutionRequest) GetWorkflowName() string {
 	if x != nil {
 		return x.WorkflowName
+	}
+	return ""
+}
+
+func (x *ListExecutionRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
 	}
 	return ""
 }
@@ -10258,9 +10266,10 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x1fGetProcessInstanceStatusRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"Y\n" +
 	"\x1eGetProcessInstanceStatusResult\x127\n" +
-	"\fprocessState\x18\x01 \x03(\v2\x13.shar.WorkflowStateR\fprocessState\":\n" +
+	"\fprocessState\x18\x01 \x03(\v2\x13.shar.WorkflowStateR\fprocessState\"X\n" +
 	"\x14ListExecutionRequest\x12\"\n" +
-	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\"H\n" +
+	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\"H\n" +
 	"\x15ListExecutionResponse\x12/\n" +
 	"\x06result\x18\x01 \x03(\v2\x17.shar.ListExecutionItemR\x06result\"=\n" +
 	"\x11ListExecutionItem\x12\x0e\n" +

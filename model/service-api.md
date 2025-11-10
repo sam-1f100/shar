@@ -329,6 +329,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflowName | string |  |   |
+| partition | string |  |   |
 ### ListExecutionResponse
 
 | name | type | description | validation |

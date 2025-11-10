@@ -963,9 +963,16 @@ func (c *Client) cancelProcessInstanceWithError(ctx context.Context, processInst
 
 // ListExecution gets a list of running executions by workflow name.
 func (c *Client) ListExecution(ctx context.Context, name string) ([]*model.ListExecutionItem, error) {
+	partition := constants.DEFAULT
+
+	return c.ListExecutionWithPartition(ctx, name, partition)
+}
+
+// ListExecutionWithPartition gets a list of running executions by workflow name and partition.
+func (c *Client) ListExecutionWithPartition(ctx context.Context, name string, partition string) ([]*model.ListExecutionItem, error) {
 	ctx, span := c.tracer.Start(ctx, "ListExecution")
 	defer span.End()
-	req := &model.ListExecutionRequest{WorkflowName: name}
+	req := &model.ListExecutionRequest{WorkflowName: name, Partition: partition}
 	res := &model.ListExecutionItem{}
 	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListExecutionItem, 0)

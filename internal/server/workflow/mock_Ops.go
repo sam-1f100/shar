@@ -1680,17 +1680,17 @@ func (_c *MockOps_ListExecutionProcesses_Call) RunAndReturn(run func(context.Con
 	return _c
 }
 
-// ListExecutions provides a mock function with given fields: ctx, workflowName
-func (_m *MockOps) ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem] {
-	ret := _m.Called(ctx, workflowName)
+// ListExecutions provides a mock function with given fields: ctx, workflowName, partition
+func (_m *MockOps) ListExecutions(ctx context.Context, workflowName string, partition string) <-chan data.Result[*model.ListExecutionItem] {
+	ret := _m.Called(ctx, workflowName, partition)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListExecutions")
 	}
 
 	var r0 <-chan data.Result[*model.ListExecutionItem]
-	if rf, ok := ret.Get(0).(func(context.Context, string) <-chan data.Result[*model.ListExecutionItem]); ok {
-		r0 = rf(ctx, workflowName)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) <-chan data.Result[*model.ListExecutionItem]); ok {
+		r0 = rf(ctx, workflowName, partition)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(<-chan data.Result[*model.ListExecutionItem])
@@ -1708,13 +1708,14 @@ type MockOps_ListExecutions_Call struct {
 // ListExecutions is a helper method to define mock.On call
 //   - ctx context.Context
 //   - workflowName string
-func (_e *MockOps_Expecter) ListExecutions(ctx interface{}, workflowName interface{}) *MockOps_ListExecutions_Call {
-	return &MockOps_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, workflowName)}
+//   - partition string
+func (_e *MockOps_Expecter) ListExecutions(ctx interface{}, workflowName interface{}, partition interface{}) *MockOps_ListExecutions_Call {
+	return &MockOps_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, workflowName, partition)}
 }
 
-func (_c *MockOps_ListExecutions_Call) Run(run func(ctx context.Context, workflowName string)) *MockOps_ListExecutions_Call {
+func (_c *MockOps_ListExecutions_Call) Run(run func(ctx context.Context, workflowName string, partition string)) *MockOps_ListExecutions_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
 	})
 	return _c
 }
@@ -1724,7 +1725,7 @@ func (_c *MockOps_ListExecutions_Call) Return(_a0 <-chan data.Result[*model.List
 	return _c
 }
 
-func (_c *MockOps_ListExecutions_Call) RunAndReturn(run func(context.Context, string) <-chan data.Result[*model.ListExecutionItem]) *MockOps_ListExecutions_Call {
+func (_c *MockOps_ListExecutions_Call) RunAndReturn(run func(context.Context, string, string) <-chan data.Result[*model.ListExecutionItem]) *MockOps_ListExecutions_Call {
 	_c.Call.Return(run)
 	return _c
 }

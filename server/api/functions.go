@@ -303,7 +303,7 @@ func (s *Endpoints) listExecution(ctx context.Context, req *model.ListExecutionR
 		if err2 != nil {
 			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("authorize complete user task: %w", err2)}
 		}
-		executions := s.operations.ListExecutions(ctx, req.WorkflowName)
+		executions := s.operations.ListExecutions(ctx, req.WorkflowName, req.Partition)
 		for ex := range executions {
 			if ex.Err != nil {
 				ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("list executions: %w", ex.Err)}

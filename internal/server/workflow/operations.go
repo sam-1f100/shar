@@ -57,7 +57,7 @@ type Ops interface {
 	GetExecution(ctx context.Context, executionID string) (*model.Execution, error)
 	GetJob(ctx context.Context, trackingID string) (*model.WorkflowState, error)
 	DeleteJob(ctx context.Context, trackingID string) error
-	ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem]
+	ListExecutions(ctx context.Context, workflowName string, partition string) <-chan data.Result[*model.ListExecutionItem]
 	ListExecutionProcesses(ctx context.Context, id string) ([]string, error)
 	PublishWorkflowState(ctx context.Context, stateName string, state *model.WorkflowState, opts ...natz.MsgHeader) error
 	SignalFatalErrorTeardown(ctx context.Context, state *model.WorkflowState, log *slog.Logger)
@@ -908,7 +908,7 @@ func (s *Operations) ListUserTasks(ctx context.Context, owner string, group stri
 }
 
 // ListExecutions returns a list of running workflows and versions given a workflow Name
-func (s *Operations) ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem] {
+func (s *Operations) ListExecutions(ctx context.Context, workflowName string, partition string) <-chan data.Result[*model.ListExecutionItem] {
 	ret := make(chan data.Result[*model.ListExecutionItem])
 	go func() {
 		defer close(ret)
@@ -924,8 +924,7 @@ func (s *Operations) ListExecutions(ctx context.Context, workflowName string) <-
 		}
 
 		wfv := &model.WorkflowVersions{}
-		//TODO optionally pass in the partition
-		if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, wfv); err != nil {
+		if err := common.LoadObj(ctx, nsKVs.WfVersion, joinWithDot([]string{partition, workflowName}), wfv); err != nil {
 			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
 			return
 		}
