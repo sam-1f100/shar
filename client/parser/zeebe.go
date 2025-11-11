@@ -12,12 +12,18 @@ import (
 func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlquery.Node) error {
 	switch el := modelElement.(type) {
 	case *model.Element:
-		if x := i.SelectElement("bpmn:extensionElements"); x != nil {
+		if x, err := selectElement(i, "bpmn:extensionElements"); err != nil {
+			return fmt.Errorf("selecting extension elements: %w", err)
+		} else if x != nil {
 			//Task Definitions
-			if e := x.SelectElement("zeebe:taskDefinition/@type"); e != nil {
+			if e, err := selectElement(x, "zeebe:taskDefinition/@type"); err != nil {
+				return fmt.Errorf("selecting task definition type: %w", err)
+			} else if e != nil {
 				el.Execute = e.InnerText()
 			}
-			if e := x.SelectElement("zeebe:taskDefinition/@retries"); e != nil {
+			if e, err := selectElement(x, "zeebe:taskDefinition/@retries"); err != nil {
+				return fmt.Errorf("selecting task definition retries: %w", err)
+			} else if e != nil {
 				retries, err := strconv.ParseUint(e.InnerText(), 10, 32)
 				if err != nil {
 					return fmt.Errorf("'retries' parse uint32 conversion error: %w", err)
@@ -31,43 +37,63 @@ func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlqu
 					DefaultExceeded: nil,
 				}
 			}
-			if e := x.SelectElement("zeebe:calledElement/@processId"); e != nil {
+			if e, err := selectElement(x, "zeebe:calledElement/@processId"); err != nil {
+				return fmt.Errorf("selecting called element process id: %w", err)
+			} else if e != nil {
 				el.Execute = e.InnerText()
 			}
-			if e := x.SelectElement("zeebe:calledElement/@processId"); e != nil {
+			if e, err := selectElement(x, "zeebe:calledElement/@processId"); err != nil {
+				return fmt.Errorf("selecting called element process id: %w", err)
+			} else if e != nil {
 				el.Execute = e.InnerText()
 			}
 			//Form Definitions
-			if fk := x.SelectElement("zeebe:formDefinition/@formKey"); fk != nil {
+			if fk, err := selectElement(x, "zeebe:formDefinition/@formKey"); err != nil {
+				return fmt.Errorf("selecting form definition form key: %w", err)
+			} else if fk != nil {
 				fullName := strings.Split(fk.InnerText(), ":")
 				name := fullName[len(fullName)-1]
 				el.Execute = name
 			}
 
 			//Assignment Definition
-			if e := x.SelectElement("zeebe:assignmentDefinition/@assignee"); e != nil {
+			if e, err := selectElement(x, "zeebe:assignmentDefinition/@assignee"); err != nil {
+				return fmt.Errorf("selecting assignment definition assignee: %w", err)
+			} else if e != nil {
 				el.Candidates = e.InnerText()
 			}
 
 			//Assignment Definition
-			if e := x.SelectElement("zeebe:assignmentDefinition/@candidateGroups"); e != nil {
+			if e, err := selectElement(x, "zeebe:assignmentDefinition/@candidateGroups"); err != nil {
+				return fmt.Errorf("selecting assignment definition candidate groups: %w", err)
+			} else if e != nil {
 				el.CandidateGroups = e.InnerText()
 			}
 
 			//Messages
-			if e := x.SelectElement("zeebe:subscription/@correlationKey"); e != nil {
+			if e, err := selectElement(x, "zeebe:subscription/@correlationKey"); err != nil {
+				return fmt.Errorf("selecting subscription correlation key: %w", err)
+			} else if e != nil {
 				el.Execute = e.InnerText()
 			}
 
 			//Input/Output
-			if e := x.SelectElement("zeebe:ioMapping"); e != nil {
-				if o := e.SelectElements("zeebe:output"); o != nil {
+			if e, err := selectElement(x, "zeebe:ioMapping"); err != nil {
+				return fmt.Errorf("selecting io mapping: %w", err)
+			} else if e != nil {
+				if o, err := selectElements(e, "zeebe:output"); err != nil {
+					return fmt.Errorf("selecting io mapping outputs: %w", err)
+				} else if o != nil {
 					el.OutputTransform = make(map[string]string)
 					for _, j := range o {
 						el.OutputTransform[j.SelectAttr("target")] = j.SelectAttr("source")
 					}
 				}
-				if o := e.SelectElements("zeebe:input"); o != nil {
+				inputElems, err := selectElements(e, "zeebe:input")
+				if err != nil {
+					return fmt.Errorf("selecting io mapping inputs: %w", err)
+				}
+				if o := inputElems; o != nil {
 					el.InputTransform = make(map[string]string)
 					for _, j := range o {
 						el.InputTransform[j.SelectAttr("target")] = j.SelectAttr("source")
@@ -75,39 +101,54 @@ func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlqu
 				}
 			}
 			//<zeebe:loopCharacteristics inputCollection="=a" inputElement="b" outputCollection="c" outputElement="=d" />
-			if e := x.SelectElement("zeebe:loopCharacteristics"); e != nil {
+			if e, err := selectElement(x, "zeebe:loopCharacteristics"); err != nil {
+				return fmt.Errorf("selecting loop characteristics: %w", err)
+			} else if e != nil {
 				el.Iteration = &model.Iteration{}
-				if e := x.SelectElement("zeebe:loopCharacteristics/@inputCollection"); e != nil {
+				if e, err := selectElement(x, "zeebe:loopCharacteristics/@inputCollection"); err != nil {
+					return fmt.Errorf("selecting loop characteristics input collection: %w", err)
+				} else if e != nil {
 					el.Iteration.Collection = e.InnerText()
 				}
-				if e := x.SelectElement("zeebe:loopCharacteristics/@inputElement"); e != nil {
+				if e, err := selectElement(x, "zeebe:loopCharacteristics/@inputElement"); err != nil {
+					return fmt.Errorf("selecting loop characteristics input element: %w", err)
+				} else if e != nil {
 					el.Iteration.Iterator = e.InnerText()
 				}
-				if e := x.SelectElement("zeebe:loopCharacteristics/@outputCollection"); e != nil {
+				if e, err := selectElement(x, "zeebe:loopCharacteristics/@outputCollection"); err != nil {
+					return fmt.Errorf("selecting loop characteristics output collection: %w", err)
+				} else if e != nil {
 					el.Iteration.CollateAs = e.InnerText()
 				}
-				if e := x.SelectElement("zeebe:loopCharacteristics/@outputElement"); e != nil {
+				if e, err := selectElement(x, "zeebe:loopCharacteristics/@outputElement"); err != nil {
+					return fmt.Errorf("selecting loop characteristics output element: %w", err)
+				} else if e != nil {
 					el.Iteration.CollateFrom = e.InnerText()
 				}
-				if e := x.SelectElement("zeebe:loopCharacteristics/@outputElement"); e != nil {
-					el.Iteration.CollateFrom = e.InnerText()
-				}
-				if e := x.SelectElement("../bpmn:completionCondition"); e != nil {
+				if e, err := selectElement(x, "../bpmn:completionCondition"); err != nil {
+					return fmt.Errorf("selecting completion condition: %w", err)
+				} else if e != nil {
 					el.Iteration.CollateFrom = e.InnerText()
 				}
 			}
 
 			// <zeebe:calledElement propagateAllChildVariables="true" propagateAllParentVariables="true" />
-			if e := x.SelectElement("zeebe:calledElement"); e != nil {
+			if e, err := selectElement(x, "zeebe:calledElement"); err != nil {
+				return fmt.Errorf("selecting called element: %w", err)
+			} else if e != nil {
 				el.CallBehavior = &model.CallBehavior{}
-				if e := x.SelectElement("zeebe:calledElement/@propagateAllParentVariables"); e != nil {
+				if e, err := selectElement(x, "zeebe:calledElement/@propagateAllParentVariables"); err != nil {
+					return fmt.Errorf("selecting called element propagate all parent variables: %w", err)
+				} else if e != nil {
 					v, err := strconv.ParseBool(e.InnerText())
 					if err != nil {
 						return fmt.Errorf("parse propagateAllParentVariables: %w", err)
 					}
 					el.CallBehavior.SendAllParentVariables = v
 				}
-				if e := x.SelectElement("zeebe:calledElement/@propagateAllChildVariables"); e != nil {
+				if e, err := selectElement(x, "zeebe:calledElement/@propagateAllChildVariables"); err != nil {
+					return fmt.Errorf("selecting called element propagate all child variables: %w", err)
+				} else if e != nil {
 					v, err := strconv.ParseBool(e.InnerText())
 					if err != nil {
 						return fmt.Errorf("parse propagateAllChildVariables: %w", err)
@@ -117,9 +158,15 @@ func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlqu
 			}
 		}
 	case *model.CatchError:
-		if x := i.SelectElement("bpmn:extensionElements"); x != nil {
-			if e := x.SelectElement("zeebe:ioMapping"); e != nil {
-				if o := e.SelectElements("zeebe:output"); o != nil {
+		if x, err := selectElement(i, "bpmn:extensionElements"); err != nil {
+			return fmt.Errorf("selecting extension elements: %w", err)
+		} else if x != nil {
+			if e, err := selectElement(x, "zeebe:ioMapping"); err != nil {
+				return fmt.Errorf("selecting io mapping: %w", err)
+			} else if e != nil {
+				if o, err := selectElements(e, "zeebe:output"); err != nil {
+					return fmt.Errorf("selecting io mapping outputs: %w", err)
+				} else if o != nil {
 					el.OutputTransform = make(map[string]string)
 					for _, j := range o {
 						el.OutputTransform[j.SelectAttr("target")] = j.SelectAttr("source")
@@ -128,9 +175,15 @@ func parseZeebeExtensions(doc *xmlquery.Node, modelElement interface{}, i *xmlqu
 			}
 		}
 	case *model.Timer:
-		if x := i.SelectElement("bpmn:extensionElements"); x != nil {
-			if e := x.SelectElement("zeebe:ioMapping"); e != nil {
-				if o := e.SelectElements("zeebe:output"); o != nil {
+		if x, err := selectElement(i, "bpmn:extensionElements"); err != nil {
+			return fmt.Errorf("selecting extension elements: %w", err)
+		} else if x != nil {
+			if e, err := selectElement(x, "zeebe:ioMapping"); err != nil {
+				return fmt.Errorf("selecting io mapping: %w", err)
+			} else if e != nil {
+				if o, err := selectElements(e, "zeebe:output"); err != nil {
+					return fmt.Errorf("selecting io mapping outputs: %w", err)
+				} else if o != nil {
 					el.OutputTransform = make(map[string]string)
 					for _, j := range o {
 						el.OutputTransform[j.SelectAttr("target")] = j.SelectAttr("source")

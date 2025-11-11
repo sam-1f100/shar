@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
@@ -40,13 +41,18 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 
 	///TODO: Align namespace for the parse (the aliases are used in the XML navigation instead of the namespaces)
 
-	prXmls := bpmnDoc.SelectElements("//bpmn:process")
+	prXmls, err := selectElements(bpmnDoc, "//bpmn:process")
+	if err != nil {
+		return nil, fmt.Errorf("select elements: %w", err)
+	}
 	wf := &model.Workflow{
 		Name:             name,
 		Process:          make(map[string]*model.Process, len(prXmls)),
 		MessageReceivers: make(map[string]*model.MessageReceivers),
 	}
-	if collaboration := bpmnDoc.SelectElements("//bpmn:collaboration"); len(collaboration) > 0 {
+	if collaboration, err := selectElements(bpmnDoc, "//bpmn:collaboration"); err != nil {
+		return nil, fmt.Errorf("select elements: %w", err)
+	} else if len(collaboration) > 0 {
 		if err := parseCollaboration(wf, collaboration[0]); err != nil {
 			return nil, fmt.Errorf("parse collaboration: %w", err)
 		}
@@ -57,8 +63,14 @@ func Parse(ctx context.Context, defaultEngine expression.Engine, name string, rd
 		pr := &model.Process{
 			Elements: make([]*model.Element, 0),
 		}
-		msgXML := bpmnDoc.SelectElements("//bpmn:message")
-		errXML := bpmnDoc.SelectElements("//bpmn:error")
+		msgXML, err := selectElements(bpmnDoc, "//bpmn:message")
+		if err != nil {
+			return nil, fmt.Errorf("select message elements: %w", err)
+		}
+		errXML, err := selectElements(bpmnDoc, "//bpmn:error")
+		if err != nil {
+			return nil, fmt.Errorf("select error elements: %w", err)
+		}
 		if err := parseProcess(bpmnDoc, wf, prXML, pr, msgXML, errXML, msgs, errs); err != nil {
 			return nil, fmt.Errorf("parse process: %w", err)
 		}
@@ -231,7 +243,11 @@ func findStartEvent(elesById map[string]*model.Element) []*model.Element {
 
 func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error {
 	c := &model.Collaboration{}
-	for _, i := range collaboration.SelectElements("bpmn:participant") {
+	collabs, err := selectElements(collaboration, "bpmn:participant")
+	if err != nil {
+		return fmt.Errorf("selecting participants: %w", err)
+	}
+	for _, i := range collabs {
 		c.Participant = append(c.Participant,
 			&model.Participant{
 				Id:        i.SelectElement("@id").InnerText(),
@@ -239,7 +255,11 @@ func parseCollaboration(wf *model.Workflow, collaboration *xmlquery.Node) error 
 			},
 		)
 	}
-	for _, i := range collaboration.SelectElements("bpmn:messageFlow") {
+	messageFlows, err := selectElements(collaboration, "bpmn:messageFlow")
+	if err != nil {
+		return fmt.Errorf("selecting message flows: %w", err)
+	}
+	for _, i := range messageFlows {
 		c.MessageFlow = append(c.MessageFlow,
 			&model.MessageFlow{
 				Id:        i.SelectElement("@id").InnerText(),
@@ -269,7 +289,11 @@ func parseProcess(bpmnDoc *xmlquery.Node, wf *model.Workflow, prXML *xmlquery.No
 	if errXML != nil {
 		parseErrors(bpmnDoc, wf, errXML, errs)
 	}
-	for _, boundaryEvent := range prXML.SelectElements("./bpmn:boundaryEvent") {
+	boundaryEvents, err := selectElements(prXML, "./bpmn:boundaryEvent")
+	if err != nil {
+		return fmt.Errorf("selecting boundary events: %w", err)
+	}
+	for _, boundaryEvent := range boundaryEvents {
 		els := make(map[string]*model.Element)
 		common.IndexProcessElements(pr.Elements, els)
 		if err := parseBoundaryEvent(bpmnDoc, boundaryEvent, pr, els); err != nil {
@@ -368,7 +392,9 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 			return nil
 		// Intermediate catch events need special processing
 		case "intermediateThrowEvent":
-			parseIntermediateThrowEvent(processElement, el)
+			if err := parseIntermediateThrowEvent(processElement, el); err != nil {
+				return fmt.Errorf("parse intermediate throw event: %w", err)
+			}
 		case "startEvent":
 			if err := parseStartEvent(processElement, el, msgs, errs, pr.Id, wf); err != nil {
 				return fmt.Errorf("parse start event: %w", err)
@@ -389,9 +415,15 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 		}
 
 		parseCoreValues(processElement, el)
-		parseFlowInOut(doc, processElement, el)
-		parseDocumentation(processElement, el)
-		parseElementErrors(doc, processElement, el)
+		if err := parseFlowInOut(doc, processElement, el); err != nil {
+			return fmt.Errorf("parse flow in/out: %w", err)
+		}
+		if err := parseDocumentation(processElement, el); err != nil {
+			return fmt.Errorf("parse documentation: %w", err)
+		}
+		if err := parseElementErrors(doc, processElement, el); err != nil {
+			return fmt.Errorf("parse element errors: %w", err)
+		}
 		if err := parseZeebeExtensions(doc, el, processElement); err != nil {
 			return fmt.Errorf("parse zebee extensions: %w", err)
 		}
@@ -408,32 +440,51 @@ func parseElements(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, pr
 
 func parseEndEvent(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) error {
 	el.Type = element.EndEvent
-	if compRef := i.SelectElement("//bpmn:compensateEventDefinition/@id"); compRef != nil {
+	if compRef, err := selectElement(i, "//bpmn:compensateEventDefinition/@id"); err != nil {
+		return fmt.Errorf("parse compensation event definition: %w", err)
+	} else if compRef != nil {
 		el.Type = element.CompensateEndEvent
 	}
-	if errRef := i.SelectElement("//bpmn:errorEventDefinition/@id"); errRef != nil {
+	if errRef, err := selectElement(i, "//bpmn:errorEventDefinition/@id"); err != nil {
+		return fmt.Errorf("parse error event definition: %w", err)
+	} else if errRef != nil {
 		el.Type = element.ErrorEndEvent
-		parseElementErrors(doc, i, el)
+		if err := parseElementErrors(doc, i, el); err != nil {
+			return fmt.Errorf("parse element errors: %w", err)
+		}
 	}
 	return nil
 }
 
-func parseIntermediateThrowEvent(i *xmlquery.Node, el *model.Element) {
+func parseIntermediateThrowEvent(i *xmlquery.Node, el *model.Element) error {
 	if i.Data == "intermediateThrowEvent" {
-		if def := i.SelectElement("bpmn:linkEventDefinition/@name"); def != nil {
+		if def, err := selectElement(i, "bpmn:linkEventDefinition/@name"); err != nil {
+			return fmt.Errorf("parse link event definition: %w", err)
+		} else if def != nil {
 			el.Type = element.LinkIntermediateThrowEvent
 			el.Execute = def.InnerText()
 		}
-		if def := i.SelectElement("bpmn:messageEventDefinition"); def != nil {
+		if def, err := selectElement(i, "bpmn:messageEventDefinition"); err != nil {
+			return fmt.Errorf("parse message event definition: %w", err)
+		} else if def != nil {
 			el.Type = element.MessageIntermediateThrowEvent
 		}
 	}
+	return nil
 }
 
 func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string, errs map[string]string, processId string, wf *model.Workflow) error {
-	if def := n.SelectElement("bpmn:timerEventDefinition"); def != nil {
-		timeCycle := def.SelectElement("bpmn:timeCycle/text()")
-		timeDate := def.SelectElement("bpmn:timeDate/text()")
+	if def, err := selectElement(n, "bpmn:timerEventDefinition"); err != nil {
+		return fmt.Errorf("parse timer event definition: %w", err)
+	} else if def != nil {
+		timeCycle, err := selectElement(def, "bpmn:timeCycle/text()")
+		if err != nil {
+			return fmt.Errorf("parse time cycle: %w", err)
+		}
+		timeDate, err := selectElement(def, "bpmn:timeDate/text()")
+		if err != nil {
+			return fmt.Errorf("parse time date: %w", err)
+		}
 		if timeCycle == nil && timeDate == nil {
 			return fmt.Errorf("parse start event: %w", errors2.ErrBadTimerEventDefinition)
 		}
@@ -471,20 +522,26 @@ func parseStartEvent(n *xmlquery.Node, el *model.Element, msgs map[string]string
 		el.Timer = t
 		el.Type = element.TimedStartEvent
 	}
-	if def := n.SelectElement("bpmn:messageEventDefinition"); def != nil {
+	if def, err := selectElement(n, "bpmn:messageEventDefinition"); err != nil {
+		return fmt.Errorf("parse message event definition: %w", err)
+	} else if def != nil {
 		messageName := msgs[def.SelectAttr("messageRef")]
 		el.Msg = messageName
 		el.Type = element.StartEvent
 		addReceiverForMessage(wf.MessageReceivers, wf.Name, messageName, &model.MessageReceiver{Id: n.SelectAttr("id"), ProcessIdToStart: processId})
 	}
-	if def := n.SelectElement("bpmn:errorEventDefinition"); def != nil {
+	if def, err := selectElement(n, "bpmn:errorEventDefinition"); err != nil {
+		return fmt.Errorf("parse error event definition: %w", err)
+	} else if def != nil {
 		el.Type = element.ErrorStartEvent
 	}
 	return nil
 }
 
-func parseElementErrors(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) {
-	if errorRef := i.SelectElement("//bpmn:errorEventDefinition/@errorRef"); errorRef != nil {
+func parseElementErrors(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) error {
+	if errorRef, err := selectElement(i, "//bpmn:errorEventDefinition/@errorRef"); err != nil {
+		return fmt.Errorf("selecting error event definition: %w", err)
+	} else if errorRef != nil {
 		tg := doc.SelectElement("//*[@id=\"" + errorRef.InnerText() + "\"]")
 		el.Error = &model.Error{
 			Id:   tg.SelectAttr("id"),
@@ -492,6 +549,7 @@ func parseElementErrors(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element)
 			Name: tg.SelectAttr("name"),
 		}
 	}
+	return nil
 }
 
 func parseBoundaryEvent(bpmnDoc *xmlquery.Node, boundaryEvent *xmlquery.Node, pr *model.Process, els map[string]*model.Element) error {
@@ -516,8 +574,12 @@ func parseBoundaryEvent(bpmnDoc *xmlquery.Node, boundaryEvent *xmlquery.Node, pr
 	if err := parseBoundaryEventData(
 		bpmnDoc, boundaryEvent, el, "//bpmn:errorEventDefinition/@errorRef",
 		func(ref *xmlquery.Node, attach *model.Element, target string) any {
+			ev, err := selectElement(boundaryEvent, "//bpmn:errorEventDefinition/@id")
+			if err != nil {
+				return fmt.Errorf("selecting error event definition: %w", err)
+			}
 			newCatchErr := &model.CatchError{
-				Id:      boundaryEvent.SelectElement("//bpmn:errorEventDefinition/@id").InnerText(),
+				Id:      ev.InnerText(),
 				ErrorId: ref.InnerText(),
 				Target:  target,
 			}
@@ -530,9 +592,17 @@ func parseBoundaryEvent(bpmnDoc *xmlquery.Node, boundaryEvent *xmlquery.Node, pr
 	if err := parseBoundaryEventData(
 		bpmnDoc, boundaryEvent, el, "//bpmn:timerEventDefinition",
 		func(ref *xmlquery.Node, attach *model.Element, target string) any {
-			durationExpr := boundaryEvent.SelectElement("//bpmn:timeDuration").InnerText()
+			dur, err := selectElement(boundaryEvent, "//bpmn:timeDuration")
+			if err != nil {
+				return fmt.Errorf("selecting time duration: %w", err)
+			}
+			durationExpr := dur.InnerText()
+			be, err := selectElement(boundaryEvent, "//bpmn:timerEventDefinition/@id")
+			if err != nil {
+				return fmt.Errorf("selecting timer event definition: %w", err)
+			}
 			newTimer := &model.Timer{
-				Id:       boundaryEvent.SelectElement("//bpmn:timerEventDefinition/@id").InnerText(),
+				Id:       be.InnerText(),
 				Duration: durationExpr,
 				Target:   target,
 			}
@@ -546,9 +616,18 @@ func parseBoundaryEvent(bpmnDoc *xmlquery.Node, boundaryEvent *xmlquery.Node, pr
 }
 
 func parseBoundaryEventData(doc *xmlquery.Node, node *xmlquery.Node, attachRef *model.Element, selector string, fn func(*xmlquery.Node, *model.Element, string) any) error {
-	if ref := node.SelectElement(selector); ref != nil {
-		allFlow := node.SelectElements("..//bpmn:sequenceFlow")
-		flowID := node.SelectElement("//bpmn:outgoing").InnerText()
+	if ref, err := selectElement(node, selector); err != nil {
+		return fmt.Errorf("selecting boundary event definition: %w", err)
+	} else if ref != nil {
+		allFlow, err := selectElements(node, "..//bpmn:sequenceFlow")
+		if err != nil {
+			return fmt.Errorf("selecting sequence flows: %w", err)
+		}
+		outgoing, err := selectElement(node, "//bpmn:outgoing")
+		if err != nil {
+			return fmt.Errorf("selecting outgoing: %w", err)
+		}
+		flowID := outgoing.InnerText()
 		var target string
 		for _, v := range allFlow {
 			if v.SelectAttr("id") == flowID {
@@ -564,9 +643,14 @@ func parseBoundaryEventData(doc *xmlquery.Node, node *xmlquery.Node, attachRef *
 }
 
 func parseCompensationEventData(bpmnDoc *xmlquery.Node, node *xmlquery.Node, attachRef *model.Element, selector string, fn func(*xmlquery.Node, *model.Element, string) any) error {
-	if ref := node.SelectElement(selector); ref != nil {
+	if ref, err := selectElement(node, selector); err != nil {
+		return fmt.Errorf("selecting compensation event definition: %w", err)
+	} else if ref != nil {
 		eventId := node.SelectAttr("id")
-		associations := bpmnDoc.SelectElements("//bpmn:association")
+		associations, err := selectElements(bpmnDoc, "//bpmn:association")
+		if err != nil {
+			return fmt.Errorf("selecting associations: %w", err)
+		}
 		var target string
 		for _, v := range associations {
 			if v.SelectAttr("sourceRef") == eventId {
@@ -582,7 +666,9 @@ func parseCompensationEventData(bpmnDoc *xmlquery.Node, node *xmlquery.Node, att
 }
 func parseSubscription(wf *model.Workflow, el *model.Element, i *xmlquery.Node, msgs map[string]string, _ map[string]string) error {
 	if i.Data == "intermediateCatchEvent" {
-		if x := i.SelectElement("bpmn:messageEventDefinition/@messageRef"); x != nil {
+		if x, err := selectElement(i, "bpmn:messageEventDefinition/@messageRef"); err != nil {
+			return fmt.Errorf("selecting message event definition: %w", err)
+		} else if x != nil {
 			ref := x.InnerText()
 			el.Type = element.MessageIntermediateCatchEvent
 			messageName := msgs[ref]
@@ -597,7 +683,9 @@ func parseSubscription(wf *model.Workflow, el *model.Element, i *xmlquery.Node, 
 			el.Execute = c
 			return nil
 		}
-		if x := i.SelectElement("bpmn:timerEventDefinition/bpmn:timeDuration"); x != nil {
+		if x, err := selectElement(i, "bpmn:timerEventDefinition/bpmn:timeDuration"); err != nil {
+			return fmt.Errorf("selecting time duration: %w", err)
+		} else if x != nil {
 			ref := x.InnerText()
 			el.Type = element.TimerIntermediateCatchEvent
 			dur, err := parseDuration(ref)
@@ -607,7 +695,9 @@ func parseSubscription(wf *model.Workflow, el *model.Element, i *xmlquery.Node, 
 			el.Execute = dur
 			return nil
 		}
-		if x := i.SelectElement("bpmn:linkEventDefinition/@name"); x != nil {
+		if x, err := selectElement(i, "bpmn:linkEventDefinition/@name"); err != nil {
+			return fmt.Errorf("selecting link event definition: %w", err)
+		} else if x != nil {
 			name := x.InnerText()
 			el.Type = element.LinkIntermediateCatchEvent
 			el.Execute = name
@@ -667,24 +757,30 @@ func parseSubprocess(doc *xmlquery.Node, wf *model.Workflow, pr *model.Process, 
 	return nil
 }
 
-func parseDocumentation(i *xmlquery.Node, el *model.Element) {
-	if e := i.SelectElement("bpmn:documentation"); e != nil {
+func parseDocumentation(i *xmlquery.Node, el *model.Element) error {
+	if e, err := selectElement(i, "bpmn:documentation"); err != nil {
+		return fmt.Errorf("select documentation: %w", err)
+	} else if e != nil {
 		el.Documentation = e.InnerText()
 	}
+	return nil
 }
 
-func parseConditions(i *xmlquery.Node) []string {
-	cd := i.SelectElements("bpmn:conditionExpression")
+func parseConditions(i *xmlquery.Node) ([]string, error) {
+	cd, err := selectElements(i, "bpmn:conditionExpression")
+	if err != nil {
+		return nil, fmt.Errorf("select condition expresions: %w", err)
+	}
+	if len(cd) == 0 {
+		return nil, nil
+	}
 	cds := make([]string, 0, len(cd))
 
 	// Condition
 	for _, j := range cd {
 		cds = append(cds, j.InnerText())
 	}
-	if len(cds) > 0 {
-		return cds
-	}
-	return nil
+	return cds, nil
 }
 
 func parseCoreValues(i *xmlquery.Node, el *model.Element) {
@@ -696,21 +792,31 @@ func parseCoreValues(i *xmlquery.Node, el *model.Element) {
 	}
 }
 
-func parseFlowInOut(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) {
+func parseFlowInOut(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) error {
 	targets := &model.Targets{DefaultTarget: int64(-1)}
 	var def string
 	if i.Data == "exclusiveGateway" {
 		def = i.SelectAttr("default")
 	}
-	c2 := i.SelectElements("bpmn:outgoing")
+	c2, err := selectElements(i, "bpmn:outgoing")
+	if err != nil {
+		return fmt.Errorf("select outgoing elements")
+	}
 	elo := make([]*model.Target, 0, len(c2))
 	for ord, c := range c2 {
-		sf := doc.SelectElement("//bpmn:sequenceFlow[@id=\"" + c.InnerText() + "\"]")
+		sf, err := selectElement(doc, "//bpmn:sequenceFlow[@id=\""+c.InnerText()+"\"]")
+		if err != nil {
+			return fmt.Errorf("select sequence flow: %w", err)
+		}
 		tg := doc.SelectElement("//*[@id=\"" + sf.SelectElement("@targetRef").InnerText() + "\"]")
+		conditions, err := parseConditions(sf)
+		if err != nil {
+			return fmt.Errorf("parse conditions: %w", err)
+		}
 		target := &model.Target{
 			Id:         sf.SelectElement("@id").InnerText(),
 			Target:     tg.SelectElement("@id").InnerText(),
-			Conditions: parseConditions(sf),
+			Conditions: conditions,
 		}
 		elo = append(elo, target)
 		if def == target.Id {
@@ -721,6 +827,7 @@ func parseFlowInOut(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) {
 		targets.Target = elo
 		el.Outbound = targets
 	}
+	return nil
 }
 
 func compress(data []byte) ([]byte, error) {
@@ -734,4 +841,25 @@ func compress(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("fasiled to complete source compression: %w", err)
 	}
 	return compressed.Bytes(), nil
+}
+
+var nsMap = map[string]string{
+	"bpmn":  "http://www.omg.org/spec/BPMN/20100524/MODEL",
+	"zeebe": "http://camunda.org/schema/zeebe/1.0",
+}
+
+func selectElements(doc *xmlquery.Node, query string) ([]*xmlquery.Node, error) {
+	expr, err := xpath.CompileWithNS(query, nsMap)
+	if err != nil {
+		return nil, fmt.Errorf("compile xpath: %w", err)
+	}
+	return xmlquery.QuerySelectorAll(doc, expr), nil
+}
+
+func selectElement(doc *xmlquery.Node, query string) (*xmlquery.Node, error) {
+	expr, err := xpath.CompileWithNS(query, nsMap)
+	if err != nil {
+		return nil, fmt.Errorf("compile xpath: %w", err)
+	}
+	return xmlquery.QuerySelector(doc, expr), nil
 }
