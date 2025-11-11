@@ -1162,9 +1162,16 @@ func (c *Client) GetProcessHistory(ctx context.Context, processInstanceId string
 
 // GetFatalErrors calls the api endpoint to retrieve FatalErrors given a key prefix of <workflowName>.<executionId>.<processInstanceId>
 func (c *Client) GetFatalErrors(ctx context.Context, wfName string, workflowId string, executionId string, processInstanceId string) ([]*model.FatalError, error) {
+	partition := constants.DEFAULT
+
+	return c.GetFatalErrorsForPartition(ctx, wfName, workflowId, executionId, processInstanceId, partition)
+}
+
+// GetFatalErrorsForPartition calls the api endpoint to retrieve FatalErrors given a key prefix of <partition>.<workflowName>.<executionId>.<processInstanceId>
+func (c *Client) GetFatalErrorsForPartition(ctx context.Context, wfName string, workflowId string, executionId string, processInstanceId string, partition string) ([]*model.FatalError, error) {
 	ctx, span := c.tracer.Start(ctx, "GetFatalErrors")
 	defer span.End()
-	req := &model.GetFatalErrorRequest{WfName: wfName, WfId: workflowId, ExecutionId: executionId, ProcessInstanceId: processInstanceId}
+	req := &model.GetFatalErrorRequest{WfName: wfName, WfId: workflowId, ExecutionId: executionId, ProcessInstanceId: processInstanceId, Partition: partition}
 	res := &model.FatalError{}
 	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.FatalError, 0)

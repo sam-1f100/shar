@@ -700,6 +700,7 @@ message GetFatalErrorRequest {
   string wfId = 2;
   string executionId = 3;
   string processInstanceId = 4;
+  string partition = 5;
 }
 
 message GetServiceTaskRoutingIDRequest {

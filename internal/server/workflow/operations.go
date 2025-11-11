@@ -259,8 +259,6 @@ func (c *Operations) LaunchWithParent(ctx context.Context, partition string, pro
 
 		telemetry.CtxWithTraceParentToWfState(ctx, wiState)
 
-		//log.Debug("just after adding wfState details to log ctx")
-
 		// fire off the new workflow state
 		if err := c.PublishWorkflowState(ctx, messages.WorkflowExecutionExecute, wiState); err != nil {
 			reterr = engineErr(ctx, "publish workflow instance execute", err,
@@ -1825,7 +1823,7 @@ func (s *Operations) GetFatalErrors(ctx context.Context, keyPrefix string) <-cha
 }
 
 func getFatalError(ctx context.Context, ops *Operations, processInstanceId, elementId string) (*model.FatalError, error) {
-	fatalErrKeyPrefix := fmt.Sprintf("*.*.*.%s", processInstanceId)
+	fatalErrKeyPrefix := fmt.Sprintf("*.*.*.*.%s", processInstanceId)
 	fErrs := ops.GetFatalErrors(ctx, fatalErrKeyPrefix)
 
 	var fatalErrsForElementId []*model.FatalError
@@ -1929,6 +1927,7 @@ func (s *Operations) PersistFatalError(ctx context.Context, fatalError *model.Fa
 	if err != nil {
 		return false, fmt.Errorf("persistFatalError get KVs for ns %s: %w", ns, err)
 	}
+	//this is prefixed with partition.
 	workFlowName := fatalError.WorkflowState.WorkflowName
 	k := fatalErrorKey(workFlowName, fatalError.WorkflowState.WorkflowId, fatalError.WorkflowState.ExecutionId, fatalError.WorkflowState.ProcessInstanceId, fatalError.WorkflowState.ElementId)
 	if err := common.SaveObj(ctx, nsKVs.WfFatalError, k, fatalError); err != nil {

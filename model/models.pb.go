@@ -6301,6 +6301,7 @@ type GetFatalErrorRequest struct {
 	WfId              string                 `protobuf:"bytes,2,opt,name=wfId,proto3" json:"wfId,omitempty"`
 	ExecutionId       string                 `protobuf:"bytes,3,opt,name=executionId,proto3" json:"executionId,omitempty"`
 	ProcessInstanceId string                 `protobuf:"bytes,4,opt,name=processInstanceId,proto3" json:"processInstanceId,omitempty"`
+	Partition         string                 `protobuf:"bytes,5,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -6359,6 +6360,13 @@ func (x *GetFatalErrorRequest) GetExecutionId() string {
 func (x *GetFatalErrorRequest) GetProcessInstanceId() string {
 	if x != nil {
 		return x.ProcessInstanceId
+	}
+	return ""
+}
+
+func (x *GetFatalErrorRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
 	}
 	return ""
 }
@@ -10378,12 +10386,13 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x18GetProcessHistoryRequest\x12\x0e\n" +
 	"\x02Id\x18\x01 \x01(\tR\x02Id\"L\n" +
 	"\x19GetProcessHistoryResponse\x12/\n" +
-	"\x05entry\x18\x01 \x03(\v2\x19.shar.ProcessHistoryEntryR\x05entry\"\x92\x01\n" +
+	"\x05entry\x18\x01 \x03(\v2\x19.shar.ProcessHistoryEntryR\x05entry\"\xb0\x01\n" +
 	"\x14GetFatalErrorRequest\x12\x16\n" +
 	"\x06wfName\x18\x01 \x01(\tR\x06wfName\x12\x12\n" +
 	"\x04wfId\x18\x02 \x01(\tR\x04wfId\x12 \n" +
 	"\vexecutionId\x18\x03 \x01(\tR\vexecutionId\x12,\n" +
-	"\x11processInstanceId\x18\x04 \x01(\tR\x11processInstanceId\"V\n" +
+	"\x11processInstanceId\x18\x04 \x01(\tR\x11processInstanceId\x12\x1c\n" +
+	"\tpartition\x18\x05 \x01(\tR\tpartition\"V\n" +
 	"\x1eGetServiceTaskRoutingIDRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vrequestedId\x18\x02 \x01(\tR\vrequestedId\"1\n" +

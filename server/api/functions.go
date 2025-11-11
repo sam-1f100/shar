@@ -435,7 +435,7 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
-	keyPrefixSegments := []string{req.WfName, req.WfId, req.ExecutionId, req.ProcessInstanceId}
+	keyPrefixSegments := []string{req.Partition, req.WfName, req.WfId, req.ExecutionId, req.ProcessInstanceId}
 	mappedKeyPrefixSegments := make([]string, 0, len(keyPrefixSegments))
 
 	for _, segment := range keyPrefixSegments {
@@ -451,6 +451,9 @@ func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
 
 func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalErrorRequest) <-chan data.Result[*model.FatalError] {
 	ret := make(chan data.Result[*model.FatalError])
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
 	go func() {
 		defer close(ret)
 		if err := validateGetFatalErrorRequest(req); err != nil {
