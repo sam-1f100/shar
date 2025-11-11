@@ -46,7 +46,7 @@ func TestMessaging(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "TestMessaging", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterMessageSender(ctx, "", "TestMessaging", "continueMessage", handlers.sendMessage)
+	err = cl.RegisterMessageSender(ctx, "TestMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
 	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
 	defer w.Close(t, "")
@@ -167,7 +167,7 @@ func TestMessageStartEvent(t *testing.T) {
 	// send message
 	msgVars := model.NewVars()
 	msgVars.SetInt64("customerID", 333)
-	err = cl.SendMessage(ctx, "", "startDemoMsg", "", msgVars)
+	err = cl.SendMessage(ctx, "startDemoMsg", "", msgVars)
 	require.NoError(t, err)
 
 	// listen for events from shar svr

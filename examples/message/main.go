@@ -54,7 +54,7 @@ func main() {
 		panic(fmt.Errorf("register service task function: %w", err))
 	}
 
-	if err := cl.RegisterMessageSender(ctx, "", "MessageDemo", "continueMessage", sendMessage); err != nil {
+	if err := cl.RegisterMessageSender(ctx, "MessageDemo", "continueMessage", sendMessage); err != nil {
 		panic(err)
 	}
 

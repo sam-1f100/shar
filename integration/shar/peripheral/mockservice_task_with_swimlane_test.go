@@ -41,7 +41,7 @@ func TestMockServiceTaskWithSwimlane(t *testing.T) {
 	w := tst.RegisterExecutionComplete(ctx, t, d.processEnd, watch.WithNamespace(ns), watch.WithProcessID("testSwimlaneProcess-0-0-5-process-2"))
 	defer w.Close(t, "")
 
-	err = cl.RegisterMessageSender(ctx, "", "swimlane_test", "continueMessage", d.sendMessage)
+	err = cl.RegisterMessageSender(ctx, "swimlane_test", "continueMessage", d.sendMessage)
 	require.NoError(t, err)
 
 	// Load BPMN workflow

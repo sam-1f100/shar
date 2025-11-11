@@ -48,7 +48,7 @@ func TestMessagingMultipleReceivers(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "TestMessaging", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterMessageSender(ctx, "", "TestMessaging", "continueMessage", handlers.sendMessage)
+	err = cl.RegisterMessageSender(ctx, "TestMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
 
 	// Listen for service tasks

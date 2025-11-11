@@ -51,7 +51,7 @@ func main() {
 
 	workflowName := "MessageManualDemo"
 
-	if err := cl.RegisterMessageSender(ctx, "", workflowName, "continueMessage", sendMessage); err != nil {
+	if err := cl.RegisterMessageSender(ctx, workflowName, "continueMessage", sendMessage); err != nil {
 		panic(fmt.Errorf("failed to register message sender:  %w", err))
 	}
 

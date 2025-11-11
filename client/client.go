@@ -125,7 +125,7 @@ type messageClient struct {
 
 // SendMessage sends a Workflow Message into the SHAR engine
 func (c *messageClient) SendMessage(ctx context.Context, name string, key any, vars model.Vars) error {
-	return c.cl.SendMessage(ctx, c.partition, name, key, vars)
+	return c.cl.SendMessageWithPartition(ctx, c.partition, name, key, vars)
 }
 
 func (c *messageClient) Headers(ctx context.Context) (map[string]string, error) {
@@ -417,11 +417,13 @@ func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, d
 }
 
 // RegisterMessageSender registers a function that requires support for sending Workflow Messages
-func (c *Client) RegisterMessageSender(ctx context.Context, partition string, workflowName string, messageName string, sender task2.SenderFn) error {
-	if partition == "" {
-		partition = constants.DEFAULT
-	}
+func (c *Client) RegisterMessageSender(ctx context.Context, workflowName string, messageName string, sender task2.SenderFn) error {
+	partition := constants.DEFAULT
+	return c.RegisterMessageSenderWithPartition(ctx, partition, workflowName, messageName, sender)
+}
 
+// RegisterMessageSenderWithPartition registers a function that requires support for sending Workflow Messages for the given partition name
+func (c *Client) RegisterMessageSenderWithPartition(ctx context.Context, partition string, workflowName string, messageName string, sender task2.SenderFn) error {
 	_, span := c.tracer.Start(ctx, "RegisterMessageSender")
 	defer span.End()
 	if _, ok := c.MsgSender[comm.MessageIdentifier(partition, workflowName, messageName)]; ok {
@@ -1108,10 +1110,13 @@ func (c *Client) GetProcessInstanceStatus(ctx context.Context, id string) ([]*mo
 }
 
 // SendMessage sends a Workflow Message to a specific workflow instance
-func (c *Client) SendMessage(ctx context.Context, partition string, messageName string, key any, mvars model.Vars) error {
-	if partition == "" {
-		partition = constants.DEFAULT
-	}
+func (c *Client) SendMessage(ctx context.Context, messageName string, key any, mvars model.Vars) error {
+	partition := constants.DEFAULT
+	return c.SendMessageWithPartition(ctx, partition, messageName, key, mvars)
+}
+
+// SendMessageWithPartition sends a Workflow Message to a specific workflow instance for a partition
+func (c *Client) SendMessageWithPartition(ctx context.Context, partition string, messageName string, key any, mvars model.Vars) error {
 	ctx, span := c.tracer.Start(ctx, "SendMessage")
 	defer span.End()
 	skey := fmt.Sprintf("%+v", key)

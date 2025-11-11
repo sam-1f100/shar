@@ -48,7 +48,7 @@ func TestConcurrentMessaging2(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "TestConcurrentMessaging", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	err = cl.RegisterMessageSender(ctx, "", "TestConcurrentMessaging", "continueMessage", handlers.sendMessage)
+	err = cl.RegisterMessageSender(ctx, "TestConcurrentMessaging", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
 	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
 	defer w.Close(t, "")

@@ -57,7 +57,7 @@ func TestMultiWorkflow(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "TestMultiWorkflow2", WorkflowBPMN: b2})
 	require.NoError(t, err)
 
-	err = cl.RegisterMessageSender(ctx, "", "TestMultiWorkflow1", "continueMessage", handlers.sendMessage)
+	err = cl.RegisterMessageSender(ctx, "TestMultiWorkflow1", "continueMessage", handlers.sendMessage)
 	require.NoError(t, err)
 
 	w := tst.RegisterExecutionComplete(ctx, t, handlers.processEnd, watch.WithNamespace(ns), watch.WithProcessID("Process_03llwnm"))
