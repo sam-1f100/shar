@@ -73,7 +73,7 @@ type Ops interface {
 	Heartbeat(ctx context.Context, req *model.HeartbeatRequest) error
 	Log(ctx context.Context, req *model.LogRequest) error
 	DeleteNamespace(ctx context.Context, ns string) error
-	ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]
+	ListExecutableProcesses(ctx context.Context, partition string) <-chan data.Result[*model.ListExecutableProcessesItem]
 	GetCompensationInputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error)
 	GetCompensationOutputVariables(ctx context.Context, processInstanceId string, trackingId string) ([]byte, error)
 	HandleWorkflowError(ctx context.Context, errorCode string, inVars []byte, state *model.WorkflowState, errorIfUnhandled bool, source model.WorkflowErrorSource) error
@@ -910,6 +910,9 @@ func (s *Operations) ListUserTasks(ctx context.Context, owner string, group stri
 // ListExecutions returns a list of running workflows and versions given a workflow Name
 func (s *Operations) ListExecutions(ctx context.Context, workflowName string, partition string) <-chan data.Result[*model.ListExecutionItem] {
 	ret := make(chan data.Result[*model.ListExecutionItem])
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
 	go func() {
 		defer close(ret)
 		log := logx.FromContext(ctx)
@@ -1478,8 +1481,11 @@ func (s *Operations) DeleteNamespace(ctx context.Context, ns string) error {
 // - errs: The channel for sending any errors that occur.
 //
 // Returns: Nothing. Errors are sent to the errs channel if encountered.
-func (s *Operations) ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem] {
+func (s *Operations) ListExecutableProcesses(ctx context.Context, partition string) <-chan data.Result[*model.ListExecutableProcessesItem] {
 	res := make(chan data.Result[*model.ListExecutableProcessesItem])
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
 	go func() {
 		defer close(res)
 		ns := subj.GetNS(ctx)
@@ -1488,13 +1494,13 @@ func (s *Operations) ListExecutableProcesses(ctx context.Context) <-chan data.Re
 			res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get KVs for ns %s: %w", ns, err)}
 			return
 		}
-		//TODO refactor to use .ListKeysFiltered() so that we can filter by partition suffix
-		wfVerKeys, err := nsKVs.WfVersion.Keys(ctx)
+		filteredKeysLister, err := nsKVs.WfVersion.ListKeysFiltered(ctx, partition+".>")
 		if err != nil {
 			res <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("get workflow keys: %w", err)}
 			return
 		}
-		for _, k := range wfVerKeys {
+
+		for k := range filteredKeysLister.Keys() {
 			wfv := &model.WorkflowVersions{}
 			if err := common.LoadObj(ctx, nsKVs.WfVersion, k, wfv); err != nil {
 				if errors2.Is(err, jetstream.ErrKeyNotFound) {

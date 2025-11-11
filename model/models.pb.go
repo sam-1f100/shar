@@ -1450,6 +1450,7 @@ func (*GetTaskSpecUsageResponse) Descriptor() ([]byte, []int) {
 
 type ListExecutableProcessesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Partition     string                 `protobuf:"bytes,1,opt,name=partition,proto3" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1482,6 +1483,13 @@ func (x *ListExecutableProcessesRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListExecutableProcessesRequest.ProtoReflect.Descriptor instead.
 func (*ListExecutableProcessesRequest) Descriptor() ([]byte, []int) {
 	return file_shar_workflow_models_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListExecutableProcessesRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type ListExecutableProcessesItem struct {
@@ -9923,8 +9931,9 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x17AbandonUserTaskResponse\"\x1d\n" +
 	"\x1bCompleteSendMessageResponse\"\"\n" +
 	" GetProcessInstanceStatusResponse\"\x1a\n" +
-	"\x18GetTaskSpecUsageResponse\" \n" +
-	"\x1eListExecutableProcessesRequest\"\x9d\x01\n" +
+	"\x18GetTaskSpecUsageResponse\">\n" +
+	"\x1eListExecutableProcessesRequest\x12\x1c\n" +
+	"\tpartition\x18\x01 \x01(\tR\tpartition\"\x9d\x01\n" +
 	"\x1bListExecutableProcessesItem\x12\x1c\n" +
 	"\tprocessId\x18\x01 \x01(\tR\tprocessId\x12\"\n" +
 	"\fworkflowName\x18\x02 \x01(\tR\fworkflowName\x12<\n" +

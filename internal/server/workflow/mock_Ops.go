@@ -1573,17 +1573,17 @@ func (_c *MockOps_LaunchWithParent_Call) RunAndReturn(run func(context.Context, 
 	return _c
 }
 
-// ListExecutableProcesses provides a mock function with given fields: ctx
-func (_m *MockOps) ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem] {
-	ret := _m.Called(ctx)
+// ListExecutableProcesses provides a mock function with given fields: ctx, partition
+func (_m *MockOps) ListExecutableProcesses(ctx context.Context, partition string) <-chan data.Result[*model.ListExecutableProcessesItem] {
+	ret := _m.Called(ctx, partition)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListExecutableProcesses")
 	}
 
 	var r0 <-chan data.Result[*model.ListExecutableProcessesItem]
-	if rf, ok := ret.Get(0).(func(context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]); ok {
-		r0 = rf(ctx)
+	if rf, ok := ret.Get(0).(func(context.Context, string) <-chan data.Result[*model.ListExecutableProcessesItem]); ok {
+		r0 = rf(ctx, partition)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(<-chan data.Result[*model.ListExecutableProcessesItem])
@@ -1600,13 +1600,14 @@ type MockOps_ListExecutableProcesses_Call struct {
 
 // ListExecutableProcesses is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockOps_Expecter) ListExecutableProcesses(ctx interface{}) *MockOps_ListExecutableProcesses_Call {
-	return &MockOps_ListExecutableProcesses_Call{Call: _e.mock.On("ListExecutableProcesses", ctx)}
+//   - partition string
+func (_e *MockOps_Expecter) ListExecutableProcesses(ctx interface{}, partition interface{}) *MockOps_ListExecutableProcesses_Call {
+	return &MockOps_ListExecutableProcesses_Call{Call: _e.mock.On("ListExecutableProcesses", ctx, partition)}
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) Run(run func(ctx context.Context)) *MockOps_ListExecutableProcesses_Call {
+func (_c *MockOps_ListExecutableProcesses_Call) Run(run func(ctx context.Context, partition string)) *MockOps_ListExecutableProcesses_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context))
+		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
@@ -1616,7 +1617,7 @@ func (_c *MockOps_ListExecutableProcesses_Call) Return(_a0 <-chan data.Result[*m
 	return _c
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) RunAndReturn(run func(context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]) *MockOps_ListExecutableProcesses_Call {
+func (_c *MockOps_ListExecutableProcesses_Call) RunAndReturn(run func(context.Context, string) <-chan data.Result[*model.ListExecutableProcessesItem]) *MockOps_ListExecutableProcesses_Call {
 	_c.Call.Return(run)
 	return _c
 }

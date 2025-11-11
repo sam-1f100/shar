@@ -133,7 +133,7 @@ message GetTaskSpecUsageResponse {
 }
 
 message ListExecutableProcessesRequest{
-
+  string partition = 1;
 }
 message ListExecutableProcessesItem{
   string processId = 1;

@@ -1307,6 +1307,9 @@ func (c *Client) ListTaskSpecs(ctx context.Context, includeDeprecated bool) ([]*
 func (c *Client) ResolveWorkflow(ctx context.Context, workflow *model.Workflow) (*model.Workflow, error) {
 	ctx, span := c.tracer.Start(ctx, "ResolveWorkflow")
 	defer span.End()
+	if workflow.Partition == "" {
+		workflow.Partition = constants.DEFAULT
+	}
 	req := &model.ResolveWorkflowRequest{
 		Workflow: workflow,
 	}

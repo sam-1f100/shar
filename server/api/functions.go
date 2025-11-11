@@ -131,7 +131,7 @@ func (s *Endpoints) listExecutableProcesses(ctx context.Context, req *model.List
 			ret <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
 			return
 		}
-		procs := s.operations.ListExecutableProcesses(ctx)
+		procs := s.operations.ListExecutableProcesses(ctx, req.Partition)
 		for p := range procs {
 			if p.Err != nil {
 				ret <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("list executable processes: %w", p.Err)}
@@ -659,6 +659,9 @@ func (s *Endpoints) log(ctx context.Context, req *model.LogRequest) (*model.LogR
 
 func (s *Endpoints) resolveWorkflow(ctx context.Context, req *model.ResolveWorkflowRequest) (*model.ResolveWorkflowResponse, error) {
 	wf := req.Workflow
+	if wf.Partition == "" {
+		wf.Partition = constants.DEFAULT
+	}
 	if err := s.operations.ProcessTasks(ctx, wf, workflow.NoOpWorkFlowProcessMappingFn); err != nil {
 		return nil, fmt.Errorf("resolveWorkflow: %w", err)
 	}
