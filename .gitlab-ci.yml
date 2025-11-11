@@ -129,7 +129,7 @@ tag_stage:
 package_container_stage:
   # Ref: https://www.docker.com/blog/multi-arch-build-what-about-gitlab-ci/
   #  can update from this image to get later buildx version if test works;
-  image: jdrouet/docker-with-buildx:stable
+  image: registry.gitlab.com/shar-workflow/docker-with-buildx/docker-with-buildx:1.0.2
   stage: package
   services:
     - docker:dind
