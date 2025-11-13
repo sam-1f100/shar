@@ -22,17 +22,18 @@ type Engine interface {
 	Validate(ctx context.Context, exp string, allowLiterals bool) bool
 }
 
-func EngineFromURI(ctx context.Context, uri string, defaultEng Engine) (Engine, error) {
+// EngineFromURI returns an expression engine implementation based on the given URI.
+func EngineFromURI(ctx context.Context, uri string, defaultEng Engine) (Engine, error) { //nolint:ireturn
 	switch uri {
 	case "https://expr-lang.org":
 		return &ExprEngine{}, nil
 	case "":
 		if defaultEng == nil {
-			return nil, errors.New("no expression language specified and no default available")
+			return nil, fmt.Errorf("expression from URI: %w", errors.New("no expression language specified and no default available"))
 		}
 		return defaultEng, nil
 	default:
-		return nil, errors.New("unsupported expression language")
+		return nil, fmt.Errorf("expression from URI: %w", errors.New("unsupported expression language"))
 	}
 }
 

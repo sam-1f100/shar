@@ -70,6 +70,7 @@ func (e *ExprEngine) GetVariables(ctx context.Context, exp string) ([]Variable, 
 	return g.v, nil
 }
 
+// Validate an expression for syntax errors.
 func (e *ExprEngine) Validate(_ context.Context, exp string, allowLiterals bool) bool {
 	exp = strings.TrimSpace(exp)
 	if len(exp) == 0 {
@@ -81,10 +82,7 @@ func (e *ExprEngine) Validate(_ context.Context, exp string, allowLiterals bool)
 		return allowLiterals
 	}
 	_, err := expr.Compile(exp)
-	if err != nil {
-		return false
-	}
-	return true
+	return err == nil
 }
 
 type exprVariableWalker struct {
