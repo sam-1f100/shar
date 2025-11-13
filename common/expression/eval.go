@@ -2,7 +2,9 @@ package expression
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
 	"gitlab.com/shar-workflow/shar/common/logx"
 )
 
@@ -17,6 +19,21 @@ type Engine interface {
 	Eval(ctx context.Context, expr string, vars map[string]interface{}) (interface{}, error)
 	// GetVariables returns a list of variables mentioned in an expression
 	GetVariables(ctx context.Context, expr string) ([]Variable, error)
+	Validate(ctx context.Context, exp string, allowLiterals bool) bool
+}
+
+func EngineFromURI(ctx context.Context, uri string, defaultEng Engine) (Engine, error) {
+	switch uri {
+	case "https://expr-lang.org":
+		return &ExprEngine{}, nil
+	case "":
+		if defaultEng == nil {
+			return nil, errors.New("no expression language specified and no default available")
+		}
+		return defaultEng, nil
+	default:
+		return nil, errors.New("unsupported expression language")
+	}
 }
 
 // Eval evaluates an expression given a set of variables and returns a generic type.

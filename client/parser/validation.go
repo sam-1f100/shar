@@ -55,6 +55,11 @@ func validModel(ctx context.Context, workflow *model.Workflow) error {
 			return fmt.Errorf("invalid message name: %w", err)
 		}
 	}
+
+	if err := validateExpressions(ctx, workflow); err != nil {
+		return fmt.Errorf("validate expressions: %w", err)
+	}
+
 	return nil
 }
 

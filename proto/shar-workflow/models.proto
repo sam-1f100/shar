@@ -164,6 +164,7 @@ message Workflow {
   Collaboration collaboration = 6; // Collaboration between processes.
   map<string, MessageReceivers> messageReceivers = 7; //MessageReceivers are the activity ids that receive a given message.
   bytes autoLaunchHeaders = 8; // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
+  string expressionLanguage = 9; // ExpressionLanguage defines the default expression language for this workflow.
 }
 
 message MessageReceivers {

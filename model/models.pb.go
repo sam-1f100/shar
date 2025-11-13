@@ -1670,17 +1670,18 @@ func (*HeartbeatResponse) Descriptor() ([]byte, []int) {
 
 // Workflow describes a number of processes that interact together.  It also contains all messages and errors used by the processes.
 type Workflow struct {
-	state             protoimpl.MessageState       `protogen:"open.v1"`
-	Name              string                       `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                                                                                   // Name defines the common name that describes the workflow.
-	Process           map[string]*Process          `protobuf:"bytes,2,rep,name=process,proto3" json:"process,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`                   // Process is a map of process names to workflow state machines.
-	Messages          []*Element                   `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`                                                                                           // Messages define the messages that can be sent by the workflow.
-	Errors            []*Error                     `protobuf:"bytes,4,rep,name=errors,proto3" json:"errors,omitempty"`                                                                                               // Errors define the errors used by the workflow.
-	GzipSource        []byte                       `protobuf:"bytes,5,opt,name=gzipSource,proto3" json:"gzipSource,omitempty"`                                                                                       // Source for round tripping.
-	Collaboration     *Collaboration               `protobuf:"bytes,6,opt,name=collaboration,proto3" json:"collaboration,omitempty"`                                                                                 // Collaboration between processes.
-	MessageReceivers  map[string]*MessageReceivers `protobuf:"bytes,7,rep,name=messageReceivers,proto3" json:"messageReceivers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` //MessageReceivers are the activity ids that receive a given message.
-	AutoLaunchHeaders []byte                       `protobuf:"bytes,8,opt,name=autoLaunchHeaders,proto3" json:"autoLaunchHeaders,omitempty"`                                                                         // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state              protoimpl.MessageState       `protogen:"open.v1"`
+	Name               string                       `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                                                                                   // Name defines the common name that describes the workflow.
+	Process            map[string]*Process          `protobuf:"bytes,2,rep,name=process,proto3" json:"process,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`                   // Process is a map of process names to workflow state machines.
+	Messages           []*Element                   `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`                                                                                           // Messages define the messages that can be sent by the workflow.
+	Errors             []*Error                     `protobuf:"bytes,4,rep,name=errors,proto3" json:"errors,omitempty"`                                                                                               // Errors define the errors used by the workflow.
+	GzipSource         []byte                       `protobuf:"bytes,5,opt,name=gzipSource,proto3" json:"gzipSource,omitempty"`                                                                                       // Source for round tripping.
+	Collaboration      *Collaboration               `protobuf:"bytes,6,opt,name=collaboration,proto3" json:"collaboration,omitempty"`                                                                                 // Collaboration between processes.
+	MessageReceivers   map[string]*MessageReceivers `protobuf:"bytes,7,rep,name=messageReceivers,proto3" json:"messageReceivers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` //MessageReceivers are the activity ids that receive a given message.
+	AutoLaunchHeaders  []byte                       `protobuf:"bytes,8,opt,name=autoLaunchHeaders,proto3" json:"autoLaunchHeaders,omitempty"`                                                                         // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
+	ExpressionLanguage string                       `protobuf:"bytes,9,opt,name=expressionLanguage,proto3" json:"expressionLanguage,omitempty"`                                                                       // ExpressionLanguage defines the default expression language for this workflow.
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Workflow) Reset() {
@@ -1767,6 +1768,13 @@ func (x *Workflow) GetAutoLaunchHeaders() []byte {
 		return x.AutoLaunchHeaders
 	}
 	return nil
+}
+
+func (x *Workflow) GetExpressionLanguage() string {
+	if x != nil {
+		return x.ExpressionLanguage
+	}
+	return ""
 }
 
 type MessageReceivers struct {
@@ -10069,7 +10077,7 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
 	"\x04time\x18\x03 \x01(\x03R\x04time\"\x13\n" +
-	"\x11HeartbeatResponse\"\xa8\x04\n" +
+	"\x11HeartbeatResponse\"\xd8\x04\n" +
 	"\bWorkflow\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\aprocess\x18\x02 \x03(\v2\x1b.shar.Workflow.ProcessEntryR\aprocess\x12)\n" +
@@ -10080,7 +10088,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"gzipSource\x129\n" +
 	"\rcollaboration\x18\x06 \x01(\v2\x13.shar.CollaborationR\rcollaboration\x12P\n" +
 	"\x10messageReceivers\x18\a \x03(\v2$.shar.Workflow.MessageReceiversEntryR\x10messageReceivers\x12,\n" +
-	"\x11autoLaunchHeaders\x18\b \x01(\fR\x11autoLaunchHeaders\x1aI\n" +
+	"\x11autoLaunchHeaders\x18\b \x01(\fR\x11autoLaunchHeaders\x12.\n" +
+	"\x12expressionLanguage\x18\t \x01(\tR\x12expressionLanguage\x1aI\n" +
 	"\fProcessEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12#\n" +
 	"\x05value\x18\x02 \x01(\v2\r.shar.ProcessR\x05value:\x028\x01\x1a[\n" +
