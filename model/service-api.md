@@ -336,7 +336,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | id | string |  |   |
-| version | int32 |  |   |
+| version | string |  |   |
 ### SendMessageRequest
 
 | name | type | description | validation |

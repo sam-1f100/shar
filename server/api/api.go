@@ -83,6 +83,7 @@ func (s *Endpoints) StartListening() error {
 	RegisterEndpointStreamingFn(s.Listener, "APIListExecutableProcess", messages.APIListExecutableProcess, func() *model.ListExecutableProcessesRequest { return &model.ListExecutableProcessesRequest{} }, s.listExecutableProcesses)
 	RegisterEndpointStreamingFn(s.Listener, "APIGetFatalErrors", messages.APIGetFatalErrors, func() *model.GetFatalErrorRequest { return &model.GetFatalErrorRequest{} }, s.getFatalErrors)
 	RegisterEndpointStreamingFn(s.Listener, "APIListUserTasks", messages.APIListUserTasks, func() *model.ListUserTasksRequest { return &model.ListUserTasksRequest{} }, s.listUserTasks)
+	RegisterEndpointStreamingFn(s.Listener, "APIListNamespaces", messages.APIListNamespaces, func() *model.ListNamespacesRequest { return &model.ListNamespacesRequest{} }, s.listNamespaces)
 
 	err := s.Listener.StartListening()
 	if err != nil {
