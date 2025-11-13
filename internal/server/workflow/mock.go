@@ -239,7 +239,7 @@ func (s *Engine) mockServiceFunction(ctx context.Context, client task.JobClient,
 		}
 		if b := ts.Behaviour.MockBehaviour.FatalErrorExpr; b != "" {
 			if fatalError, err = expression.Eval[bool](ctx, s.exprEngine, b, vars.Vals); err != nil {
-				return newVars, &errors.ErrWorkflowFatal{Err: fmt.Errorf("evaluate mock fatal error expression: %w", err)}
+				return newVars, fmt.Errorf("evaluate mock fatal error expression: %w", err)
 			}
 		}
 
