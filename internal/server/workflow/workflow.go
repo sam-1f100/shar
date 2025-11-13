@@ -162,13 +162,16 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 	}
 	wf.Partition = partition
 
-	err := wfo.validateUniqueProcessIdFor(ctx, partition, wf)
+	depends, err := wfo.snapshotDependencies(ctx, wf)
 	if err != nil {
-		return "", fmt.Errorf("process ids are not unique: %w", err)
+		return "", fmt.Errorf("snapshot depencencies: %w", err)
 	}
 
-	err = wfo.validateUniqueMessageNames(ctx, partition, wf)
-	if err != nil {
+	if err := wfo.validateUniqueProcessIdFor(ctx, partition, wf); err != nil {
+		return "", fmt.Errorf("process names are not unique: %w", err)
+	}
+
+	if err := wfo.validateUniqueMessageNames(ctx, partition, wf); err != nil {
 		return "", fmt.Errorf("message names are not globally unique: %w", err)
 	}
 
@@ -181,13 +184,21 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
+	//TODO this creates a potential problem where we are mapping a processid to a workflowname+wfId
+	//we always create the wfID here even though we may be saving a wf that already exists AND HAS NOT CHANGED.
+	//ie we lose the  hash checking logic and conditional wdID creation/assignment logic that happens when we
+	//update WfVersion kv below...
+	//we might need to move the calling of createWorkflowProcessMappingFn to within the update of WfVersion
+
+	wfID := ksuid.New().String()
 	partitionedWorkflowName := joinWithDot([]string{partition, wf.Name})
 	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, process *model.Process) (uint64, error) {
-		ret, err := nsKVs.WfProcess.Put(ctx, joinWithDot([]string{partition, process.Id}), []byte(partitionedWorkflowName))
+		wp := &model.WorkflowProcess{Name: partitionedWorkflowName}
+		err := common.SaveObj(ctx, nsKVs.WfProcess, joinWithDot([]string{partition, process.Id}), wp)
 		if err != nil {
 			return 0, fmt.Errorf("store the workflow process mapping: %w", err)
 		}
-		return ret, nil
+		return 0, nil
 	}
 
 	err3 := wfo.ProcessTasks(ctx, wf, createWorkflowProcessMappingFn)
@@ -201,7 +212,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 		return "", fmt.Errorf("store workflow failed to get the workflow hash: %w", err2)
 	}
 
-	wfID := ksuid.New().String()
+	//wfID := ksuid.New().String()
 	var newWf bool
 	log := logx.FromContext(ctx)
 	if err := common.UpdateObj(ctx, nsKVs.WfVersion, partitionedWorkflowName, &model.WorkflowVersions{}, func(wfVers *model.WorkflowVersions) (*model.WorkflowVersions, error) {
@@ -233,6 +244,10 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 
 	if err := wfo.ensureMessageBuckets(ctx, partition, wf); err != nil {
 		return "", fmt.Errorf("create workflow message buckets: %w", err)
+	}
+
+	if err := wfo.storeDependencies(ctx, wfID, depends); err != nil {
+		return "", fmt.Errorf("store dependencies: %w", err)
 	}
 
 	for _, pr := range wf.Process {
@@ -283,11 +298,12 @@ func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, p
 
 	existingProcessWorkflowNames := make(map[string]string)
 	for processId := range wf.Process {
-		workFlowName, err := nsKVs.WfProcess.Get(ctx, joinWithDot([]string{partition, processId}))
+		wfp := &model.WorkflowProcess{}
+		err := common.LoadObj(ctx, nsKVs.WfProcess, joinWithDot([]string{partition, processId}), wfp)
 		if errors2.Is(err, jetstream.ErrKeyNotFound) {
 			continue
 		}
-		partitionedWfName := string(workFlowName.Value())
+		partitionedWfName := wfp.Name
 		if partitionedWfName != joinWithDot([]string{partition, wf.Name}) {
 			existingProcessWorkflowNames[processId] = partitionedWfName
 		}
@@ -519,5 +535,54 @@ func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName 
 		return fmt.Errorf("set makeExecutable %t: %w", isExecutionDisabled, err)
 	}
 
+	return nil
+}
+
+func (wfo *WorkflowOperations) snapshotDependencies(ctx context.Context, wf *model.Workflow) ([]string, error) {
+	depends := make([]string, 0)
+	for _, p := range wf.Process {
+		for _, elem := range p.Elements {
+			if elem.Type == element.CallActivity {
+				v, err := wfo.getLatestWorkflowVersionIDByProcess(ctx, wf.Partition, elem.Execute)
+				if err != nil {
+					return nil, fmt.Errorf("get latest version id for %s: %w", elem.Execute, err)
+				}
+				elem.Version = &v
+				depends = append(depends, v)
+			}
+		}
+	}
+	return depends, nil
+}
+
+func (wfo *WorkflowOperations) getLatestWorkflowVersionIDByProcess(ctx context.Context, partition string, processId string) (string, error) {
+	ns := subj.GetNS(ctx)
+	kvs, err := wfo.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return "", fmt.Errorf("get kvs: %w", err)
+	}
+	pr := &model.WorkflowProcess{}
+	if err := common.LoadObj(ctx, kvs.WfProcess, joinWithDot([]string{partition, processId}), pr); err != nil {
+		return "", fmt.Errorf("get process workflow for %s: %w", processId, err)
+	}
+	wfVersion := &model.WorkflowVersions{}
+	err = common.LoadObj(ctx, kvs.WfVersion, pr.Name, wfVersion)
+	if err != nil {
+		return "", fmt.Errorf("get workflow versions: %w", err)
+	}
+	return wfVersion.Version[len(wfVersion.Version)-1].Id, nil
+}
+
+func (wfo *WorkflowOperations) storeDependencies(ctx context.Context, wfID string, depends []string) error {
+	ns := subj.GetNS(ctx)
+	kvs, err := wfo.natsService.KvsFor(ctx, ns)
+	if err != nil {
+		return fmt.Errorf("get kvs: %w", err)
+	}
+	for _, d := range depends {
+		if err := common.Save(ctx, kvs.WfDepends, d+"."+wfID, []byte{}); err != nil {
+			return fmt.Errorf("store dependencies: %w", err)
+		}
+	}
 	return nil
 }

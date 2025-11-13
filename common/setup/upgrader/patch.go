@@ -3,13 +3,14 @@ package upgrader
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/go-version"
-	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/common"
 	"log/slog"
 	"reflect"
 	"runtime"
 	"strings"
+
+	"github.com/hashicorp/go-version"
+	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/shar-workflow/shar/common"
 )
 
 type patch func(ctx context.Context, nc common.NatsConn, js jetstream.JetStream) error
@@ -21,7 +22,7 @@ and then include the function in the list below.
 Always add the latest version at the bottom of the list.
 */
 var list = []patch{
-	v1_1_503,
+	v1_1_1977,
 }
 
 var nver int
@@ -30,7 +31,7 @@ var versions = make([]*version.Version, 0, len(list))
 func init() {
 	for _, i := range list {
 		f := runtime.FuncForPC(reflect.ValueOf(i).Pointer()).Name()
-		v := strings.Replace(f[strings.LastIndex(f, ".")+1:], "_", ".", -1)
+		v := strings.ReplaceAll(f[strings.LastIndex(f, ".")+1:], "_", ".")
 		ver, err := version.NewVersion(v)
 		if err != nil {
 			panic(fmt.Errorf("broken version descriptor %s: %w", v, err))
@@ -72,7 +73,7 @@ func Patch(ctx context.Context, fromVersion string, n common.NatsConn, j jetstre
 	}
 	for _, i := range list {
 		fname := runtime.FuncForPC(reflect.ValueOf(i).Pointer()).Name()
-		v := strings.Replace(fname[strings.LastIndex(fname, ".")+1:], "_", ".", -1)
+		v := strings.ReplaceAll(fname[strings.LastIndex(fname, ".")+1:], "_", ".")
 		v2, err := version.NewVersion(v)
 		if err != nil {
 			return fmt.Errorf("reading patch version from '%s': %w", fromVersion, err)

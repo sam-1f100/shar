@@ -159,6 +159,9 @@ func (s *Engine) StartProcessing(ctx context.Context) error {
 	if err := s.processMockServices(ctx); err != nil {
 		return fmt.Errorf("start mock services handler: %w", err)
 	}
+	if err := s.processDeleteWorkflowVersions(ctx); err != nil {
+		return fmt.Errorf("start delete workflow versions handler: %w", err)
+	}
 	return nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -254,7 +255,7 @@ func (s *Endpoints) getCompensationOutputVariables(ctx context.Context, req *mod
 func (s *Endpoints) storeWorkflow(ctx context.Context, wfReq *model.StoreWorkflowRequest) (*model.StoreWorkflowResponse, error) {
 	ctx, err2 := s.auth.authForNamedWorkflow(ctx, wfReq.Workflow.Name)
 	if err2 != nil {
-		return nil, fmt.Errorf("authorize complete user task: %w", err2)
+		return nil, fmt.Errorf("authorize store workflow: %w", err2)
 	}
 	res, err := s.workflowOperations.LoadWorkflow(ctx, wfReq.Partition, wfReq.Workflow)
 	if err != nil {
@@ -266,7 +267,7 @@ func (s *Endpoints) storeWorkflow(ctx context.Context, wfReq *model.StoreWorkflo
 func (s *Endpoints) launchProcess(ctx context.Context, req *model.LaunchWorkflowRequest) (*model.LaunchWorkflowResponse, error) {
 	ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.ProcessId)
 	if err2 != nil {
-		return nil, fmt.Errorf("authorize complete user task: %w", err2)
+		return nil, fmt.Errorf("authorize launch process: %w", err2)
 	}
 	executionID, wfID, err := s.operations.Launch(ctx, req.Partition, req.ProcessId, req.Vars, req.Headers)
 	if err != nil {
@@ -549,7 +550,10 @@ func (s *Endpoints) versionInfo(ctx context.Context, req *model.GetVersionInfoRe
 	ret := &model.GetVersionInfoResponse{
 		ServerVersion:        version2.Version,
 		MinCompatibleVersion: ver.String(),
+		NatsServerVersion:    version2.NatsServerVersion,
+		NatsClientVersion:    version2.NatsGoVersion,
 		Connect:              ok,
+		GoVersion:            runtime.Version(),
 	}
 	return ret, nil
 }
@@ -741,7 +745,7 @@ func (s *Endpoints) pauseServiceTask(ctx context.Context, req *model.PauseServic
 func (s *Endpoints) resumeServiceTask(ctx context.Context, req *model.ResumeServiceTaskRequest) (*model.ResumeServiceTaskResponse, error) {
 	authCtx, err := s.auth.authForNonWorkflow(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed auth: %w", err)
+		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
 	err = s.operations.ResumeServiceTask(authCtx, req.Uid)
@@ -767,4 +771,22 @@ func (s *Endpoints) ensureTaskSubject(ctx context.Context, req *model.EnsureTask
 		return nil, fmt.Errorf("get service task consumer: %w", err)
 	}
 	return &model.EnsureTaskSubjectResponse{Durable: durable, Subject: subject}, nil
+}
+
+func (s *Endpoints) pruneWorkflowVersions(ctx context.Context, req *model.PruneWorkflowVersionsRequest) (*model.PruneWorkflowVersionsResponse, error) {
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
+
+	authCtx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+	if err != nil {
+		return nil, fmt.Errorf("failed auth: %w", err)
+	}
+	vers, err := s.operations.PruneWorkflow(authCtx, req.WorkflowName, req.Partition)
+	if err != nil {
+		return nil, fmt.Errorf("prune workflow: %w", err)
+	}
+	return &model.PruneWorkflowVersionsResponse{
+		WorkflowVersion: vers,
+	}, nil
 }

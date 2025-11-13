@@ -42,5 +42,5 @@ func TestProcessPersistenceNonUniqueName(t *testing.T) {
 
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowSameProcessIdTest", WorkflowBPMN: pb})
 	require.Error(t, err)
-	require.ErrorContains(t, err, "[process: SimpleProcess, workflow: default.SimpleWorkflowTest]")
+	require.ErrorContains(t, err, "process names are not unique")
 }

@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gitlab.com/shar-workflow/shar/common/expression"
 	"iter"
 	"strings"
+
+	"gitlab.com/shar-workflow/shar/common/expression"
 )
 
 // Vars is a map of variables. The variables must be primitive go types.
@@ -59,11 +60,12 @@ type PERMISSABLETYPES interface {
 func SetJson(key string, jsonStr string, vals map[string]any) error {
 	var complex any
 	trimmedJson := strings.TrimSpace(jsonStr)
-	if trimmedJson[0:1] == "{" {
+	switch trimmedJson[0:1] {
+	case "{":
 		complex = map[string]any{}
-	} else if trimmedJson[0:1] == "[" {
+	case "[":
 		complex = []any{}
-	} else {
+	default:
 		return fmt.Errorf("json string var is niether an object or an array")
 	}
 

@@ -220,6 +220,10 @@ message WorkflowVersion {
   int32 number = 3; // Number - the version number of the workflow
 }
 
+message WorkflowProcess {
+  string Name = 1;
+}
+
 message CallBehavior {
   bool sendAllParentVariables = 1; // SendAllParentVariables specifies that parent variables should be sent as-is.
   bool returnAllChildVariables = 2; // ReturnAllChildVariables specifies that child variables should be returned as-is.
@@ -720,6 +724,9 @@ message GetVersionInfoRequest {
 message GetVersionInfoResponse {
   string serverVersion = 1;
   string minCompatibleVersion = 2;
+  string natsServerVersion = 4;
+  string natsClientVersion = 5;
+  string goVersion = 6;
   bool connect = 3;
 }
 
@@ -739,6 +746,15 @@ message ResolveWorkflowResponse {
   Workflow workflow = 1;
 }
 
+message PruneWorkflowVersionsRequest {
+  string workflowName =1;
+  string Partition = 2;
+}
+
+message PruneWorkflowVersionsResponse {
+  repeated string workflowVersion =1;
+}
+
 message WorkflowStats {
   int64 Workflows = 1;
   int64 InstancesStarted = 2;
@@ -756,6 +772,11 @@ message TelemetryLogEntry {
   string message = 3;
   int32 code = 4;
   map<string, string> attributes = 5;
+}
+
+message SystemDeleteWorkflowVersions {
+  string name = 1;
+  repeated string versions = 2;
 }
 
 enum LogSource {

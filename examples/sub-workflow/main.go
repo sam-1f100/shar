@@ -14,8 +14,6 @@ import (
 	"gitlab.com/shar-workflow/shar/model"
 )
 
-var finished = make(chan struct{})
-
 func main() {
 	// Create a starting context
 	ctx := context.Background()
@@ -80,7 +78,7 @@ func afterCallingSubProcess(_ context.Context, _ task.JobClient, vars model.Vars
 func duringSubProcess(_ context.Context, _ task.JobClient, vars model.Vars) (model.Vars, error) {
 	z, err := vars.GetInt64("z")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get int64: %w", err)
 	}
 	retVars := model.NewVars()
 	retVars.SetInt64("z", z+41)
@@ -91,9 +89,4 @@ func beforeCallingSubProcess(_ context.Context, _ task.JobClient, _ model.Vars) 
 	retVars := model.NewVars()
 	retVars.SetInt64("x", 1)
 	return retVars, nil
-}
-
-func processEnd(state *model.WorkflowState, vars model.Vars) error {
-	finished <- struct{}{}
-	return nil
 }

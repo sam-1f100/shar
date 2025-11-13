@@ -4,4 +4,4 @@ package version
 // During development this should be set to the minimum compatible version.
 //
 //goland:noinspection GoUnnecessarilyExportedIdentifiers
-var Version = "v1.1.670"
+var Version = "v1.1.1977"

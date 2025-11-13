@@ -1223,7 +1223,7 @@ func (c *Client) GetJob(ctx context.Context, id string) (*model.WorkflowState, e
 	return res.Job, nil
 }
 
-// GetServerVersion returns the current server version
+// GetServerVersion returns the current server version, erroring if it is not compatible.
 func (c *Client) GetServerVersion(ctx context.Context) (*version.Version, error) {
 	ctx, span := c.tracer.Start(ctx, "GetServerVersion")
 	defer span.End()
@@ -1258,6 +1258,21 @@ func (c *Client) GetServerVersion(ctx context.Context) (*version.Version, error)
 	return sv, nil
 }
 
+// GetServerVersionInfo returns the current server version information.
+func (c *Client) GetServerVersionInfo(ctx context.Context) (*model.GetVersionInfoResponse, error) {
+	ctx, span := c.tracer.Start(ctx, "GetServerVersionInfo")
+	defer span.End()
+	req := &model.GetVersionInfoRequest{
+		ClientVersion:     c.version.String(),
+		CompatibleVersion: c.ExpectedCompatibleServerVersion.String(),
+	}
+	res := &model.GetVersionInfoResponse{}
+	ctx = c.setNS(ctx, c.ns)
+	if err := api2.Call(ctx, c.con, messages.APIGetVersionInfo, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
+		return nil, fmt.Errorf("get server version info: %w", err)
+	}
+	return res, nil
+}
 func (c *Client) registerServiceTask(ctx context.Context, spec *model.TaskSpec) (string, error) {
 	req := &model.RegisterTaskRequest{
 		Spec: spec,
@@ -1572,6 +1587,25 @@ func (c *Client) ResumeServiceTask(ctx context.Context, uid string) error {
 		return c.clientErr(ctx, err)
 	}
 	return nil
+}
+
+// PruneWorkflowVersions deletes inactive workflow versions
+func (c *Client) PruneWorkflowVersions(ctx context.Context, workflowName string) ([]string, error) {
+	partition := constants.DEFAULT
+	return c.PruneWorkflowVersionsForPartition(ctx, workflowName, partition)
+}
+
+// PruneWorkflowVersionsForPartition deletes inactive workflow versions for a particular partition
+func (c *Client) PruneWorkflowVersionsForPartition(ctx context.Context, workflowName string, partition string) ([]string, error) {
+	ctx, span := c.tracer.Start(ctx, "PruneWorkflowVersions")
+	defer span.End()
+	req := &model.PruneWorkflowVersionsRequest{WorkflowName: workflowName, Partition: partition}
+	res := &model.PruneWorkflowVersionsResponse{}
+	ctx = subj.SetNS(ctx, c.ns)
+	if err := api2.Call(ctx, c.txCon, messages.APIPruneWorkflowVersions, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
+		return nil, c.clientErr(ctx, err)
+	}
+	return res.WorkflowVersion, nil
 }
 
 func (c *Client) namespaceProxy(ctx context.Context, msg jetstream.Msg) (context.Context, error) {

@@ -5,6 +5,7 @@ import (
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow/get"
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow/getversions"
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow/list"
+	"gitlab.com/shar-workflow/shar/cli/commands/workflow/prune"
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow/start"
 )
 
@@ -20,4 +21,5 @@ func init() {
 	Cmd.AddCommand(list.Cmd)
 	Cmd.AddCommand(get.Cmd)
 	Cmd.AddCommand(getversions.Cmd)
+	Cmd.AddCommand(prune.Cmd)
 }

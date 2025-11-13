@@ -54,7 +54,7 @@ include:
   - template: Jobs/Container-Scanning.gitlab-ci.yml
 
 build_stage:
-  image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.19
+  image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.22
   stage: build
   rules:
     - if: "$CI_COMMIT_TAG"
@@ -67,6 +67,13 @@ build_stage:
     - echo "package version" > common/version/version.go
     - echo "" >> common/version/version.go
     - echo "const Version = \"$tag\"" >> common/version/version.go
+    - ver1=$(grep 'nats-io/nats-server/v2' go.mod | awk -F ' ' '{print $2}')
+    - ver2=$(grep 'nats-io/nats.go' go.mod | awk -F ' ' '{print $2}')
+    - ver3=$(go version | awk -F ' ' '{print $3,$4}')
+    - echo "package version" > common/version/nversion.go
+    - echo "" >> common/version/nversion.go
+    - echo "const NatsServerVersion = \"$ver1\"" >> common/version/nversion.go
+    - echo "const NatsGoVersion = \"$ver2\"" >> common/version/nversion.go
     - make configure
     - make
   artifacts:
@@ -75,7 +82,7 @@ build_stage:
 test_stage:
   tags:
     - saas-linux-medium-amd64
-  image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.19
+  image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.22
   stage: test
   rules:
     - if: "$CI_COMMIT_TAG"
@@ -122,7 +129,7 @@ tag_stage:
 package_container_stage:
   # Ref: https://www.docker.com/blog/multi-arch-build-what-about-gitlab-ci/
   #  can update from this image to get later buildx version if test works;
-  image: jdrouet/docker-with-buildx:stable
+  image: registry.gitlab.com/shar-workflow/docker-with-buildx/docker-with-buildx:1.0.2
   stage: package
   services:
     - docker:dind
@@ -143,7 +150,7 @@ package_container_stage:
 package_binary_stage:
   # Ref: https://www.docker.com/blog/multi-arch-build-what-about-gitlab-ci/
   #  can update from this image to get later buildx version if test works;
-  image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.19
+  image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.22
   stage: package
   rules:
     - if: "$CI_COMMIT_BRANCH != 'main' && $CI_COMMIT_BRANCH != 'release'"
