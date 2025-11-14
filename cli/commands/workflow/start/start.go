@@ -47,9 +47,9 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	ctx := context.Background()
-	shar := util.GetClient()
-	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
-		return fmt.Errorf("dialling server: %w", err)
+	shar, err := util.GetClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get client: %w", err)
 	}
 	executionID, wfID, err := shar.LaunchProcess(ctx, client.LaunchParams{ProcessID: args[0], Vars: vars})
 	if err != nil {
