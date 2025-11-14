@@ -57,6 +57,7 @@
 | collaboration | Collaboration | Collaboration between processes. |  -  |
 | messageReceivers | map[string]MessageReceivers | are the activity ids that receive a given message. |  -  |
 | autoLaunchHeaders | bytes | AutoLaunchHeaders contains any headers added to processes that are launched non-interactively. |   |
+| expressionLanguage | string | ExpressionLanguage defines the default expression language for this workflow. |   |
 ### Process
 
 | name | type | description | validation |
@@ -335,7 +336,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | id | string |  |   |
-| version | int32 |  |   |
+| version | string |  |   |
 ### SendMessageRequest
 
 | name | type | description | validation |

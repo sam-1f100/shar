@@ -1558,3 +1558,19 @@ func (c *Client) getConsumer(ctx context.Context, spec *model.TaskSpec) (string,
 	}
 	return res.Durable, res.Subject, nil
 }
+
+// ListNamespaces retrieves a list of all available namespaces from the server and returns them as a slice of strings.
+func (c *Client) ListNamespaces(ctx context.Context) ([]string, error) {
+	req := &model.ListNamespacesRequest{}
+	res := &model.Namespace{}
+	result := make([]string, 0)
+	ctx = c.setNS(ctx, c.ns)
+	err := api2.CallReturnStream(ctx, c.txCon, messages.APIListNamespaces, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res, func(val *model.Namespace) error {
+		result = append(result, val.Name)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list namespaces: %w", err)
+	}
+	return result, nil
+}

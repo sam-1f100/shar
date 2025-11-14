@@ -79,6 +79,8 @@ const (
 	APIHeartbeat = API + "Heartbeat"
 	// APILog // is the client logging message subject.
 	APILog = API + "Log"
+	// APIListNamespaces is the list namespaces API message subject.
+	APIListNamespaces = API + "ListNamespaces"
 	// APIPruneWorkflowVersions is the prune workflow versions API message subject.
 	APIPruneWorkflowVersions = API + "PruneWorkflowVersions"
 	// APIGetJob is the get job API subject.

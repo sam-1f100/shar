@@ -88,6 +88,7 @@ type Ops interface {
 	ResumeServiceTask(ctx context.Context, uid string) error
 	GetServiceTaskConsumer(ctx context.Context, zone string, spec *model.TaskSpec) (string, string, error)
 	PruneWorkflow(ctx context.Context, workflowId string) ([]string, error)
+	ListNamespaces(ctx context.Context) ([]string, error)
 }
 
 // Features to be enabled or disabled.
@@ -936,15 +937,17 @@ func (s *Operations) ListExecutions(ctx context.Context, workflowName string) <-
 			return
 		}
 
-		wfv := &model.WorkflowVersions{}
-		if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, wfv); err != nil {
-			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
-			return
-		}
-
 		ver := make(map[string]*model.WorkflowVersion)
-		for _, v := range wfv.Version {
-			ver[v.Id] = v
+		if workflowName != "" {
+			wfv := &model.WorkflowVersions{}
+			if err := common.LoadObj(ctx, nsKVs.WfVersion, workflowName, wfv); err != nil {
+				ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
+				return
+			}
+
+			for _, v := range wfv.Version {
+				ver[v.Id] = v
+			}
 		}
 
 		ks, err := nsKVs.WfExecution.Keys(ctx)
@@ -958,15 +961,16 @@ func (s *Operations) ListExecutions(ctx context.Context, workflowName string) <-
 		for _, k := range ks {
 			v := &model.Execution{}
 			err := common.LoadObj(ctx, nsKVs.WfExecution, k, v)
-			if wv, ok := ver[v.WorkflowId]; ok {
+			if _, ok := ver[v.WorkflowId]; workflowName == "" || ok {
 				if err != nil && errors2.Is(err, jetstream.ErrKeyNotFound) {
 					ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load execution: %w", err)}
 					log.Error("loading object", "error", err)
 					return
 				}
+
 				ret <- data.Result[*model.ListExecutionItem]{Value: &model.ListExecutionItem{
 					Id:      k,
-					Version: wv.Number,
+					Version: v.WorkflowId,
 				}}
 			}
 		}
@@ -2285,4 +2289,13 @@ func (c *Operations) PruneWorkflow(ctx context.Context, workflowName string) ([]
 		return nil, fmt.Errorf("publish delete workflow instances: %w", err)
 	}
 	return toDelete, nil
+}
+
+// ListNamespaces returns a list of SHAR namespaces.
+func (c *Operations) ListNamespaces(ctx context.Context) ([]string, error) {
+	ns, err := c.natsService.ListNS(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list namespaces: %w", err)
+	}
+	return ns, nil
 }
