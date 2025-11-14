@@ -66,6 +66,11 @@ func AddOrUpdateExecutionComplete(ctx context.Context, js jetstream.JetStream, f
 	return addOrUpdateCompletionListener(ctx, js, fn, opts, messages.WorkflowExecutionComplete)
 }
 
+// AddOrUpdateProcessComplete - adds a durable consumer for the process complete subject.
+func AddOrUpdateProcessComplete(ctx context.Context, js jetstream.JetStream, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...CompletionOption) (jetstream.ConsumeContext, error) { // nolint:ireturn
+	return addOrUpdateCompletionListener(ctx, js, fn, opts, messages.WorkflowProcessComplete)
+}
+
 // RemoveCompletionListener - removes the subscription for the execution complete subject.  If a non-empty durable name is provided, it also removes the consumer.
 func RemoveCompletionListener(ctx context.Context, js jetstream.JetStream, stream string, durableName string, consumeContext jetstream.ConsumeContext) error {
 	consumeContext.Stop()

@@ -702,10 +702,19 @@ func (w *ExecutionWatch) Close(t *testing.T, durableName string) {
 
 // RegisterExecutionComplete registers a callback for execution complete events.
 func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) *ExecutionWatch {
+	return s.registerCompletionListener(ctx, t, fn, opts, watch.AddOrUpdateExecutionComplete)
+}
+
+// RegisterProcessComplete registers a callback for process complete events.
+func (s *Integration) RegisterProcessComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) *ExecutionWatch {
+	return s.registerCompletionListener(ctx, t, fn, opts, watch.AddOrUpdateProcessComplete)
+}
+
+func (s *Integration) registerCompletionListener(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts []watch.CompletionOption, registerCompletionListenerFn func(ctx context.Context, js jetstream.JetStream, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) (jetstream.ConsumeContext, error)) *ExecutionWatch {
 	js, err := s.GetJetstream()
 	opts = append(opts, watch.WithMemoryStorage())
 	require.NoError(t, err, "failed to get jetstream")
-	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, fn, opts...)
-	require.NoError(t, err, "failed to add execution complete watch")
+	consumeContext, err := registerCompletionListenerFn(ctx, js, fn, opts...)
+	require.NoError(t, err, "failed to add completion listener")
 	return &ExecutionWatch{consumeContext: consumeContext, js: js}
 }
