@@ -184,12 +184,6 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 		return "", fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	//TODO this creates a potential problem where we are mapping a processid to a workflowname+wfId
-	//we always create the wfID here even though we may be saving a wf that already exists AND HAS NOT CHANGED.
-	//ie we lose the  hash checking logic and conditional wdID creation/assignment logic that happens when we
-	//update WfVersion kv below...
-	//we might need to move the calling of createWorkflowProcessMappingFn to within the update of WfVersion
-
 	wfID := ksuid.New().String()
 	partitionedWorkflowName := joinWithDot([]string{partition, wf.Name})
 	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, process *model.Process) (uint64, error) {
@@ -448,10 +442,11 @@ func (wfo *WorkflowOperations) ProcessTasks(ctx context.Context, wf *model.Workf
 						return fmt.Errorf("an error occurred getting the variables from the output expression for %s in service task %s", varN, elem.Id)
 					}
 					// Take the variables and add them to the list
-					for _, i := range vars {
-						outVars[i.Name] = struct{}{}
+					for _, vr := range vars {
+						outVars[vr.Name] = struct{}{}
 					}
 				}
+
 				if taskSpec.Parameters != nil && taskSpec.Parameters.Output != nil {
 					for _, val := range taskSpec.Parameters.Output {
 						if !val.Mandatory {
