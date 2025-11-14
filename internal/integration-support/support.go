@@ -696,12 +696,12 @@ type ExecutionWatch struct {
 // Close shuts down the execution watch.
 func (w *ExecutionWatch) Close(t *testing.T, durableName string) {
 	ctx := context.Background()
-	err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", durableName, w.consumeContext)
+	err := watch.RemoveCompletionListener(ctx, w.js, "WORKFLOW", durableName, w.consumeContext)
 	require.NoError(t, err, "failed to remove execution complete watch")
 }
 
 // RegisterExecutionComplete registers a callback for execution complete events.
-func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.ExecutionCompleteOption) *ExecutionWatch {
+func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) *ExecutionWatch {
 	js, err := s.GetJetstream()
 	opts = append(opts, watch.WithMemoryStorage())
 	require.NoError(t, err, "failed to get jetstream")
