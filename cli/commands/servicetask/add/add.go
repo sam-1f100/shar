@@ -27,10 +27,12 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	ctx := context.Background()
-	shar := util.GetClient()
-	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
-		return fmt.Errorf("dialling server: %w", err)
+
+	shar, err := util.GetClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get client: %w", err)
 	}
+
 	uid, err := taskutil.LoadTaskFromYamlFile(ctx, shar, args[0])
 	if err != nil {
 		return fmt.Errorf("load service task: %w", err)

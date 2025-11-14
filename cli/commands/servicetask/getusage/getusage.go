@@ -24,9 +24,9 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("invalid arguments: %w", err)
 	}
 	ctx := context.Background()
-	shar := util.GetClient()
-	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
-		return fmt.Errorf("dialling server: %w", err)
+	shar, err := util.GetClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get client: %w", err)
 	}
 	taskUsageReport, err := shar.GetTaskSpecUsage(ctx, args[0])
 	if err != nil {
