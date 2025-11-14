@@ -3,10 +3,11 @@ package expression
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/ast"
 	"github.com/expr-lang/expr/parser"
-	"strings"
 )
 
 // ExprEngine is an implementation of the expr-lang an expression engine.
@@ -67,6 +68,21 @@ func (e *ExprEngine) GetVariables(ctx context.Context, exp string) ([]Variable, 
 	g := &exprVariableWalker{v: make([]Variable, 0)}
 	ast.Walk(&c.Node, g)
 	return g.v, nil
+}
+
+// Validate an expression for syntax errors.
+func (e *ExprEngine) Validate(_ context.Context, exp string, allowLiterals bool) bool {
+	exp = strings.TrimSpace(exp)
+	if len(exp) == 0 {
+		return true
+	}
+	if exp[0] == '=' {
+		exp = exp[1:]
+	} else {
+		return allowLiterals
+	}
+	_, err := expr.Compile(exp)
+	return err == nil
 }
 
 type exprVariableWalker struct {
