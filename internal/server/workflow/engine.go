@@ -769,9 +769,7 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 	if el.Type == element.SubProcess {
 		subProcessWorkflowID = state.WorkflowId
 	}
-	// TODO this is called from call activity and subProcess - need to figure out how the partition is passed in this case
-	// for now, it defaults to default partition
-	if _, _, err := c.operations.LaunchWithParent(ctx, "", el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
+	if _, _, err := c.operations.LaunchWithParent(ctx, wf.Partition, el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
 		return engineErr(ctx, "launch child workflow", &errors.ErrWorkflowFatal{Err: err})
 	}
 	return nil

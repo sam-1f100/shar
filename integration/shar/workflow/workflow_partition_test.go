@@ -16,12 +16,13 @@ import (
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
-	"gitlab.com/shar-workflow/shar/server/tools/tracer"
 )
 
 const (
-	svcTask1LocalVarOutVal = int64(1)
-	svcTask2LocalVarOutVal = int64(2)
+	svcTask1LocalVarOutVal           = int64(1)
+	svcTask2LocalVarOutVal           = int64(2)
+	expectedSubProcessSvcTaskOutVal1 = int64(42)
+	expectedSubProcessSvcTaskOutVal2 = int64(4101)
 )
 
 func TestPartitionedWorkflowsEvolveIndependently(t *testing.T) {
@@ -51,12 +52,15 @@ func TestPartitionedWorkflowsEvolveIndependently(t *testing.T) {
 	// Load BPMN workflows
 	loadWorkflow(ctx, t, cl, testWorkflowV1File, constants.DEFAULT, workflowName)
 
+	//same workflow name in different partition w 2 versions
 	loadWorkflow(ctx, t, cl, testWorkflowV1File, app1Partition, workflowName)
 	loadWorkflow(ctx, t, cl, testWorkflowV2File, app1Partition, workflowName)
 
 	execCompleteWatcher := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		processVar, err := vars.GetInt64("processVar")
 		require.NoError(t, err)
+
+		//wf name is partitioned
 		completedWfNameProcessVars[state.WorkflowName] = processVar
 
 		if len(completedWfNameProcessVars) == 2 {
@@ -103,34 +107,48 @@ func TestPartitionedSubWorkflow(t *testing.T) {
 	err := cl.Dial(ctx, tst.NatsURL)
 	require.NoError(t, err)
 
-	trace := tracer.Trace(tst.NatsURL)
-	defer trace.Close()
-
 	d := &testPartitionedSubWorkflowHandlerDef{finished: make(chan struct{}), t: t}
 
-	processId := "WorkflowDemo"
+	childWorkflowName := "SubWorkflowDemo"
+	parentWorkflowName := "MasterWorkflowDemo"
+
+	parentProcessId := "WorkflowDemo"
+	app1Partition := "app1"
+	wfNameSubProcessOutVars := make(map[string]int64, 2)
 
 	registerTask(ctx, t, cl, "sub_workflow_test_BeforeCallingSubProcess.yaml", d.beforeCallingSubProcess)
 	registerTask(ctx, t, cl, "sub_workflow_test_DuringSubProcess.yaml", d.duringSubProcess)
-	registerTask(ctx, t, cl, "sub_workflow_test_DuringSubProcess-v2.yaml", d.anotherDuringSubProcess)
+	registerTask(ctx, t, cl, "sub_workflow_test_AnotherDuringSubProcess.yaml", d.anotherDuringSubProcess)
 	registerTask(ctx, t, cl, "sub_workflow_test_AfterCallingSubProcess.yaml", d.afterCallingSubProcess)
 
 	// Load BPMN workflows
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", constants.DEFAULT, "SubWorkflowDemo")
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", constants.DEFAULT, "MasterWorkflowDemo")
+	//default partition
+	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", constants.DEFAULT, childWorkflowName)
+	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", constants.DEFAULT, parentWorkflowName)
 
-	//appPartition := "appPartition"
-	//loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", appPartition, "SubWorkflowDemo")
-	//loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child_v2.bpmn", appPartition, "SubWorkflowDemo")
-	//loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", appPartition, "MasterWorkflowDemo")
+	//app1 partition, called workflow has changed version but name remains the same
+	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", app1Partition, childWorkflowName)
+	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child_v2.bpmn", app1Partition, childWorkflowName)
+	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", app1Partition, parentWorkflowName)
 
-	w := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
+	w := tst.RegisterProcessComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		x, err := vars.GetInt64("subOutVar")
 		require.NoError(d.t, err)
-		assert.Equal(d.t, int64(42), x)
-		close(d.finished)
+
+		wfNameSubProcessOutVars[state.WorkflowName] = x
+
+		if len(wfNameSubProcessOutVars) == 2 {
+			defaultPartitionChildWfName := fmt.Sprintf("%s.%s", constants.DEFAULT, childWorkflowName)
+			assert.Equal(d.t, expectedSubProcessSvcTaskOutVal1, wfNameSubProcessOutVars[defaultPartitionChildWfName])
+
+			app1PartitionChildWfName := fmt.Sprintf("%s.%s", app1Partition, childWorkflowName)
+			assert.Equal(d.t, expectedSubProcessSvcTaskOutVal2, wfNameSubProcessOutVars[app1PartitionChildWfName])
+
+			close(d.finished)
+		}
+
 		return nil
-	}, watch.WithNamespace(ns), watch.WithProcessID("SubWorkflowDemo"))
+	}, watch.WithNamespace(ns), watch.WithProcessID(childWorkflowName))
 	defer w.Close(t, "")
 
 	// Listen for service tasks
@@ -138,7 +156,12 @@ func TestPartitionedSubWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	// Launch the workflow
-	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: processId})
+	//default partition
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: parentProcessId})
+	require.NoError(t, err)
+
+	//app1Partition
+	_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: parentProcessId, Partition: app1Partition})
 	require.NoError(t, err)
 
 	support.WaitForChan(t, d.finished, support.DefaultWait)
