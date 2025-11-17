@@ -1,0 +1,37 @@
+version: "1.0"
+kind: ServiceTask
+metadata:
+  type: SimpleTask3
+  version: "0.1"
+  short: Third task in sub-process test
+  description: An example process for integration tests
+  labels:
+  - test
+  - simple
+behaviour:
+  estimatedMaxDuration: 2343255
+  defaultRetry:
+    number: 30
+    strategy: 30000
+    initMilli: 30000
+    intervalMilli: 10000
+    maxMilli: 120000
+    defaultExceeded:
+      action: 3
+parameters:
+  input:
+  - name: taskInput
+    short: A sample task input
+    description: A test value to check that a task input is passed correctly.
+    type: int
+    mandatory: true
+    validateExpr: =param["number"] matches "[0-9]*"
+    example: = 0
+  output:
+    - name: taskOutput
+      short: A sample task input
+      description: A test value to check that a task output is passed correctly.
+      type: int
+      mandatory: true
+      validateExpr: =param["number"] matches "[0-9]*"
+      example: = 0

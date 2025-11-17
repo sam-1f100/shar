@@ -718,3 +718,17 @@ func (s *Integration) registerCompletionListener(ctx context.Context, t *testing
 	require.NoError(t, err, "failed to add completion listener")
 	return &ExecutionWatch{consumeContext: consumeContext, js: js}
 }
+
+// RegisterTask registers the given task spec and fn with the client
+func RegisterTask(ctx context.Context, t *testing.T, cl *client.Client, taskSpecFile string, taskFn func(ctx context.Context, client task2.JobClient, vars model.Vars) (model.Vars, error)) {
+	_, err := RegisterTaskYamlFile(ctx, cl, taskSpecFile, taskFn)
+	require.NoError(t, err)
+}
+
+// LoadWorkflow loads the given bpmn file into shar
+func LoadWorkflow(ctx context.Context, t *testing.T, cl *client.Client, testWorkflowFile string, partition string, workflowName string) {
+	wfBytes, err := os.ReadFile(testWorkflowFile)
+	require.NoError(t, err)
+	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: workflowName, Partition: partition, WorkflowBPMN: wfBytes})
+	require.NoError(t, err)
+}

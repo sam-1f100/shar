@@ -3,7 +3,6 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -40,8 +39,8 @@ func TestPartitionedWorkflowsEvolveIndependently(t *testing.T) {
 	completedWfNameProcessVars := make(map[string]int64, 2)
 
 	// Register service tasks
-	registerTask(ctx, t, cl, "svcTask1.yaml", d.svcTask1)
-	registerTask(ctx, t, cl, "svcTask2.yaml", d.svcTask2)
+	support.RegisterTask(ctx, t, cl, "svcTask1.yaml", d.svcTask1)
+	support.RegisterTask(ctx, t, cl, "svcTask2.yaml", d.svcTask2)
 
 	workflowName := "TestWorkflow"
 	app1Partition := "app1"
@@ -50,11 +49,11 @@ func TestPartitionedWorkflowsEvolveIndependently(t *testing.T) {
 	processId := "SimpleProcess"
 
 	// Load BPMN workflows
-	loadWorkflow(ctx, t, cl, testWorkflowV1File, constants.DEFAULT, workflowName)
+	support.LoadWorkflow(ctx, t, cl, testWorkflowV1File, constants.DEFAULT, workflowName)
 
 	//same workflow name in different partition w 2 versions
-	loadWorkflow(ctx, t, cl, testWorkflowV1File, app1Partition, workflowName)
-	loadWorkflow(ctx, t, cl, testWorkflowV2File, app1Partition, workflowName)
+	support.LoadWorkflow(ctx, t, cl, testWorkflowV1File, app1Partition, workflowName)
+	support.LoadWorkflow(ctx, t, cl, testWorkflowV2File, app1Partition, workflowName)
 
 	execCompleteWatcher := tst.RegisterExecutionComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		processVar, err := vars.GetInt64("processVar")
@@ -116,20 +115,20 @@ func TestPartitionedSubWorkflow(t *testing.T) {
 	app1Partition := "app1"
 	wfNameSubProcessOutVars := make(map[string]int64, 2)
 
-	registerTask(ctx, t, cl, "sub_workflow_test_BeforeCallingSubProcess.yaml", d.beforeCallingSubProcess)
-	registerTask(ctx, t, cl, "sub_workflow_test_DuringSubProcess.yaml", d.duringSubProcess)
-	registerTask(ctx, t, cl, "sub_workflow_test_AnotherDuringSubProcess.yaml", d.anotherDuringSubProcess)
-	registerTask(ctx, t, cl, "sub_workflow_test_AfterCallingSubProcess.yaml", d.afterCallingSubProcess)
+	support.RegisterTask(ctx, t, cl, "sub_workflow_test_BeforeCallingSubProcess.yaml", d.beforeCallingSubProcess)
+	support.RegisterTask(ctx, t, cl, "sub_workflow_test_DuringSubProcess.yaml", d.duringSubProcess)
+	support.RegisterTask(ctx, t, cl, "sub_workflow_test_AnotherDuringSubProcess.yaml", d.anotherDuringSubProcess)
+	support.RegisterTask(ctx, t, cl, "sub_workflow_test_AfterCallingSubProcess.yaml", d.afterCallingSubProcess)
 
 	// Load BPMN workflows
 	//default partition
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", constants.DEFAULT, childWorkflowName)
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", constants.DEFAULT, parentWorkflowName)
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", constants.DEFAULT, childWorkflowName)
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", constants.DEFAULT, parentWorkflowName)
 
 	//app1 partition, called workflow has changed version but name remains the same
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", app1Partition, childWorkflowName)
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child_v2.bpmn", app1Partition, childWorkflowName)
-	loadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", app1Partition, parentWorkflowName)
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child.bpmn", app1Partition, childWorkflowName)
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-child_v2.bpmn", app1Partition, childWorkflowName)
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/sub-workflow-parent.bpmn", app1Partition, parentWorkflowName)
 
 	w := tst.RegisterProcessComplete(ctx, t, func(state *model.WorkflowState, vars model.Vars) error {
 		x, err := vars.GetInt64("subOutVar")
@@ -203,18 +202,6 @@ func (d *testPartitionedSubWorkflowHandlerDef) beforeCallingSubProcess(_ context
 	newVars := model.NewVars()
 	newVars.SetInt64("x", 1)
 	return newVars, nil
-}
-
-func registerTask(ctx context.Context, t *testing.T, cl *client.Client, taskSpecFile string, taskFn func(ctx context.Context, client task.JobClient, vars model.Vars) (model.Vars, error)) {
-	_, err := support.RegisterTaskYamlFile(ctx, cl, taskSpecFile, taskFn)
-	require.NoError(t, err)
-}
-
-func loadWorkflow(ctx context.Context, t *testing.T, cl *client.Client, testWorkflowFile string, partition string, workflowName string) {
-	wfBytes, err := os.ReadFile(testWorkflowFile)
-	require.NoError(t, err)
-	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: workflowName, Partition: partition, WorkflowBPMN: wfBytes})
-	require.NoError(t, err)
 }
 
 //test the same thing with callable process calls and ensure that caller
