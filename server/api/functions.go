@@ -155,6 +155,7 @@ func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageReque
 			launchWorkflowRequest := &model.LaunchWorkflowRequest{
 				ProcessId: processId,
 				Vars:      req.Vars,
+				Partition: req.Partition,
 			}
 			launchWorkflowResponse, err := s.launchProcess(ctx, launchWorkflowRequest)
 			if err != nil {
