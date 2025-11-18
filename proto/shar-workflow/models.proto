@@ -349,7 +349,7 @@ message WorkflowState {
   repeated string groups = 13; // Groups - a list of user groups for this state that may be responsible for completing tasks
   Error error = 14; // Error - an error being carried by the state if it has faulted.
   WorkflowTimer timer = 16; // Timer - a time needed to transition to the next state.
-  string workflowName = 17; // WorkflowName - name of this workflow to avoid lookups.
+  string workflowName = 17; // WorkflowName - partitioned name of this workflow to avoid lookups.
   string processId = 18; // ProcessId - id of this process to avoid lookups.
   string processInstanceId = 19; // ProcessInstanceId - the unique ID for the process instance.
   map<string,TraversedGatewayPath> traversedGatewayPaths = 20; // traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway
