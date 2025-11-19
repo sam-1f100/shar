@@ -489,7 +489,7 @@
 | groups | string | Groups - a list of user groups for this state that may be responsible for completing tasks |   |
 | error | Error | Error - an error being carried by the state if it has faulted. |  -  |
 | timer | WorkflowTimer | Timer - a time needed to transition to the next state. |  -  |
-| workflowName | string | WorkflowName - name of this workflow to avoid lookups. |   |
+| workflowName | string | WorkflowName - partitioned name of this workflow to avoid lookups. |   |
 | processId | string | ProcessId - id of this process to avoid lookups. |   |
 | processInstanceId | string | ProcessInstanceId - the unique ID for the process instance. |   |
 | traversedGatewayPaths | map[string]TraversedGatewayPath | traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway |  -  |

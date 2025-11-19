@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
+	common2 "gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
@@ -49,7 +50,7 @@ func (s *Engine) processMessage(ctx context.Context, _ *slog.Logger, msg jetstre
 		return exch, nil
 	}
 
-	partitionedMessageName := joinWithDot([]string{instance.Partition, instance.Name})
+	partitionedMessageName := common2.JoinWithDot([]string{instance.Partition, instance.Name})
 	if err2 := s.handleMessageExchange(ctx, senderParty, setPartyFn, "", exchange, partitionedMessageName, instance.CorrelationKey); err2 != nil {
 		return false, err2
 	}
@@ -231,7 +232,7 @@ func (s *Engine) awaitMessageProcessor(ctx context.Context, _ *slog.Logger, msg 
 		return false, fmt.Errorf("await receiver message get workflow: %w", err)
 	}
 
-	messageName := joinWithDot([]string{workflow.Partition, el.Msg})
+	messageName := common2.JoinWithDot([]string{workflow.Partition, el.Msg})
 	if err2 := s.handleMessageExchange(ctx, receiverParty, setPartyFn, elementId, exchange, messageName, correlationKey); err2 != nil {
 		return false, fmt.Errorf("failed to handle receiver message: %w", err2)
 	}

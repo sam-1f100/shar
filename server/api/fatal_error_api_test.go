@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/common/data"
+	"gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
@@ -115,7 +116,8 @@ func TestFatalErrorAuth(t *testing.T) {
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
-				mockAuth.On("authForNamedWorkflow", ctx, req.WfName).Return(authCtx, nil)
+				partitionedWfName := common.JoinWithDot([]string{req.Partition, req.WfName})
+				mockAuth.On("authForNamedWorkflow", ctx, partitionedWfName).Return(authCtx, nil)
 				return authCtx
 			},
 		},
@@ -168,7 +170,8 @@ func TestFatalErrorAuth(t *testing.T) {
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
-				mockAuth.On("authForNamedWorkflow", ctx, req.WfName).Return(authCtx, nil)
+				partitionedWfName := common.JoinWithDot([]string{req.Partition, req.WfName})
+				mockAuth.On("authForNamedWorkflow", ctx, partitionedWfName).Return(authCtx, nil)
 				return authCtx
 			},
 		},
@@ -223,7 +226,8 @@ func TestReturnsAuthErrorWhenAuthFails(t *testing.T) {
 				ProcessInstanceId: "",
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest, expectedErr error) {
-				mockAuth.On("authForNamedWorkflow", ctx, req.WfName).Return(nil, expectedErr)
+				partitionedWfName := common.JoinWithDot([]string{constants.DEFAULT, req.WfName})
+				mockAuth.On("authForNamedWorkflow", ctx, partitionedWfName).Return(nil, expectedErr)
 			},
 		},
 		"ExecutionIdAuth": {

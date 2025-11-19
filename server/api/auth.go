@@ -9,6 +9,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/authz"
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/header"
+	"gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
@@ -18,7 +19,7 @@ import (
 type Auth interface {
 	authFromExecutionID(ctx context.Context, executionID string) (context.Context, *model.Execution, error)
 	authFromProcessInstanceID(ctx context.Context, instanceID string) (context.Context, *model.ProcessInstance, error)
-	authForNamedWorkflow(ctx context.Context, name string) (context.Context, error)
+	authForNamedWorkflow(ctx context.Context, partitionedWorkflowName string) (context.Context, error)
 	authForWorkflowId(ctx context.Context, workflowId string) (context.Context, error)
 	authenticate(ctx context.Context) (context.Context, header.Values, error)
 	authorize(ctx context.Context, workflowName string) (context.Context, error)
@@ -55,7 +56,7 @@ func (a *sharAuth) authenticate(ctx context.Context) (context.Context, header.Va
 	return ctx, val, nil
 }
 
-func (a *sharAuth) authorize(ctx context.Context, workflowName string) (context.Context, error) {
+func (a *sharAuth) authorize(ctx context.Context, partitionedWorkflowName string) (context.Context, error) {
 	ctx, val, err := a.authenticate(ctx)
 	if err != nil {
 		return ctx, fmt.Errorf("authenticate: %w", errors2.ErrApiAuthNFail)
@@ -66,7 +67,7 @@ func (a *sharAuth) authorize(ctx context.Context, workflowName string) (context.
 	if authRes, err := a.apiAuthZFn(ctx, &model.ApiAuthorizationRequest{
 		Headers:      val,
 		Function:     ctx.Value(ctxkey.APIFunc).(string),
-		WorkflowName: workflowName,
+		WorkflowName: partitionedWorkflowName,
 		User:         ctx.Value(ctxkey.SharUser).(string),
 	}); err != nil || !authRes.Authorized {
 		return ctx, fmt.Errorf("authorize: %w", errors2.ErrApiAuthZFail)
@@ -83,7 +84,8 @@ func (a *sharAuth) authFromJobID(ctx context.Context, trackingID string) (contex
 	if err != nil {
 		return ctx, nil, fmt.Errorf("get workflow for authorization: %w", err)
 	}
-	ctx, auth := a.authorize(ctx, w.Name)
+	partitionedWfName := common.JoinWithDot([]string{w.Partition, w.Name})
+	ctx, auth := a.authorize(ctx, partitionedWfName)
 	if auth != nil {
 		return ctx, nil, fmt.Errorf("authorize: %w", &errors2.ErrWorkflowFatal{Err: auth})
 	}
@@ -122,8 +124,8 @@ func (a *sharAuth) authForNonWorkflow(ctx context.Context) (context.Context, err
 	return ctx, nil
 }
 
-func (a *sharAuth) authForNamedWorkflow(ctx context.Context, name string) (context.Context, error) {
-	ctx, auth := a.authorize(ctx, name)
+func (a *sharAuth) authForNamedWorkflow(ctx context.Context, partitionedWorkflowName string) (context.Context, error) {
+	ctx, auth := a.authorize(ctx, partitionedWorkflowName)
 	if auth != nil {
 		return ctx, fmt.Errorf("authorize: %w", &errors2.ErrWorkflowFatal{Err: auth})
 	}
@@ -135,7 +137,8 @@ func (a *sharAuth) authForWorkflowId(ctx context.Context, workflowId string) (co
 	if err != nil {
 		return ctx, fmt.Errorf("get workflow for authorization: %w", err)
 	}
-	ctx, auth := a.authorize(ctx, wf.Name)
+	partitionedWfName := common.JoinWithDot([]string{wf.Partition, wf.Name})
+	ctx, auth := a.authorize(ctx, partitionedWfName)
 	if auth != nil {
 		return ctx, fmt.Errorf("authorize: %w", &errors2.ErrWorkflowFatal{Err: auth})
 	}

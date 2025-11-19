@@ -141,7 +141,7 @@ func (wfo *WorkflowOperations) StreamWorkflowVersions(ctx context.Context, parti
 		}
 
 		ver := &model.WorkflowVersions{}
-		if err := common.LoadObj(ctx, nsKVs.WfVersion, joinWithDot([]string{partition, workflowName}), ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
+		if err := common.LoadObj(ctx, nsKVs.WfVersion, comm.JoinWithDot([]string{partition, workflowName}), ver); errors2.Is(err, jetstream.ErrKeyNotFound) {
 			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("load object: %w", errors.ErrWorkflowVersionNotFound)}
 			return
 		} else if err != nil {
@@ -185,10 +185,10 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 	}
 
 	wfID := ksuid.New().String()
-	partitionedWorkflowName := joinWithDot([]string{partition, wf.Name})
+	partitionedWorkflowName := comm.JoinWithDot([]string{partition, wf.Name})
 	createWorkflowProcessMappingFn := func(ctx context.Context, wf *model.Workflow, process *model.Process) (uint64, error) {
 		wp := &model.WorkflowProcess{Name: partitionedWorkflowName}
-		err := common.SaveObj(ctx, nsKVs.WfProcess, joinWithDot([]string{partition, process.Id}), wp)
+		err := common.SaveObj(ctx, nsKVs.WfProcess, comm.JoinWithDot([]string{partition, process.Id}), wp)
 		if err != nil {
 			return 0, fmt.Errorf("store the workflow process mapping: %w", err)
 		}
@@ -279,10 +279,6 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 	return wfID, nil
 }
 
-func joinWithDot(names []string) string {
-	return strings.Join(names, ".")
-}
-
 func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, partition string, wf *model.Workflow) error {
 	ns := subj.GetNS(ctx)
 	nsKVs, err := wfo.natsService.KvsFor(ctx, ns)
@@ -293,12 +289,12 @@ func (wfo *WorkflowOperations) validateUniqueProcessIdFor(ctx context.Context, p
 	existingProcessWorkflowNames := make(map[string]string)
 	for processId := range wf.Process {
 		wfp := &model.WorkflowProcess{}
-		err := common.LoadObj(ctx, nsKVs.WfProcess, joinWithDot([]string{partition, processId}), wfp)
+		err := common.LoadObj(ctx, nsKVs.WfProcess, comm.JoinWithDot([]string{partition, processId}), wfp)
 		if errors2.Is(err, jetstream.ErrKeyNotFound) {
 			continue
 		}
 		partitionedWfName := wfp.Name
-		if partitionedWfName != joinWithDot([]string{partition, wf.Name}) {
+		if partitionedWfName != comm.JoinWithDot([]string{partition, wf.Name}) {
 			existingProcessWorkflowNames[processId] = partitionedWfName
 		}
 	}
@@ -327,10 +323,10 @@ func (wfo *WorkflowOperations) validateUniqueMessageNames(ctx context.Context, p
 	existingMessageTypes := map[string]struct{}{}
 	for _, msgType := range wf.Messages {
 		messageReceivers := &model.MessageReceivers{}
-		err := common.LoadObj(ctx, nsKVs.WfMsgTypes, joinWithDot([]string{partition, msgType.Name}), messageReceivers)
+		err := common.LoadObj(ctx, nsKVs.WfMsgTypes, comm.JoinWithDot([]string{partition, msgType.Name}), messageReceivers)
 
-		if err == nil && joinWithDot([]string{partition, messageReceivers.AssociatedWorkflowName}) != joinWithDot([]string{partition, wf.Name}) {
-			existingMessageTypes[joinWithDot([]string{partition, msgType.Name})] = struct{}{}
+		if err == nil && comm.JoinWithDot([]string{partition, messageReceivers.AssociatedWorkflowName}) != comm.JoinWithDot([]string{partition, wf.Name}) {
+			existingMessageTypes[comm.JoinWithDot([]string{partition, msgType.Name})] = struct{}{}
 		}
 	}
 	existingMessages := strings.Join(maps2.Keys(existingMessageTypes), ",")
@@ -375,7 +371,7 @@ func (wfo *WorkflowOperations) ensureMessageBuckets(ctx context.Context, partiti
 			}
 		}
 
-		if err := common.Save(ctx, nsKVs.WfMsgTypes, joinWithDot([]string{partition, m.Name}), rcvrBytes); err != nil {
+		if err := common.Save(ctx, nsKVs.WfMsgTypes, comm.JoinWithDot([]string{partition, m.Name}), rcvrBytes); err != nil {
 			return &errors.ErrWorkflowFatal{Err: err}
 		}
 
@@ -522,7 +518,7 @@ func (wfo *WorkflowOperations) makeExecutable(ctx context.Context, workflowName 
 	}
 
 	wfVersion := &model.WorkflowVersions{}
-	err = common.UpdateObj(ctx, kvs.WfVersion, joinWithDot([]string{partition, workflowName}), wfVersion, func(wfVersion *model.WorkflowVersions) (*model.WorkflowVersions, error) {
+	err = common.UpdateObj(ctx, kvs.WfVersion, comm.JoinWithDot([]string{partition, workflowName}), wfVersion, func(wfVersion *model.WorkflowVersions) (*model.WorkflowVersions, error) {
 		wfVersion.IsExecutionDisabled = isExecutionDisabled
 		return wfVersion, nil
 	})
@@ -557,7 +553,7 @@ func (wfo *WorkflowOperations) getLatestWorkflowVersionIDByProcess(ctx context.C
 		return "", fmt.Errorf("get kvs: %w", err)
 	}
 	pr := &model.WorkflowProcess{}
-	if err := common.LoadObj(ctx, kvs.WfProcess, joinWithDot([]string{partition, processId}), pr); err != nil {
+	if err := common.LoadObj(ctx, kvs.WfProcess, comm.JoinWithDot([]string{partition, processId}), pr); err != nil {
 		return "", fmt.Errorf("get process workflow for %s: %w", processId, err)
 	}
 	wfVersion := &model.WorkflowVersions{}

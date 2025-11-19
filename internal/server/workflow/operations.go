@@ -23,6 +23,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/common/version"
+	common2 "gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/internal/store"
@@ -943,7 +944,7 @@ func (s *Operations) ListExecutions(ctx context.Context, workflowName string, pa
 		}
 
 		wfv := &model.WorkflowVersions{}
-		if err := common.LoadObj(ctx, nsKVs.WfVersion, joinWithDot([]string{partition, workflowName}), wfv); err != nil {
+		if err := common.LoadObj(ctx, nsKVs.WfVersion, common2.JoinWithDot([]string{partition, workflowName}), wfv); err != nil {
 			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("load workflow versions: %w", err)}
 			return
 		}
@@ -2216,7 +2217,7 @@ func (c *Operations) GetServiceTaskConsumer(ctx context.Context, zone string, sp
 
 // PruneWorkflow removes unused (not running) workflow versions.  If the workflow is launch disabled, then remove it altogether.
 func (c *Operations) PruneWorkflow(ctx context.Context, workflowName string, partition string) ([]string, error) {
-	ver, err := c.getWorkflowVersions(ctx, joinWithDot([]string{partition, workflowName}))
+	ver, err := c.getWorkflowVersions(ctx, common2.JoinWithDot([]string{partition, workflowName}))
 	if err != nil {
 		return nil, fmt.Errorf("get workflow versions: %w", err)
 	}
@@ -2292,7 +2293,7 @@ func (c *Operations) PruneWorkflow(ctx context.Context, workflowName string, par
 		return toDelete, nil
 	}
 	if err := c.PublishMsg(ctx, subj.NS(messages.WorkflowSystemDeleteWorkflowVersions, ns), &model.SystemDeleteWorkflowVersions{
-		Name:     joinWithDot([]string{partition, workflowName}),
+		Name:     common2.JoinWithDot([]string{partition, workflowName}),
 		Versions: toDelete,
 	}); err != nil {
 		return nil, fmt.Errorf("publish delete workflow instances: %w", err)

@@ -24,9 +24,9 @@ func (_m *MockAuth) EXPECT() *MockAuth_Expecter {
 	return &MockAuth_Expecter{mock: &_m.Mock}
 }
 
-// authForNamedWorkflow provides a mock function with given fields: ctx, name
-func (_m *MockAuth) authForNamedWorkflow(ctx context.Context, name string) (context.Context, error) {
-	ret := _m.Called(ctx, name)
+// authForNamedWorkflow provides a mock function with given fields: ctx, partitionedWorkflowName
+func (_m *MockAuth) authForNamedWorkflow(ctx context.Context, partitionedWorkflowName string) (context.Context, error) {
+	ret := _m.Called(ctx, partitionedWorkflowName)
 
 	if len(ret) == 0 {
 		panic("no return value specified for authForNamedWorkflow")
@@ -35,10 +35,10 @@ func (_m *MockAuth) authForNamedWorkflow(ctx context.Context, name string) (cont
 	var r0 context.Context
 	var r1 error
 	if rf, ok := ret.Get(0).(func(context.Context, string) (context.Context, error)); ok {
-		return rf(ctx, name)
+		return rf(ctx, partitionedWorkflowName)
 	}
 	if rf, ok := ret.Get(0).(func(context.Context, string) context.Context); ok {
-		r0 = rf(ctx, name)
+		r0 = rf(ctx, partitionedWorkflowName)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(context.Context)
@@ -46,7 +46,7 @@ func (_m *MockAuth) authForNamedWorkflow(ctx context.Context, name string) (cont
 	}
 
 	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, name)
+		r1 = rf(ctx, partitionedWorkflowName)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -61,12 +61,12 @@ type MockAuth_authForNamedWorkflow_Call struct {
 
 // authForNamedWorkflow is a helper method to define mock.On call
 //   - ctx context.Context
-//   - name string
-func (_e *MockAuth_Expecter) authForNamedWorkflow(ctx interface{}, name interface{}) *MockAuth_authForNamedWorkflow_Call {
-	return &MockAuth_authForNamedWorkflow_Call{Call: _e.mock.On("authForNamedWorkflow", ctx, name)}
+//   - partitionedWorkflowName string
+func (_e *MockAuth_Expecter) authForNamedWorkflow(ctx interface{}, partitionedWorkflowName interface{}) *MockAuth_authForNamedWorkflow_Call {
+	return &MockAuth_authForNamedWorkflow_Call{Call: _e.mock.On("authForNamedWorkflow", ctx, partitionedWorkflowName)}
 }
 
-func (_c *MockAuth_authForNamedWorkflow_Call) Run(run func(ctx context.Context, name string)) *MockAuth_authForNamedWorkflow_Call {
+func (_c *MockAuth_authForNamedWorkflow_Call) Run(run func(ctx context.Context, partitionedWorkflowName string)) *MockAuth_authForNamedWorkflow_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(string))
 	})
