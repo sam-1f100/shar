@@ -548,7 +548,7 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	svcFnLocator := func(job *model.WorkflowState) (*task2.FnDef, error) {
-		fnDef, ok := c.SvcTasks[job.ExecuteVersion] //this is task uid
+		fnDef, ok := c.SvcTasks[job.ExecuteVersion] // this is task uid
 		if !ok {
 			err := fmt.Errorf("service task '%s' not found", job.ExecuteVersion)
 			c.logger.ErrorContext(ctx, "find service function", "error", err, slog.String("fn", *job.Execute))
@@ -1222,6 +1222,7 @@ func (c *Client) GetServerVersionInfo(ctx context.Context) (*model.GetVersionInf
 	}
 	return res, nil
 }
+
 func (c *Client) registerServiceTask(ctx context.Context, spec *model.TaskSpec) (string, error) {
 	req := &model.RegisterTaskRequest{
 		Spec: spec,
@@ -1536,6 +1537,9 @@ func (c *Client) PruneWorkflowVersions(ctx context.Context, workflowName string)
 }
 
 func (c *Client) namespaceProxy(ctx context.Context, msg jetstream.Msg) (context.Context, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("namespaceProxy received nil context")
+	}
 	msgNS := msg.Headers().Get(header.SharNamespace)
 	if msgNS != c.ns {
 		ctx = context.WithValue(ctx, internal.ProxiedForNamespace, msgNS)
