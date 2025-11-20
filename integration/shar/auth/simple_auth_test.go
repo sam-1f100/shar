@@ -127,15 +127,10 @@ func TestSimpleAuthZ(t *testing.T) {
 
 			_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 			testCase.loadWorkflowAssertion(t, err)
-			//require.NoError(t, err)
 
 			// Launch the workflow
 			_, _, err = cl.LaunchProcess(ctx, client.LaunchParams{ProcessID: "SimpleProcess"})
 			testCase.launchProcessAssertion(t, err, d.finished, ns)
-
-			//require.NoError(t, err)
-			//support.WaitForChan(t, d.finished, support.DefaultWait)
-			//tst.AssertCleanKV(ns, t, 60*time.Second)
 		})
 	}
 
@@ -241,8 +236,8 @@ func testAuthZFn(_ context.Context, request *model.ApiAuthorizationRequest) (*mo
 	for _, i := range strings.Split(claims["grant"].(string), ",") {
 		aResourcesPermittedActions := strings.Split(i, ":")
 		permittedActionsSet := make(map[string]struct{})
-		for _, aResourcePermittedActions := range aResourcesPermittedActions[1] {
-			permittedActionsSet[string(aResourcePermittedActions)] = struct{}{}
+		for _, permittedAction := range aResourcesPermittedActions[1] {
+			permittedActionsSet[string(permittedAction)] = struct{}{}
 		}
 		aResourceName := aResourcesPermittedActions[0]
 		resourcePermittedActions[aResourceName] = permittedActionsSet

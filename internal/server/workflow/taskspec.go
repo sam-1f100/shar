@@ -247,7 +247,6 @@ func (s *Operations) GetTaskSpecUsageByName(ctx context.Context, name string) (*
 	if err != nil {
 		return nil, fmt.Errorf("get task spec versions: %w", err)
 	}
-	//TODO is this even right??? I thought these keys were the ksuid wf ids
 	wfKeys, err := nsKVs.Wf.Keys(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("task spec usage by name get workflow version keys: %w", err)
@@ -256,7 +255,6 @@ func (s *Operations) GetTaskSpecUsageByName(ctx context.Context, name string) (*
 	rptPr := make(map[string]struct{})
 	for _, vk := range wfKeys {
 		wf := &model.Workflow{}
-		//TODO but WfVersion is keyed by wf name???
 		err := common.LoadObj(ctx, nsKVs.WfVersion, vk, wf)
 		if err != nil {
 			return nil, fmt.Errorf("task spec usage by name get workflow")
