@@ -1694,18 +1694,19 @@ func (*HeartbeatResponse) Descriptor() ([]byte, []int) {
 
 // Workflow describes a number of processes that interact together.  It also contains all messages and errors used by the processes.
 type Workflow struct {
-	state             protoimpl.MessageState       `protogen:"open.v1"`
-	Name              string                       `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                                                                                   // Name defines the common name that describes the workflow.
-	Process           map[string]*Process          `protobuf:"bytes,2,rep,name=process,proto3" json:"process,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`                   // Process is a map of process names to workflow state machines.
-	Messages          []*Element                   `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`                                                                                           // Messages define the messages that can be sent by the workflow.
-	Errors            []*Error                     `protobuf:"bytes,4,rep,name=errors,proto3" json:"errors,omitempty"`                                                                                               // Errors define the errors used by the workflow.
-	GzipSource        []byte                       `protobuf:"bytes,5,opt,name=gzipSource,proto3" json:"gzipSource,omitempty"`                                                                                       // Source for round tripping.
-	Collaboration     *Collaboration               `protobuf:"bytes,6,opt,name=collaboration,proto3" json:"collaboration,omitempty"`                                                                                 // Collaboration between processes.
-	MessageReceivers  map[string]*MessageReceivers `protobuf:"bytes,7,rep,name=messageReceivers,proto3" json:"messageReceivers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` //MessageReceivers are the activity ids that receive a given message.
-	AutoLaunchHeaders []byte                       `protobuf:"bytes,8,opt,name=autoLaunchHeaders,proto3" json:"autoLaunchHeaders,omitempty"`                                                                         // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
-	Partition         string                       `protobuf:"bytes,9,opt,name=partition,proto3" json:"partition,omitempty"`                                                                                         // Partition that isolates workflows with the same name from each other within a namespace
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state              protoimpl.MessageState       `protogen:"open.v1"`
+	Name               string                       `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                                                                                   // Name defines the common name that describes the workflow.
+	Process            map[string]*Process          `protobuf:"bytes,2,rep,name=process,proto3" json:"process,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`                   // Process is a map of process names to workflow state machines.
+	Messages           []*Element                   `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`                                                                                           // Messages define the messages that can be sent by the workflow.
+	Errors             []*Error                     `protobuf:"bytes,4,rep,name=errors,proto3" json:"errors,omitempty"`                                                                                               // Errors define the errors used by the workflow.
+	GzipSource         []byte                       `protobuf:"bytes,5,opt,name=gzipSource,proto3" json:"gzipSource,omitempty"`                                                                                       // Source for round tripping.
+	Collaboration      *Collaboration               `protobuf:"bytes,6,opt,name=collaboration,proto3" json:"collaboration,omitempty"`                                                                                 // Collaboration between processes.
+	MessageReceivers   map[string]*MessageReceivers `protobuf:"bytes,7,rep,name=messageReceivers,proto3" json:"messageReceivers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` //MessageReceivers are the activity ids that receive a given message.
+	AutoLaunchHeaders  []byte                       `protobuf:"bytes,8,opt,name=autoLaunchHeaders,proto3" json:"autoLaunchHeaders,omitempty"`                                                                         // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
+	ExpressionLanguage string                       `protobuf:"bytes,9,opt,name=expressionLanguage,proto3" json:"expressionLanguage,omitempty"`                                                                       // ExpressionLanguage defines the default expression language for this workflow.
+	Partition          string                       `protobuf:"bytes,10,opt,name=partition,proto3" json:"partition,omitempty"`                                                                                        // Partition that isolates workflows with the same name from each other within a namespace
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Workflow) Reset() {
@@ -1792,6 +1793,13 @@ func (x *Workflow) GetAutoLaunchHeaders() []byte {
 		return x.AutoLaunchHeaders
 	}
 	return nil
+}
+
+func (x *Workflow) GetExpressionLanguage() string {
+	if x != nil {
+		return x.ExpressionLanguage
+	}
+	return ""
 }
 
 func (x *Workflow) GetPartition() string {
@@ -5015,17 +5023,141 @@ func (x *ListExecutionResponse) GetResult() []*ListExecutionItem {
 	return nil
 }
 
+type ListNamespacesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNamespacesRequest) Reset() {
+	*x = ListNamespacesRequest{}
+	mi := &file_shar_workflow_models_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNamespacesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNamespacesRequest) ProtoMessage() {}
+
+func (x *ListNamespacesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shar_workflow_models_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNamespacesRequest.ProtoReflect.Descriptor instead.
+func (*ListNamespacesRequest) Descriptor() ([]byte, []int) {
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{73}
+}
+
+type ListNamespacesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        []*Namespace           `protobuf:"bytes,1,rep,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNamespacesResponse) Reset() {
+	*x = ListNamespacesResponse{}
+	mi := &file_shar_workflow_models_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNamespacesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNamespacesResponse) ProtoMessage() {}
+
+func (x *ListNamespacesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_shar_workflow_models_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNamespacesResponse.ProtoReflect.Descriptor instead.
+func (*ListNamespacesResponse) Descriptor() ([]byte, []int) {
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *ListNamespacesResponse) GetResult() []*Namespace {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+type Namespace struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Namespace) Reset() {
+	*x = Namespace{}
+	mi := &file_shar_workflow_models_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Namespace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Namespace) ProtoMessage() {}
+
+func (x *Namespace) ProtoReflect() protoreflect.Message {
+	mi := &file_shar_workflow_models_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Namespace.ProtoReflect.Descriptor instead.
+func (*Namespace) Descriptor() ([]byte, []int) {
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *Namespace) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 type ListExecutionItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Version       int32                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListExecutionItem) Reset() {
 	*x = ListExecutionItem{}
-	mi := &file_shar_workflow_models_proto_msgTypes[73]
+	mi := &file_shar_workflow_models_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5037,7 +5169,7 @@ func (x *ListExecutionItem) String() string {
 func (*ListExecutionItem) ProtoMessage() {}
 
 func (x *ListExecutionItem) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[73]
+	mi := &file_shar_workflow_models_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5050,7 +5182,7 @@ func (x *ListExecutionItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExecutionItem.ProtoReflect.Descriptor instead.
 func (*ListExecutionItem) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{73}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ListExecutionItem) GetId() string {
@@ -5060,11 +5192,11 @@ func (x *ListExecutionItem) GetId() string {
 	return ""
 }
 
-func (x *ListExecutionItem) GetVersion() int32 {
+func (x *ListExecutionItem) GetVersion() string {
 	if x != nil {
 		return x.Version
 	}
-	return 0
+	return ""
 }
 
 type WorkflowInstanceInfo struct {
@@ -5077,7 +5209,7 @@ type WorkflowInstanceInfo struct {
 
 func (x *WorkflowInstanceInfo) Reset() {
 	*x = WorkflowInstanceInfo{}
-	mi := &file_shar_workflow_models_proto_msgTypes[74]
+	mi := &file_shar_workflow_models_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5089,7 +5221,7 @@ func (x *WorkflowInstanceInfo) String() string {
 func (*WorkflowInstanceInfo) ProtoMessage() {}
 
 func (x *WorkflowInstanceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[74]
+	mi := &file_shar_workflow_models_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5102,7 +5234,7 @@ func (x *WorkflowInstanceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowInstanceInfo.ProtoReflect.Descriptor instead.
 func (*WorkflowInstanceInfo) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{74}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *WorkflowInstanceInfo) GetId() string {
@@ -5128,7 +5260,7 @@ type WorkflowInstanceStatus struct {
 
 func (x *WorkflowInstanceStatus) Reset() {
 	*x = WorkflowInstanceStatus{}
-	mi := &file_shar_workflow_models_proto_msgTypes[75]
+	mi := &file_shar_workflow_models_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5140,7 +5272,7 @@ func (x *WorkflowInstanceStatus) String() string {
 func (*WorkflowInstanceStatus) ProtoMessage() {}
 
 func (x *WorkflowInstanceStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[75]
+	mi := &file_shar_workflow_models_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5153,7 +5285,7 @@ func (x *WorkflowInstanceStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowInstanceStatus.ProtoReflect.Descriptor instead.
 func (*WorkflowInstanceStatus) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{75}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *WorkflowInstanceStatus) GetState() []*WorkflowState {
@@ -5172,7 +5304,7 @@ type ListWorkflowsResponse struct {
 
 func (x *ListWorkflowsResponse) Reset() {
 	*x = ListWorkflowsResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[76]
+	mi := &file_shar_workflow_models_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5184,7 +5316,7 @@ func (x *ListWorkflowsResponse) String() string {
 func (*ListWorkflowsResponse) ProtoMessage() {}
 
 func (x *ListWorkflowsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[76]
+	mi := &file_shar_workflow_models_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5197,7 +5329,7 @@ func (x *ListWorkflowsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowsResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{76}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ListWorkflowsResponse) GetResult() []*ListWorkflowResponse {
@@ -5217,7 +5349,7 @@ type ListWorkflowResponse struct {
 
 func (x *ListWorkflowResponse) Reset() {
 	*x = ListWorkflowResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[77]
+	mi := &file_shar_workflow_models_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5229,7 +5361,7 @@ func (x *ListWorkflowResponse) String() string {
 func (*ListWorkflowResponse) ProtoMessage() {}
 
 func (x *ListWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[77]
+	mi := &file_shar_workflow_models_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5242,7 +5374,7 @@ func (x *ListWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{77}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ListWorkflowResponse) GetName() string {
@@ -5271,7 +5403,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[78]
+	mi := &file_shar_workflow_models_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5283,7 +5415,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[78]
+	mi := &file_shar_workflow_models_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5296,7 +5428,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{78}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *SendMessageRequest) GetName() string {
@@ -5337,7 +5469,7 @@ type SendMessageResponse struct {
 
 func (x *SendMessageResponse) Reset() {
 	*x = SendMessageResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[79]
+	mi := &file_shar_workflow_models_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5349,7 +5481,7 @@ func (x *SendMessageResponse) String() string {
 func (*SendMessageResponse) ProtoMessage() {}
 
 func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[79]
+	mi := &file_shar_workflow_models_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5362,7 +5494,7 @@ func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendMessageResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{79}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *SendMessageResponse) GetExecutionId() string {
@@ -5392,7 +5524,7 @@ type WorkflowInstanceComplete struct {
 
 func (x *WorkflowInstanceComplete) Reset() {
 	*x = WorkflowInstanceComplete{}
-	mi := &file_shar_workflow_models_proto_msgTypes[80]
+	mi := &file_shar_workflow_models_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5404,7 +5536,7 @@ func (x *WorkflowInstanceComplete) String() string {
 func (*WorkflowInstanceComplete) ProtoMessage() {}
 
 func (x *WorkflowInstanceComplete) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[80]
+	mi := &file_shar_workflow_models_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5417,7 +5549,7 @@ func (x *WorkflowInstanceComplete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowInstanceComplete.ProtoReflect.Descriptor instead.
 func (*WorkflowInstanceComplete) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{80}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *WorkflowInstanceComplete) GetWorkflowName() string {
@@ -5465,7 +5597,7 @@ type CompleteManualTaskRequest struct {
 
 func (x *CompleteManualTaskRequest) Reset() {
 	*x = CompleteManualTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[81]
+	mi := &file_shar_workflow_models_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5477,7 +5609,7 @@ func (x *CompleteManualTaskRequest) String() string {
 func (*CompleteManualTaskRequest) ProtoMessage() {}
 
 func (x *CompleteManualTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[81]
+	mi := &file_shar_workflow_models_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5490,7 +5622,7 @@ func (x *CompleteManualTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteManualTaskRequest.ProtoReflect.Descriptor instead.
 func (*CompleteManualTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{81}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *CompleteManualTaskRequest) GetTrackingId() string {
@@ -5518,7 +5650,7 @@ type CompleteServiceTaskRequest struct {
 
 func (x *CompleteServiceTaskRequest) Reset() {
 	*x = CompleteServiceTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[82]
+	mi := &file_shar_workflow_models_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5530,7 +5662,7 @@ func (x *CompleteServiceTaskRequest) String() string {
 func (*CompleteServiceTaskRequest) ProtoMessage() {}
 
 func (x *CompleteServiceTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[82]
+	mi := &file_shar_workflow_models_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5543,7 +5675,7 @@ func (x *CompleteServiceTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteServiceTaskRequest.ProtoReflect.Descriptor instead.
 func (*CompleteServiceTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{82}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *CompleteServiceTaskRequest) GetTrackingId() string {
@@ -5577,7 +5709,7 @@ type CompleteSendMessageRequest struct {
 
 func (x *CompleteSendMessageRequest) Reset() {
 	*x = CompleteSendMessageRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[83]
+	mi := &file_shar_workflow_models_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5589,7 +5721,7 @@ func (x *CompleteSendMessageRequest) String() string {
 func (*CompleteSendMessageRequest) ProtoMessage() {}
 
 func (x *CompleteSendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[83]
+	mi := &file_shar_workflow_models_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5602,7 +5734,7 @@ func (x *CompleteSendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteSendMessageRequest.ProtoReflect.Descriptor instead.
 func (*CompleteSendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{83}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *CompleteSendMessageRequest) GetTrackingId() string {
@@ -5628,7 +5760,7 @@ type CompleteUserTaskRequest struct {
 
 func (x *CompleteUserTaskRequest) Reset() {
 	*x = CompleteUserTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[84]
+	mi := &file_shar_workflow_models_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5640,7 +5772,7 @@ func (x *CompleteUserTaskRequest) String() string {
 func (*CompleteUserTaskRequest) ProtoMessage() {}
 
 func (x *CompleteUserTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[84]
+	mi := &file_shar_workflow_models_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5653,7 +5785,7 @@ func (x *CompleteUserTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteUserTaskRequest.ProtoReflect.Descriptor instead.
 func (*CompleteUserTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{84}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *CompleteUserTaskRequest) GetId() string {
@@ -5673,7 +5805,7 @@ type ListUserTasksRequest struct {
 
 func (x *ListUserTasksRequest) Reset() {
 	*x = ListUserTasksRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[85]
+	mi := &file_shar_workflow_models_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5685,7 +5817,7 @@ func (x *ListUserTasksRequest) String() string {
 func (*ListUserTasksRequest) ProtoMessage() {}
 
 func (x *ListUserTasksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[85]
+	mi := &file_shar_workflow_models_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5698,7 +5830,7 @@ func (x *ListUserTasksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserTasksRequest.ProtoReflect.Descriptor instead.
 func (*ListUserTasksRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{85}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ListUserTasksRequest) GetOwner() string {
@@ -5725,7 +5857,7 @@ type GetUserTaskRequest struct {
 
 func (x *GetUserTaskRequest) Reset() {
 	*x = GetUserTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[86]
+	mi := &file_shar_workflow_models_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5737,7 +5869,7 @@ func (x *GetUserTaskRequest) String() string {
 func (*GetUserTaskRequest) ProtoMessage() {}
 
 func (x *GetUserTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[86]
+	mi := &file_shar_workflow_models_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5750,7 +5882,7 @@ func (x *GetUserTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserTaskRequest.ProtoReflect.Descriptor instead.
 func (*GetUserTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{86}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *GetUserTaskRequest) GetOwner() string {
@@ -5780,7 +5912,7 @@ type GetUserTaskResponse struct {
 
 func (x *GetUserTaskResponse) Reset() {
 	*x = GetUserTaskResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[87]
+	mi := &file_shar_workflow_models_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5792,7 +5924,7 @@ func (x *GetUserTaskResponse) String() string {
 func (*GetUserTaskResponse) ProtoMessage() {}
 
 func (x *GetUserTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[87]
+	mi := &file_shar_workflow_models_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5805,7 +5937,7 @@ func (x *GetUserTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserTaskResponse.ProtoReflect.Descriptor instead.
 func (*GetUserTaskResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{87}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *GetUserTaskResponse) GetTrackingId() string {
@@ -5856,7 +5988,7 @@ type HandleWorkflowErrorRequest struct {
 
 func (x *HandleWorkflowErrorRequest) Reset() {
 	*x = HandleWorkflowErrorRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[88]
+	mi := &file_shar_workflow_models_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5868,7 +6000,7 @@ func (x *HandleWorkflowErrorRequest) String() string {
 func (*HandleWorkflowErrorRequest) ProtoMessage() {}
 
 func (x *HandleWorkflowErrorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[88]
+	mi := &file_shar_workflow_models_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5881,7 +6013,7 @@ func (x *HandleWorkflowErrorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleWorkflowErrorRequest.ProtoReflect.Descriptor instead.
 func (*HandleWorkflowErrorRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{88}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *HandleWorkflowErrorRequest) GetTrackingId() string {
@@ -5928,7 +6060,7 @@ type HandleWorkflowErrorResponse struct {
 
 func (x *HandleWorkflowErrorResponse) Reset() {
 	*x = HandleWorkflowErrorResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[89]
+	mi := &file_shar_workflow_models_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5940,7 +6072,7 @@ func (x *HandleWorkflowErrorResponse) String() string {
 func (*HandleWorkflowErrorResponse) ProtoMessage() {}
 
 func (x *HandleWorkflowErrorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[89]
+	mi := &file_shar_workflow_models_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5953,7 +6085,7 @@ func (x *HandleWorkflowErrorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleWorkflowErrorResponse.ProtoReflect.Descriptor instead.
 func (*HandleWorkflowErrorResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{89}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *HandleWorkflowErrorResponse) GetHandled() bool {
@@ -5974,7 +6106,7 @@ type HandleWorkflowFatalErrorRequest struct {
 
 func (x *HandleWorkflowFatalErrorRequest) Reset() {
 	*x = HandleWorkflowFatalErrorRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[90]
+	mi := &file_shar_workflow_models_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5986,7 +6118,7 @@ func (x *HandleWorkflowFatalErrorRequest) String() string {
 func (*HandleWorkflowFatalErrorRequest) ProtoMessage() {}
 
 func (x *HandleWorkflowFatalErrorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[90]
+	mi := &file_shar_workflow_models_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5999,7 +6131,7 @@ func (x *HandleWorkflowFatalErrorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleWorkflowFatalErrorRequest.ProtoReflect.Descriptor instead.
 func (*HandleWorkflowFatalErrorRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{90}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *HandleWorkflowFatalErrorRequest) GetWorkflowState() *WorkflowState {
@@ -6032,7 +6164,7 @@ type HandleWorkflowFatalErrorResponse struct {
 
 func (x *HandleWorkflowFatalErrorResponse) Reset() {
 	*x = HandleWorkflowFatalErrorResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[91]
+	mi := &file_shar_workflow_models_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6044,7 +6176,7 @@ func (x *HandleWorkflowFatalErrorResponse) String() string {
 func (*HandleWorkflowFatalErrorResponse) ProtoMessage() {}
 
 func (x *HandleWorkflowFatalErrorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[91]
+	mi := &file_shar_workflow_models_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6057,7 +6189,7 @@ func (x *HandleWorkflowFatalErrorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandleWorkflowFatalErrorResponse.ProtoReflect.Descriptor instead.
 func (*HandleWorkflowFatalErrorResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{91}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *HandleWorkflowFatalErrorResponse) GetHandled() bool {
@@ -6077,7 +6209,7 @@ type GetWorkflowVersionsRequest struct {
 
 func (x *GetWorkflowVersionsRequest) Reset() {
 	*x = GetWorkflowVersionsRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[92]
+	mi := &file_shar_workflow_models_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6089,7 +6221,7 @@ func (x *GetWorkflowVersionsRequest) String() string {
 func (*GetWorkflowVersionsRequest) ProtoMessage() {}
 
 func (x *GetWorkflowVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[92]
+	mi := &file_shar_workflow_models_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6102,7 +6234,7 @@ func (x *GetWorkflowVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowVersionsRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{92}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *GetWorkflowVersionsRequest) GetName() string {
@@ -6128,7 +6260,7 @@ type GetWorkflowVersionsResponse struct {
 
 func (x *GetWorkflowVersionsResponse) Reset() {
 	*x = GetWorkflowVersionsResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[93]
+	mi := &file_shar_workflow_models_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6140,7 +6272,7 @@ func (x *GetWorkflowVersionsResponse) String() string {
 func (*GetWorkflowVersionsResponse) ProtoMessage() {}
 
 func (x *GetWorkflowVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[93]
+	mi := &file_shar_workflow_models_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6153,7 +6285,7 @@ func (x *GetWorkflowVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowVersionsResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkflowVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{93}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *GetWorkflowVersionsResponse) GetVersions() *WorkflowVersions {
@@ -6172,7 +6304,7 @@ type GetWorkflowRequest struct {
 
 func (x *GetWorkflowRequest) Reset() {
 	*x = GetWorkflowRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[94]
+	mi := &file_shar_workflow_models_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6184,7 +6316,7 @@ func (x *GetWorkflowRequest) String() string {
 func (*GetWorkflowRequest) ProtoMessage() {}
 
 func (x *GetWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[94]
+	mi := &file_shar_workflow_models_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6197,7 +6329,7 @@ func (x *GetWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{94}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *GetWorkflowRequest) GetId() string {
@@ -6216,7 +6348,7 @@ type GetWorkflowResponse struct {
 
 func (x *GetWorkflowResponse) Reset() {
 	*x = GetWorkflowResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[95]
+	mi := &file_shar_workflow_models_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6228,7 +6360,7 @@ func (x *GetWorkflowResponse) String() string {
 func (*GetWorkflowResponse) ProtoMessage() {}
 
 func (x *GetWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[95]
+	mi := &file_shar_workflow_models_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6241,7 +6373,7 @@ func (x *GetWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{95}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *GetWorkflowResponse) GetDefinition() *Workflow {
@@ -6260,7 +6392,7 @@ type GetProcessHistoryRequest struct {
 
 func (x *GetProcessHistoryRequest) Reset() {
 	*x = GetProcessHistoryRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[96]
+	mi := &file_shar_workflow_models_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6272,7 +6404,7 @@ func (x *GetProcessHistoryRequest) String() string {
 func (*GetProcessHistoryRequest) ProtoMessage() {}
 
 func (x *GetProcessHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[96]
+	mi := &file_shar_workflow_models_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6285,7 +6417,7 @@ func (x *GetProcessHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProcessHistoryRequest.ProtoReflect.Descriptor instead.
 func (*GetProcessHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{96}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *GetProcessHistoryRequest) GetId() string {
@@ -6304,7 +6436,7 @@ type GetProcessHistoryResponse struct {
 
 func (x *GetProcessHistoryResponse) Reset() {
 	*x = GetProcessHistoryResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[97]
+	mi := &file_shar_workflow_models_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6316,7 +6448,7 @@ func (x *GetProcessHistoryResponse) String() string {
 func (*GetProcessHistoryResponse) ProtoMessage() {}
 
 func (x *GetProcessHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[97]
+	mi := &file_shar_workflow_models_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6329,7 +6461,7 @@ func (x *GetProcessHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProcessHistoryResponse.ProtoReflect.Descriptor instead.
 func (*GetProcessHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{97}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *GetProcessHistoryResponse) GetEntry() []*ProcessHistoryEntry {
@@ -6352,7 +6484,7 @@ type GetFatalErrorRequest struct {
 
 func (x *GetFatalErrorRequest) Reset() {
 	*x = GetFatalErrorRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[98]
+	mi := &file_shar_workflow_models_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6364,7 +6496,7 @@ func (x *GetFatalErrorRequest) String() string {
 func (*GetFatalErrorRequest) ProtoMessage() {}
 
 func (x *GetFatalErrorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[98]
+	mi := &file_shar_workflow_models_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6377,7 +6509,7 @@ func (x *GetFatalErrorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFatalErrorRequest.ProtoReflect.Descriptor instead.
 func (*GetFatalErrorRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{98}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *GetFatalErrorRequest) GetWfName() string {
@@ -6425,7 +6557,7 @@ type GetServiceTaskRoutingIDRequest struct {
 
 func (x *GetServiceTaskRoutingIDRequest) Reset() {
 	*x = GetServiceTaskRoutingIDRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[99]
+	mi := &file_shar_workflow_models_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6437,7 +6569,7 @@ func (x *GetServiceTaskRoutingIDRequest) String() string {
 func (*GetServiceTaskRoutingIDRequest) ProtoMessage() {}
 
 func (x *GetServiceTaskRoutingIDRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[99]
+	mi := &file_shar_workflow_models_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6450,7 +6582,7 @@ func (x *GetServiceTaskRoutingIDRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceTaskRoutingIDRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceTaskRoutingIDRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{99}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *GetServiceTaskRoutingIDRequest) GetName() string {
@@ -6476,7 +6608,7 @@ type GetServiceTaskRoutingIDResponse struct {
 
 func (x *GetServiceTaskRoutingIDResponse) Reset() {
 	*x = GetServiceTaskRoutingIDResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[100]
+	mi := &file_shar_workflow_models_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6488,7 +6620,7 @@ func (x *GetServiceTaskRoutingIDResponse) String() string {
 func (*GetServiceTaskRoutingIDResponse) ProtoMessage() {}
 
 func (x *GetServiceTaskRoutingIDResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[100]
+	mi := &file_shar_workflow_models_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6501,7 +6633,7 @@ func (x *GetServiceTaskRoutingIDResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceTaskRoutingIDResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceTaskRoutingIDResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{100}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *GetServiceTaskRoutingIDResponse) GetId() string {
@@ -6521,7 +6653,7 @@ type GetVersionInfoRequest struct {
 
 func (x *GetVersionInfoRequest) Reset() {
 	*x = GetVersionInfoRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[101]
+	mi := &file_shar_workflow_models_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6533,7 +6665,7 @@ func (x *GetVersionInfoRequest) String() string {
 func (*GetVersionInfoRequest) ProtoMessage() {}
 
 func (x *GetVersionInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[101]
+	mi := &file_shar_workflow_models_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6546,7 +6678,7 @@ func (x *GetVersionInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVersionInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetVersionInfoRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{101}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *GetVersionInfoRequest) GetClientVersion() string {
@@ -6577,7 +6709,7 @@ type GetVersionInfoResponse struct {
 
 func (x *GetVersionInfoResponse) Reset() {
 	*x = GetVersionInfoResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[102]
+	mi := &file_shar_workflow_models_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6589,7 +6721,7 @@ func (x *GetVersionInfoResponse) String() string {
 func (*GetVersionInfoResponse) ProtoMessage() {}
 
 func (x *GetVersionInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[102]
+	mi := &file_shar_workflow_models_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6602,7 +6734,7 @@ func (x *GetVersionInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVersionInfoResponse.ProtoReflect.Descriptor instead.
 func (*GetVersionInfoResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{102}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *GetVersionInfoResponse) GetServerVersion() string {
@@ -6656,7 +6788,7 @@ type GetJobRequest struct {
 
 func (x *GetJobRequest) Reset() {
 	*x = GetJobRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[103]
+	mi := &file_shar_workflow_models_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6668,7 +6800,7 @@ func (x *GetJobRequest) String() string {
 func (*GetJobRequest) ProtoMessage() {}
 
 func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[103]
+	mi := &file_shar_workflow_models_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6681,7 +6813,7 @@ func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRequest.ProtoReflect.Descriptor instead.
 func (*GetJobRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{103}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *GetJobRequest) GetJobId() string {
@@ -6700,7 +6832,7 @@ type GetJobResponse struct {
 
 func (x *GetJobResponse) Reset() {
 	*x = GetJobResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[104]
+	mi := &file_shar_workflow_models_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6712,7 +6844,7 @@ func (x *GetJobResponse) String() string {
 func (*GetJobResponse) ProtoMessage() {}
 
 func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[104]
+	mi := &file_shar_workflow_models_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6725,7 +6857,7 @@ func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobResponse.ProtoReflect.Descriptor instead.
 func (*GetJobResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{104}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *GetJobResponse) GetJob() *WorkflowState {
@@ -6744,7 +6876,7 @@ type ResolveWorkflowRequest struct {
 
 func (x *ResolveWorkflowRequest) Reset() {
 	*x = ResolveWorkflowRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[105]
+	mi := &file_shar_workflow_models_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6756,7 +6888,7 @@ func (x *ResolveWorkflowRequest) String() string {
 func (*ResolveWorkflowRequest) ProtoMessage() {}
 
 func (x *ResolveWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[105]
+	mi := &file_shar_workflow_models_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6769,7 +6901,7 @@ func (x *ResolveWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*ResolveWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{105}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ResolveWorkflowRequest) GetWorkflow() *Workflow {
@@ -6788,7 +6920,7 @@ type ResolveWorkflowResponse struct {
 
 func (x *ResolveWorkflowResponse) Reset() {
 	*x = ResolveWorkflowResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[106]
+	mi := &file_shar_workflow_models_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6800,7 +6932,7 @@ func (x *ResolveWorkflowResponse) String() string {
 func (*ResolveWorkflowResponse) ProtoMessage() {}
 
 func (x *ResolveWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[106]
+	mi := &file_shar_workflow_models_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6813,7 +6945,7 @@ func (x *ResolveWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*ResolveWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{106}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ResolveWorkflowResponse) GetWorkflow() *Workflow {
@@ -6833,7 +6965,7 @@ type PruneWorkflowVersionsRequest struct {
 
 func (x *PruneWorkflowVersionsRequest) Reset() {
 	*x = PruneWorkflowVersionsRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[107]
+	mi := &file_shar_workflow_models_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6845,7 +6977,7 @@ func (x *PruneWorkflowVersionsRequest) String() string {
 func (*PruneWorkflowVersionsRequest) ProtoMessage() {}
 
 func (x *PruneWorkflowVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[107]
+	mi := &file_shar_workflow_models_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6858,7 +6990,7 @@ func (x *PruneWorkflowVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneWorkflowVersionsRequest.ProtoReflect.Descriptor instead.
 func (*PruneWorkflowVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{107}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *PruneWorkflowVersionsRequest) GetWorkflowName() string {
@@ -6884,7 +7016,7 @@ type PruneWorkflowVersionsResponse struct {
 
 func (x *PruneWorkflowVersionsResponse) Reset() {
 	*x = PruneWorkflowVersionsResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[108]
+	mi := &file_shar_workflow_models_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6896,7 +7028,7 @@ func (x *PruneWorkflowVersionsResponse) String() string {
 func (*PruneWorkflowVersionsResponse) ProtoMessage() {}
 
 func (x *PruneWorkflowVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[108]
+	mi := &file_shar_workflow_models_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6909,7 +7041,7 @@ func (x *PruneWorkflowVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneWorkflowVersionsResponse.ProtoReflect.Descriptor instead.
 func (*PruneWorkflowVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{108}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *PruneWorkflowVersionsResponse) GetWorkflowVersion() []string {
@@ -6930,7 +7062,7 @@ type WorkflowStats struct {
 
 func (x *WorkflowStats) Reset() {
 	*x = WorkflowStats{}
-	mi := &file_shar_workflow_models_proto_msgTypes[109]
+	mi := &file_shar_workflow_models_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6942,7 +7074,7 @@ func (x *WorkflowStats) String() string {
 func (*WorkflowStats) ProtoMessage() {}
 
 func (x *WorkflowStats) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[109]
+	mi := &file_shar_workflow_models_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6955,7 +7087,7 @@ func (x *WorkflowStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowStats.ProtoReflect.Descriptor instead.
 func (*WorkflowStats) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{109}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *WorkflowStats) GetWorkflows() int64 {
@@ -6989,7 +7121,7 @@ type TelemetryState struct {
 
 func (x *TelemetryState) Reset() {
 	*x = TelemetryState{}
-	mi := &file_shar_workflow_models_proto_msgTypes[110]
+	mi := &file_shar_workflow_models_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7001,7 +7133,7 @@ func (x *TelemetryState) String() string {
 func (*TelemetryState) ProtoMessage() {}
 
 func (x *TelemetryState) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[110]
+	mi := &file_shar_workflow_models_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7014,7 +7146,7 @@ func (x *TelemetryState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelemetryState.ProtoReflect.Descriptor instead.
 func (*TelemetryState) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{110}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *TelemetryState) GetState() *WorkflowState {
@@ -7044,7 +7176,7 @@ type TelemetryLogEntry struct {
 
 func (x *TelemetryLogEntry) Reset() {
 	*x = TelemetryLogEntry{}
-	mi := &file_shar_workflow_models_proto_msgTypes[111]
+	mi := &file_shar_workflow_models_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7056,7 +7188,7 @@ func (x *TelemetryLogEntry) String() string {
 func (*TelemetryLogEntry) ProtoMessage() {}
 
 func (x *TelemetryLogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[111]
+	mi := &file_shar_workflow_models_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7069,7 +7201,7 @@ func (x *TelemetryLogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelemetryLogEntry.ProtoReflect.Descriptor instead.
 func (*TelemetryLogEntry) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{111}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *TelemetryLogEntry) GetTrackingID() string {
@@ -7117,7 +7249,7 @@ type SystemDeleteWorkflowVersions struct {
 
 func (x *SystemDeleteWorkflowVersions) Reset() {
 	*x = SystemDeleteWorkflowVersions{}
-	mi := &file_shar_workflow_models_proto_msgTypes[112]
+	mi := &file_shar_workflow_models_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7129,7 +7261,7 @@ func (x *SystemDeleteWorkflowVersions) String() string {
 func (*SystemDeleteWorkflowVersions) ProtoMessage() {}
 
 func (x *SystemDeleteWorkflowVersions) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[112]
+	mi := &file_shar_workflow_models_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7142,7 +7274,7 @@ func (x *SystemDeleteWorkflowVersions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemDeleteWorkflowVersions.ProtoReflect.Descriptor instead.
 func (*SystemDeleteWorkflowVersions) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{112}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *SystemDeleteWorkflowVersions) GetName() string {
@@ -7168,7 +7300,7 @@ type TaskSpecVersions struct {
 
 func (x *TaskSpecVersions) Reset() {
 	*x = TaskSpecVersions{}
-	mi := &file_shar_workflow_models_proto_msgTypes[113]
+	mi := &file_shar_workflow_models_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7180,7 +7312,7 @@ func (x *TaskSpecVersions) String() string {
 func (*TaskSpecVersions) ProtoMessage() {}
 
 func (x *TaskSpecVersions) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[113]
+	mi := &file_shar_workflow_models_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7193,7 +7325,7 @@ func (x *TaskSpecVersions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskSpecVersions.ProtoReflect.Descriptor instead.
 func (*TaskSpecVersions) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{113}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *TaskSpecVersions) GetId() []string {
@@ -7218,7 +7350,7 @@ type TaskSpec struct {
 
 func (x *TaskSpec) Reset() {
 	*x = TaskSpec{}
-	mi := &file_shar_workflow_models_proto_msgTypes[114]
+	mi := &file_shar_workflow_models_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7230,7 +7362,7 @@ func (x *TaskSpec) String() string {
 func (*TaskSpec) ProtoMessage() {}
 
 func (x *TaskSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[114]
+	mi := &file_shar_workflow_models_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7243,7 +7375,7 @@ func (x *TaskSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskSpec.ProtoReflect.Descriptor instead.
 func (*TaskSpec) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{114}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *TaskSpec) GetVersion() string {
@@ -7304,7 +7436,7 @@ type TaskMetadata struct {
 
 func (x *TaskMetadata) Reset() {
 	*x = TaskMetadata{}
-	mi := &file_shar_workflow_models_proto_msgTypes[115]
+	mi := &file_shar_workflow_models_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7316,7 +7448,7 @@ func (x *TaskMetadata) String() string {
 func (*TaskMetadata) ProtoMessage() {}
 
 func (x *TaskMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[115]
+	mi := &file_shar_workflow_models_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7329,7 +7461,7 @@ func (x *TaskMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskMetadata.ProtoReflect.Descriptor instead.
 func (*TaskMetadata) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{115}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *TaskMetadata) GetUid() string {
@@ -7399,7 +7531,7 @@ type TaskParameters struct {
 
 func (x *TaskParameters) Reset() {
 	*x = TaskParameters{}
-	mi := &file_shar_workflow_models_proto_msgTypes[116]
+	mi := &file_shar_workflow_models_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7411,7 +7543,7 @@ func (x *TaskParameters) String() string {
 func (*TaskParameters) ProtoMessage() {}
 
 func (x *TaskParameters) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[116]
+	mi := &file_shar_workflow_models_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7424,7 +7556,7 @@ func (x *TaskParameters) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskParameters.ProtoReflect.Descriptor instead.
 func (*TaskParameters) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{116}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *TaskParameters) GetParameterGroup() []*ParameterGroup {
@@ -7458,7 +7590,7 @@ type TaskEvents struct {
 
 func (x *TaskEvents) Reset() {
 	*x = TaskEvents{}
-	mi := &file_shar_workflow_models_proto_msgTypes[117]
+	mi := &file_shar_workflow_models_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7470,7 +7602,7 @@ func (x *TaskEvents) String() string {
 func (*TaskEvents) ProtoMessage() {}
 
 func (x *TaskEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[117]
+	mi := &file_shar_workflow_models_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7483,7 +7615,7 @@ func (x *TaskEvents) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskEvents.ProtoReflect.Descriptor instead.
 func (*TaskEvents) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{117}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *TaskEvents) GetError() []*TaskError {
@@ -7515,7 +7647,7 @@ type TaskBehaviour struct {
 
 func (x *TaskBehaviour) Reset() {
 	*x = TaskBehaviour{}
-	mi := &file_shar_workflow_models_proto_msgTypes[118]
+	mi := &file_shar_workflow_models_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7527,7 +7659,7 @@ func (x *TaskBehaviour) String() string {
 func (*TaskBehaviour) ProtoMessage() {}
 
 func (x *TaskBehaviour) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[118]
+	mi := &file_shar_workflow_models_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7540,7 +7672,7 @@ func (x *TaskBehaviour) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskBehaviour.ProtoReflect.Descriptor instead.
 func (*TaskBehaviour) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{118}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *TaskBehaviour) GetDefaultRetry() *DefaultTaskRetry {
@@ -7602,7 +7734,7 @@ type TaskMockBehaviours struct {
 
 func (x *TaskMockBehaviours) Reset() {
 	*x = TaskMockBehaviours{}
-	mi := &file_shar_workflow_models_proto_msgTypes[119]
+	mi := &file_shar_workflow_models_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7614,7 +7746,7 @@ func (x *TaskMockBehaviours) String() string {
 func (*TaskMockBehaviours) ProtoMessage() {}
 
 func (x *TaskMockBehaviours) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[119]
+	mi := &file_shar_workflow_models_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7627,7 +7759,7 @@ func (x *TaskMockBehaviours) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskMockBehaviours.ProtoReflect.Descriptor instead.
 func (*TaskMockBehaviours) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{119}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *TaskMockBehaviours) GetErrorCodeExpr() string {
@@ -7658,7 +7790,7 @@ type DefaultTaskRetry struct {
 
 func (x *DefaultTaskRetry) Reset() {
 	*x = DefaultTaskRetry{}
-	mi := &file_shar_workflow_models_proto_msgTypes[120]
+	mi := &file_shar_workflow_models_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7670,7 +7802,7 @@ func (x *DefaultTaskRetry) String() string {
 func (*DefaultTaskRetry) ProtoMessage() {}
 
 func (x *DefaultTaskRetry) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[120]
+	mi := &file_shar_workflow_models_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7683,7 +7815,7 @@ func (x *DefaultTaskRetry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefaultTaskRetry.ProtoReflect.Descriptor instead.
 func (*DefaultTaskRetry) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{120}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *DefaultTaskRetry) GetNumber() uint32 {
@@ -7741,7 +7873,7 @@ type DefaultRetryExceededBehaviour struct {
 
 func (x *DefaultRetryExceededBehaviour) Reset() {
 	*x = DefaultRetryExceededBehaviour{}
-	mi := &file_shar_workflow_models_proto_msgTypes[121]
+	mi := &file_shar_workflow_models_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7753,7 +7885,7 @@ func (x *DefaultRetryExceededBehaviour) String() string {
 func (*DefaultRetryExceededBehaviour) ProtoMessage() {}
 
 func (x *DefaultRetryExceededBehaviour) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[121]
+	mi := &file_shar_workflow_models_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7766,7 +7898,7 @@ func (x *DefaultRetryExceededBehaviour) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefaultRetryExceededBehaviour.ProtoReflect.Descriptor instead.
 func (*DefaultRetryExceededBehaviour) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{121}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *DefaultRetryExceededBehaviour) GetAction() RetryErrorAction {
@@ -7815,7 +7947,7 @@ type ParameterGroup struct {
 
 func (x *ParameterGroup) Reset() {
 	*x = ParameterGroup{}
-	mi := &file_shar_workflow_models_proto_msgTypes[122]
+	mi := &file_shar_workflow_models_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7827,7 +7959,7 @@ func (x *ParameterGroup) String() string {
 func (*ParameterGroup) ProtoMessage() {}
 
 func (x *ParameterGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[122]
+	mi := &file_shar_workflow_models_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7840,7 +7972,7 @@ func (x *ParameterGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ParameterGroup.ProtoReflect.Descriptor instead.
 func (*ParameterGroup) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{122}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *ParameterGroup) GetName() string {
@@ -7883,7 +8015,7 @@ type Parameter struct {
 
 func (x *Parameter) Reset() {
 	*x = Parameter{}
-	mi := &file_shar_workflow_models_proto_msgTypes[123]
+	mi := &file_shar_workflow_models_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7895,7 +8027,7 @@ func (x *Parameter) String() string {
 func (*Parameter) ProtoMessage() {}
 
 func (x *Parameter) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[123]
+	mi := &file_shar_workflow_models_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7908,7 +8040,7 @@ func (x *Parameter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Parameter.ProtoReflect.Descriptor instead.
 func (*Parameter) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{123}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *Parameter) GetName() string {
@@ -8000,7 +8132,7 @@ type Message struct {
 
 func (x *Message) Reset() {
 	*x = Message{}
-	mi := &file_shar_workflow_models_proto_msgTypes[124]
+	mi := &file_shar_workflow_models_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8012,7 +8144,7 @@ func (x *Message) String() string {
 func (*Message) ProtoMessage() {}
 
 func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[124]
+	mi := &file_shar_workflow_models_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8025,7 +8157,7 @@ func (x *Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Message.ProtoReflect.Descriptor instead.
 func (*Message) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{124}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *Message) GetName() string {
@@ -8069,7 +8201,7 @@ type TaskError struct {
 
 func (x *TaskError) Reset() {
 	*x = TaskError{}
-	mi := &file_shar_workflow_models_proto_msgTypes[125]
+	mi := &file_shar_workflow_models_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8081,7 +8213,7 @@ func (x *TaskError) String() string {
 func (*TaskError) ProtoMessage() {}
 
 func (x *TaskError) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[125]
+	mi := &file_shar_workflow_models_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8094,7 +8226,7 @@ func (x *TaskError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskError.ProtoReflect.Descriptor instead.
 func (*TaskError) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{125}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *TaskError) GetName() string {
@@ -8135,7 +8267,7 @@ type RegisterTaskRequest struct {
 
 func (x *RegisterTaskRequest) Reset() {
 	*x = RegisterTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[126]
+	mi := &file_shar_workflow_models_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8147,7 +8279,7 @@ func (x *RegisterTaskRequest) String() string {
 func (*RegisterTaskRequest) ProtoMessage() {}
 
 func (x *RegisterTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[126]
+	mi := &file_shar_workflow_models_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8160,7 +8292,7 @@ func (x *RegisterTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterTaskRequest.ProtoReflect.Descriptor instead.
 func (*RegisterTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{126}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *RegisterTaskRequest) GetSpec() *TaskSpec {
@@ -8180,7 +8312,7 @@ type RegisterTaskResponse struct {
 
 func (x *RegisterTaskResponse) Reset() {
 	*x = RegisterTaskResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[127]
+	mi := &file_shar_workflow_models_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8192,7 +8324,7 @@ func (x *RegisterTaskResponse) String() string {
 func (*RegisterTaskResponse) ProtoMessage() {}
 
 func (x *RegisterTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[127]
+	mi := &file_shar_workflow_models_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8205,7 +8337,7 @@ func (x *RegisterTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterTaskResponse.ProtoReflect.Descriptor instead.
 func (*RegisterTaskResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{127}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *RegisterTaskResponse) GetUid() string {
@@ -8225,7 +8357,7 @@ type GetTaskSpecRequest struct {
 
 func (x *GetTaskSpecRequest) Reset() {
 	*x = GetTaskSpecRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[128]
+	mi := &file_shar_workflow_models_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8237,7 +8369,7 @@ func (x *GetTaskSpecRequest) String() string {
 func (*GetTaskSpecRequest) ProtoMessage() {}
 
 func (x *GetTaskSpecRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[128]
+	mi := &file_shar_workflow_models_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8250,7 +8382,7 @@ func (x *GetTaskSpecRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskSpecRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskSpecRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{128}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *GetTaskSpecRequest) GetUid() string {
@@ -8270,7 +8402,7 @@ type GetTaskSpecResponse struct {
 
 func (x *GetTaskSpecResponse) Reset() {
 	*x = GetTaskSpecResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[129]
+	mi := &file_shar_workflow_models_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8282,7 +8414,7 @@ func (x *GetTaskSpecResponse) String() string {
 func (*GetTaskSpecResponse) ProtoMessage() {}
 
 func (x *GetTaskSpecResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[129]
+	mi := &file_shar_workflow_models_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8295,7 +8427,7 @@ func (x *GetTaskSpecResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskSpecResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskSpecResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{129}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *GetTaskSpecResponse) GetSpec() *TaskSpec {
@@ -8315,7 +8447,7 @@ type DeprecateServiceTaskRequest struct {
 
 func (x *DeprecateServiceTaskRequest) Reset() {
 	*x = DeprecateServiceTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[130]
+	mi := &file_shar_workflow_models_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8327,7 +8459,7 @@ func (x *DeprecateServiceTaskRequest) String() string {
 func (*DeprecateServiceTaskRequest) ProtoMessage() {}
 
 func (x *DeprecateServiceTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[130]
+	mi := &file_shar_workflow_models_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8340,7 +8472,7 @@ func (x *DeprecateServiceTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeprecateServiceTaskRequest.ProtoReflect.Descriptor instead.
 func (*DeprecateServiceTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{130}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *DeprecateServiceTaskRequest) GetName() string {
@@ -8361,7 +8493,7 @@ type DeprecateServiceTaskResponse struct {
 
 func (x *DeprecateServiceTaskResponse) Reset() {
 	*x = DeprecateServiceTaskResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[131]
+	mi := &file_shar_workflow_models_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8373,7 +8505,7 @@ func (x *DeprecateServiceTaskResponse) String() string {
 func (*DeprecateServiceTaskResponse) ProtoMessage() {}
 
 func (x *DeprecateServiceTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[131]
+	mi := &file_shar_workflow_models_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8386,7 +8518,7 @@ func (x *DeprecateServiceTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeprecateServiceTaskResponse.ProtoReflect.Descriptor instead.
 func (*DeprecateServiceTaskResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{131}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *DeprecateServiceTaskResponse) GetUsage() *TaskSpecUsageReport {
@@ -8412,7 +8544,7 @@ type GetTaskSpecVersionsRequest struct {
 
 func (x *GetTaskSpecVersionsRequest) Reset() {
 	*x = GetTaskSpecVersionsRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[132]
+	mi := &file_shar_workflow_models_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8424,7 +8556,7 @@ func (x *GetTaskSpecVersionsRequest) String() string {
 func (*GetTaskSpecVersionsRequest) ProtoMessage() {}
 
 func (x *GetTaskSpecVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[132]
+	mi := &file_shar_workflow_models_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8437,7 +8569,7 @@ func (x *GetTaskSpecVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskSpecVersionsRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskSpecVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{132}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *GetTaskSpecVersionsRequest) GetName() string {
@@ -8456,7 +8588,7 @@ type GetTaskSpecVersionsResponse struct {
 
 func (x *GetTaskSpecVersionsResponse) Reset() {
 	*x = GetTaskSpecVersionsResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[133]
+	mi := &file_shar_workflow_models_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8468,7 +8600,7 @@ func (x *GetTaskSpecVersionsResponse) String() string {
 func (*GetTaskSpecVersionsResponse) ProtoMessage() {}
 
 func (x *GetTaskSpecVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[133]
+	mi := &file_shar_workflow_models_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8481,7 +8613,7 @@ func (x *GetTaskSpecVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskSpecVersionsResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskSpecVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{133}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *GetTaskSpecVersionsResponse) GetVersions() *TaskSpecVersions {
@@ -8500,7 +8632,7 @@ type GetTaskSpecUsageRequest struct {
 
 func (x *GetTaskSpecUsageRequest) Reset() {
 	*x = GetTaskSpecUsageRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[134]
+	mi := &file_shar_workflow_models_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8512,7 +8644,7 @@ func (x *GetTaskSpecUsageRequest) String() string {
 func (*GetTaskSpecUsageRequest) ProtoMessage() {}
 
 func (x *GetTaskSpecUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[134]
+	mi := &file_shar_workflow_models_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8525,7 +8657,7 @@ func (x *GetTaskSpecUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskSpecUsageRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskSpecUsageRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{134}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *GetTaskSpecUsageRequest) GetId() string {
@@ -8547,7 +8679,7 @@ type TaskSpecUsageReport struct {
 
 func (x *TaskSpecUsageReport) Reset() {
 	*x = TaskSpecUsageReport{}
-	mi := &file_shar_workflow_models_proto_msgTypes[135]
+	mi := &file_shar_workflow_models_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8559,7 +8691,7 @@ func (x *TaskSpecUsageReport) String() string {
 func (*TaskSpecUsageReport) ProtoMessage() {}
 
 func (x *TaskSpecUsageReport) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[135]
+	mi := &file_shar_workflow_models_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8572,7 +8704,7 @@ func (x *TaskSpecUsageReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskSpecUsageReport.ProtoReflect.Descriptor instead.
 func (*TaskSpecUsageReport) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{135}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *TaskSpecUsageReport) GetWorkflow() []string {
@@ -8612,7 +8744,7 @@ type ListTaskSpecUIDsRequest struct {
 
 func (x *ListTaskSpecUIDsRequest) Reset() {
 	*x = ListTaskSpecUIDsRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[136]
+	mi := &file_shar_workflow_models_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8624,7 +8756,7 @@ func (x *ListTaskSpecUIDsRequest) String() string {
 func (*ListTaskSpecUIDsRequest) ProtoMessage() {}
 
 func (x *ListTaskSpecUIDsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[136]
+	mi := &file_shar_workflow_models_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8637,7 +8769,7 @@ func (x *ListTaskSpecUIDsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskSpecUIDsRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskSpecUIDsRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{136}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ListTaskSpecUIDsRequest) GetIncludeDeprecated() bool {
@@ -8656,7 +8788,7 @@ type ListTaskSpecUIDsResponse struct {
 
 func (x *ListTaskSpecUIDsResponse) Reset() {
 	*x = ListTaskSpecUIDsResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[137]
+	mi := &file_shar_workflow_models_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8668,7 +8800,7 @@ func (x *ListTaskSpecUIDsResponse) String() string {
 func (*ListTaskSpecUIDsResponse) ProtoMessage() {}
 
 func (x *ListTaskSpecUIDsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[137]
+	mi := &file_shar_workflow_models_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8681,7 +8813,7 @@ func (x *ListTaskSpecUIDsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskSpecUIDsResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskSpecUIDsResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{137}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *ListTaskSpecUIDsResponse) GetUid() []string {
@@ -8702,7 +8834,7 @@ type Sender struct {
 
 func (x *Sender) Reset() {
 	*x = Sender{}
-	mi := &file_shar_workflow_models_proto_msgTypes[138]
+	mi := &file_shar_workflow_models_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8714,7 +8846,7 @@ func (x *Sender) String() string {
 func (*Sender) ProtoMessage() {}
 
 func (x *Sender) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[138]
+	mi := &file_shar_workflow_models_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8727,7 +8859,7 @@ func (x *Sender) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Sender.ProtoReflect.Descriptor instead.
 func (*Sender) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{138}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *Sender) GetVars() []byte {
@@ -8755,7 +8887,7 @@ type Receiver struct {
 
 func (x *Receiver) Reset() {
 	*x = Receiver{}
-	mi := &file_shar_workflow_models_proto_msgTypes[139]
+	mi := &file_shar_workflow_models_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8767,7 +8899,7 @@ func (x *Receiver) String() string {
 func (*Receiver) ProtoMessage() {}
 
 func (x *Receiver) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[139]
+	mi := &file_shar_workflow_models_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8780,7 +8912,7 @@ func (x *Receiver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Receiver.ProtoReflect.Descriptor instead.
 func (*Receiver) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{139}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *Receiver) GetId() string {
@@ -8807,7 +8939,7 @@ type Exchange struct {
 
 func (x *Exchange) Reset() {
 	*x = Exchange{}
-	mi := &file_shar_workflow_models_proto_msgTypes[140]
+	mi := &file_shar_workflow_models_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8819,7 +8951,7 @@ func (x *Exchange) String() string {
 func (*Exchange) ProtoMessage() {}
 
 func (x *Exchange) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[140]
+	mi := &file_shar_workflow_models_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8832,7 +8964,7 @@ func (x *Exchange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Exchange.ProtoReflect.Descriptor instead.
 func (*Exchange) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{140}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *Exchange) GetSender() *Sender {
@@ -8858,7 +8990,7 @@ type TelemetryClients struct {
 
 func (x *TelemetryClients) Reset() {
 	*x = TelemetryClients{}
-	mi := &file_shar_workflow_models_proto_msgTypes[141]
+	mi := &file_shar_workflow_models_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8870,7 +9002,7 @@ func (x *TelemetryClients) String() string {
 func (*TelemetryClients) ProtoMessage() {}
 
 func (x *TelemetryClients) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[141]
+	mi := &file_shar_workflow_models_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8883,7 +9015,7 @@ func (x *TelemetryClients) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TelemetryClients.ProtoReflect.Descriptor instead.
 func (*TelemetryClients) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{141}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *TelemetryClients) GetCount() int32 {
@@ -8903,7 +9035,7 @@ type DisableWorkflowLaunch struct {
 
 func (x *DisableWorkflowLaunch) Reset() {
 	*x = DisableWorkflowLaunch{}
-	mi := &file_shar_workflow_models_proto_msgTypes[142]
+	mi := &file_shar_workflow_models_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8915,7 +9047,7 @@ func (x *DisableWorkflowLaunch) String() string {
 func (*DisableWorkflowLaunch) ProtoMessage() {}
 
 func (x *DisableWorkflowLaunch) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[142]
+	mi := &file_shar_workflow_models_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8928,7 +9060,7 @@ func (x *DisableWorkflowLaunch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableWorkflowLaunch.ProtoReflect.Descriptor instead.
 func (*DisableWorkflowLaunch) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{142}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *DisableWorkflowLaunch) GetTimestamp() int64 {
@@ -8955,7 +9087,7 @@ type EnableWorkflowLaunch struct {
 
 func (x *EnableWorkflowLaunch) Reset() {
 	*x = EnableWorkflowLaunch{}
-	mi := &file_shar_workflow_models_proto_msgTypes[143]
+	mi := &file_shar_workflow_models_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8967,7 +9099,7 @@ func (x *EnableWorkflowLaunch) String() string {
 func (*EnableWorkflowLaunch) ProtoMessage() {}
 
 func (x *EnableWorkflowLaunch) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[143]
+	mi := &file_shar_workflow_models_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8980,7 +9112,7 @@ func (x *EnableWorkflowLaunch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableWorkflowLaunch.ProtoReflect.Descriptor instead.
 func (*EnableWorkflowLaunch) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{143}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *EnableWorkflowLaunch) GetTimestamp() int64 {
@@ -9007,7 +9139,7 @@ type TaskPaused struct {
 
 func (x *TaskPaused) Reset() {
 	*x = TaskPaused{}
-	mi := &file_shar_workflow_models_proto_msgTypes[144]
+	mi := &file_shar_workflow_models_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9019,7 +9151,7 @@ func (x *TaskPaused) String() string {
 func (*TaskPaused) ProtoMessage() {}
 
 func (x *TaskPaused) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[144]
+	mi := &file_shar_workflow_models_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9032,7 +9164,7 @@ func (x *TaskPaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskPaused.ProtoReflect.Descriptor instead.
 func (*TaskPaused) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{144}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *TaskPaused) GetTimestamp() int64 {
@@ -9059,7 +9191,7 @@ type TaskResumed struct {
 
 func (x *TaskResumed) Reset() {
 	*x = TaskResumed{}
-	mi := &file_shar_workflow_models_proto_msgTypes[145]
+	mi := &file_shar_workflow_models_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9071,7 +9203,7 @@ func (x *TaskResumed) String() string {
 func (*TaskResumed) ProtoMessage() {}
 
 func (x *TaskResumed) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[145]
+	mi := &file_shar_workflow_models_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9084,7 +9216,7 @@ func (x *TaskResumed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskResumed.ProtoReflect.Descriptor instead.
 func (*TaskResumed) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{145}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *TaskResumed) GetTimestamp() int64 {
@@ -9117,7 +9249,7 @@ type LogRequest struct {
 
 func (x *LogRequest) Reset() {
 	*x = LogRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[146]
+	mi := &file_shar_workflow_models_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9129,7 +9261,7 @@ func (x *LogRequest) String() string {
 func (*LogRequest) ProtoMessage() {}
 
 func (x *LogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[146]
+	mi := &file_shar_workflow_models_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9142,7 +9274,7 @@ func (x *LogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogRequest.ProtoReflect.Descriptor instead.
 func (*LogRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{146}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *LogRequest) GetHostname() string {
@@ -9209,7 +9341,7 @@ type LogResponse struct {
 
 func (x *LogResponse) Reset() {
 	*x = LogResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[147]
+	mi := &file_shar_workflow_models_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9221,7 +9353,7 @@ func (x *LogResponse) String() string {
 func (*LogResponse) ProtoMessage() {}
 
 func (x *LogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[147]
+	mi := &file_shar_workflow_models_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9234,7 +9366,7 @@ func (x *LogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogResponse.ProtoReflect.Descriptor instead.
 func (*LogResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{147}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{150}
 }
 
 type GetCompensationInputVariablesRequest struct {
@@ -9247,7 +9379,7 @@ type GetCompensationInputVariablesRequest struct {
 
 func (x *GetCompensationInputVariablesRequest) Reset() {
 	*x = GetCompensationInputVariablesRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[148]
+	mi := &file_shar_workflow_models_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9259,7 +9391,7 @@ func (x *GetCompensationInputVariablesRequest) String() string {
 func (*GetCompensationInputVariablesRequest) ProtoMessage() {}
 
 func (x *GetCompensationInputVariablesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[148]
+	mi := &file_shar_workflow_models_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9272,7 +9404,7 @@ func (x *GetCompensationInputVariablesRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetCompensationInputVariablesRequest.ProtoReflect.Descriptor instead.
 func (*GetCompensationInputVariablesRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{148}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *GetCompensationInputVariablesRequest) GetProcessInstanceId() string {
@@ -9298,7 +9430,7 @@ type GetCompensationInputVariablesResponse struct {
 
 func (x *GetCompensationInputVariablesResponse) Reset() {
 	*x = GetCompensationInputVariablesResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[149]
+	mi := &file_shar_workflow_models_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9310,7 +9442,7 @@ func (x *GetCompensationInputVariablesResponse) String() string {
 func (*GetCompensationInputVariablesResponse) ProtoMessage() {}
 
 func (x *GetCompensationInputVariablesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[149]
+	mi := &file_shar_workflow_models_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9323,7 +9455,7 @@ func (x *GetCompensationInputVariablesResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetCompensationInputVariablesResponse.ProtoReflect.Descriptor instead.
 func (*GetCompensationInputVariablesResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{149}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *GetCompensationInputVariablesResponse) GetVars() []byte {
@@ -9343,7 +9475,7 @@ type GetCompensationOutputVariablesRequest struct {
 
 func (x *GetCompensationOutputVariablesRequest) Reset() {
 	*x = GetCompensationOutputVariablesRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[150]
+	mi := &file_shar_workflow_models_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9355,7 +9487,7 @@ func (x *GetCompensationOutputVariablesRequest) String() string {
 func (*GetCompensationOutputVariablesRequest) ProtoMessage() {}
 
 func (x *GetCompensationOutputVariablesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[150]
+	mi := &file_shar_workflow_models_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9368,7 +9500,7 @@ func (x *GetCompensationOutputVariablesRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetCompensationOutputVariablesRequest.ProtoReflect.Descriptor instead.
 func (*GetCompensationOutputVariablesRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{150}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *GetCompensationOutputVariablesRequest) GetProcessInstanceId() string {
@@ -9394,7 +9526,7 @@ type GetCompensationOutputVariablesResponse struct {
 
 func (x *GetCompensationOutputVariablesResponse) Reset() {
 	*x = GetCompensationOutputVariablesResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[151]
+	mi := &file_shar_workflow_models_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9406,7 +9538,7 @@ func (x *GetCompensationOutputVariablesResponse) String() string {
 func (*GetCompensationOutputVariablesResponse) ProtoMessage() {}
 
 func (x *GetCompensationOutputVariablesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[151]
+	mi := &file_shar_workflow_models_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9419,7 +9551,7 @@ func (x *GetCompensationOutputVariablesResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetCompensationOutputVariablesResponse.ProtoReflect.Descriptor instead.
 func (*GetCompensationOutputVariablesResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{151}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *GetCompensationOutputVariablesResponse) GetVars() []byte {
@@ -9438,7 +9570,7 @@ type GetProcessHeadersRequest struct {
 
 func (x *GetProcessHeadersRequest) Reset() {
 	*x = GetProcessHeadersRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[152]
+	mi := &file_shar_workflow_models_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9450,7 +9582,7 @@ func (x *GetProcessHeadersRequest) String() string {
 func (*GetProcessHeadersRequest) ProtoMessage() {}
 
 func (x *GetProcessHeadersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[152]
+	mi := &file_shar_workflow_models_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9463,7 +9595,7 @@ func (x *GetProcessHeadersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProcessHeadersRequest.ProtoReflect.Descriptor instead.
 func (*GetProcessHeadersRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{152}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *GetProcessHeadersRequest) GetProcessInstanceID() string {
@@ -9482,7 +9614,7 @@ type GetProcessHeadersResponse struct {
 
 func (x *GetProcessHeadersResponse) Reset() {
 	*x = GetProcessHeadersResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[153]
+	mi := &file_shar_workflow_models_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9494,7 +9626,7 @@ func (x *GetProcessHeadersResponse) String() string {
 func (*GetProcessHeadersResponse) ProtoMessage() {}
 
 func (x *GetProcessHeadersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[153]
+	mi := &file_shar_workflow_models_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9507,7 +9639,7 @@ func (x *GetProcessHeadersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProcessHeadersResponse.ProtoReflect.Descriptor instead.
 func (*GetProcessHeadersResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{153}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *GetProcessHeadersResponse) GetHeaders() map[string]string {
@@ -9529,7 +9661,7 @@ type RetryActivityRequest struct {
 
 func (x *RetryActivityRequest) Reset() {
 	*x = RetryActivityRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[154]
+	mi := &file_shar_workflow_models_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9541,7 +9673,7 @@ func (x *RetryActivityRequest) String() string {
 func (*RetryActivityRequest) ProtoMessage() {}
 
 func (x *RetryActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[154]
+	mi := &file_shar_workflow_models_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9554,7 +9686,7 @@ func (x *RetryActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryActivityRequest.ProtoReflect.Descriptor instead.
 func (*RetryActivityRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{154}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *RetryActivityRequest) GetProcessInstanceId() string {
@@ -9593,7 +9725,7 @@ type RetryActivityResponse struct {
 
 func (x *RetryActivityResponse) Reset() {
 	*x = RetryActivityResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[155]
+	mi := &file_shar_workflow_models_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9605,7 +9737,7 @@ func (x *RetryActivityResponse) String() string {
 func (*RetryActivityResponse) ProtoMessage() {}
 
 func (x *RetryActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[155]
+	mi := &file_shar_workflow_models_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9618,7 +9750,7 @@ func (x *RetryActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryActivityResponse.ProtoReflect.Descriptor instead.
 func (*RetryActivityResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{155}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{158}
 }
 
 type EnableWorkflowRequest struct {
@@ -9631,7 +9763,7 @@ type EnableWorkflowRequest struct {
 
 func (x *EnableWorkflowRequest) Reset() {
 	*x = EnableWorkflowRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[156]
+	mi := &file_shar_workflow_models_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9643,7 +9775,7 @@ func (x *EnableWorkflowRequest) String() string {
 func (*EnableWorkflowRequest) ProtoMessage() {}
 
 func (x *EnableWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[156]
+	mi := &file_shar_workflow_models_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9656,7 +9788,7 @@ func (x *EnableWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*EnableWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{156}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *EnableWorkflowRequest) GetWorkflowName() string {
@@ -9681,7 +9813,7 @@ type EnableWorkflowResponse struct {
 
 func (x *EnableWorkflowResponse) Reset() {
 	*x = EnableWorkflowResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[157]
+	mi := &file_shar_workflow_models_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9693,7 +9825,7 @@ func (x *EnableWorkflowResponse) String() string {
 func (*EnableWorkflowResponse) ProtoMessage() {}
 
 func (x *EnableWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[157]
+	mi := &file_shar_workflow_models_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9706,7 +9838,7 @@ func (x *EnableWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*EnableWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{157}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{160}
 }
 
 type DisableWorkflowRequest struct {
@@ -9719,7 +9851,7 @@ type DisableWorkflowRequest struct {
 
 func (x *DisableWorkflowRequest) Reset() {
 	*x = DisableWorkflowRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[158]
+	mi := &file_shar_workflow_models_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9731,7 +9863,7 @@ func (x *DisableWorkflowRequest) String() string {
 func (*DisableWorkflowRequest) ProtoMessage() {}
 
 func (x *DisableWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[158]
+	mi := &file_shar_workflow_models_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9744,7 +9876,7 @@ func (x *DisableWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*DisableWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{158}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *DisableWorkflowRequest) GetWorkflowName() string {
@@ -9769,7 +9901,7 @@ type DisableWorkflowResponse struct {
 
 func (x *DisableWorkflowResponse) Reset() {
 	*x = DisableWorkflowResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[159]
+	mi := &file_shar_workflow_models_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9781,7 +9913,7 @@ func (x *DisableWorkflowResponse) String() string {
 func (*DisableWorkflowResponse) ProtoMessage() {}
 
 func (x *DisableWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[159]
+	mi := &file_shar_workflow_models_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9794,7 +9926,7 @@ func (x *DisableWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*DisableWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{159}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{162}
 }
 
 type PauseServiceTaskRequest struct {
@@ -9806,7 +9938,7 @@ type PauseServiceTaskRequest struct {
 
 func (x *PauseServiceTaskRequest) Reset() {
 	*x = PauseServiceTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[160]
+	mi := &file_shar_workflow_models_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9818,7 +9950,7 @@ func (x *PauseServiceTaskRequest) String() string {
 func (*PauseServiceTaskRequest) ProtoMessage() {}
 
 func (x *PauseServiceTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[160]
+	mi := &file_shar_workflow_models_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9831,7 +9963,7 @@ func (x *PauseServiceTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseServiceTaskRequest.ProtoReflect.Descriptor instead.
 func (*PauseServiceTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{160}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *PauseServiceTaskRequest) GetUid() string {
@@ -9849,7 +9981,7 @@ type PauseServiceTaskResponse struct {
 
 func (x *PauseServiceTaskResponse) Reset() {
 	*x = PauseServiceTaskResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[161]
+	mi := &file_shar_workflow_models_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9861,7 +9993,7 @@ func (x *PauseServiceTaskResponse) String() string {
 func (*PauseServiceTaskResponse) ProtoMessage() {}
 
 func (x *PauseServiceTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[161]
+	mi := &file_shar_workflow_models_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9874,7 +10006,7 @@ func (x *PauseServiceTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseServiceTaskResponse.ProtoReflect.Descriptor instead.
 func (*PauseServiceTaskResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{161}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{164}
 }
 
 type ResumeServiceTaskRequest struct {
@@ -9886,7 +10018,7 @@ type ResumeServiceTaskRequest struct {
 
 func (x *ResumeServiceTaskRequest) Reset() {
 	*x = ResumeServiceTaskRequest{}
-	mi := &file_shar_workflow_models_proto_msgTypes[162]
+	mi := &file_shar_workflow_models_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9898,7 +10030,7 @@ func (x *ResumeServiceTaskRequest) String() string {
 func (*ResumeServiceTaskRequest) ProtoMessage() {}
 
 func (x *ResumeServiceTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[162]
+	mi := &file_shar_workflow_models_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9911,7 +10043,7 @@ func (x *ResumeServiceTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeServiceTaskRequest.ProtoReflect.Descriptor instead.
 func (*ResumeServiceTaskRequest) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{162}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *ResumeServiceTaskRequest) GetUid() string {
@@ -9929,7 +10061,7 @@ type ResumeServiceTaskResponse struct {
 
 func (x *ResumeServiceTaskResponse) Reset() {
 	*x = ResumeServiceTaskResponse{}
-	mi := &file_shar_workflow_models_proto_msgTypes[163]
+	mi := &file_shar_workflow_models_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9941,7 +10073,7 @@ func (x *ResumeServiceTaskResponse) String() string {
 func (*ResumeServiceTaskResponse) ProtoMessage() {}
 
 func (x *ResumeServiceTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[163]
+	mi := &file_shar_workflow_models_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9954,7 +10086,7 @@ func (x *ResumeServiceTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeServiceTaskResponse.ProtoReflect.Descriptor instead.
 func (*ResumeServiceTaskResponse) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{163}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{166}
 }
 
 type FatalError struct {
@@ -9967,7 +10099,7 @@ type FatalError struct {
 
 func (x *FatalError) Reset() {
 	*x = FatalError{}
-	mi := &file_shar_workflow_models_proto_msgTypes[164]
+	mi := &file_shar_workflow_models_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9979,7 +10111,7 @@ func (x *FatalError) String() string {
 func (*FatalError) ProtoMessage() {}
 
 func (x *FatalError) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[164]
+	mi := &file_shar_workflow_models_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9992,7 +10124,7 @@ func (x *FatalError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FatalError.ProtoReflect.Descriptor instead.
 func (*FatalError) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{164}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *FatalError) GetHandlingStrategy() HandlingStrategy {
@@ -10020,7 +10152,7 @@ type TaskState struct {
 
 func (x *TaskState) Reset() {
 	*x = TaskState{}
-	mi := &file_shar_workflow_models_proto_msgTypes[165]
+	mi := &file_shar_workflow_models_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10032,7 +10164,7 @@ func (x *TaskState) String() string {
 func (*TaskState) ProtoMessage() {}
 
 func (x *TaskState) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[165]
+	mi := &file_shar_workflow_models_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10045,7 +10177,7 @@ func (x *TaskState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskState.ProtoReflect.Descriptor instead.
 func (*TaskState) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{165}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *TaskState) GetId() string {
@@ -10078,7 +10210,7 @@ type TestMessage struct {
 
 func (x *TestMessage) Reset() {
 	*x = TestMessage{}
-	mi := &file_shar_workflow_models_proto_msgTypes[166]
+	mi := &file_shar_workflow_models_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10090,7 +10222,7 @@ func (x *TestMessage) String() string {
 func (*TestMessage) ProtoMessage() {}
 
 func (x *TestMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_shar_workflow_models_proto_msgTypes[166]
+	mi := &file_shar_workflow_models_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10103,7 +10235,7 @@ func (x *TestMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestMessage.ProtoReflect.Descriptor instead.
 func (*TestMessage) Descriptor() ([]byte, []int) {
-	return file_shar_workflow_models_proto_rawDescGZIP(), []int{166}
+	return file_shar_workflow_models_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *TestMessage) GetWorkflowNumber() string {
@@ -10168,7 +10300,7 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
 	"\x04time\x18\x03 \x01(\x03R\x04time\"\x13\n" +
-	"\x11HeartbeatResponse\"\xc6\x04\n" +
+	"\x11HeartbeatResponse\"\xf6\x04\n" +
 	"\bWorkflow\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\aprocess\x18\x02 \x03(\v2\x1b.shar.Workflow.ProcessEntryR\aprocess\x12)\n" +
@@ -10179,8 +10311,10 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"gzipSource\x129\n" +
 	"\rcollaboration\x18\x06 \x01(\v2\x13.shar.CollaborationR\rcollaboration\x12P\n" +
 	"\x10messageReceivers\x18\a \x03(\v2$.shar.Workflow.MessageReceiversEntryR\x10messageReceivers\x12,\n" +
-	"\x11autoLaunchHeaders\x18\b \x01(\fR\x11autoLaunchHeaders\x12\x1c\n" +
-	"\tpartition\x18\t \x01(\tR\tpartition\x1aI\n" +
+	"\x11autoLaunchHeaders\x18\b \x01(\fR\x11autoLaunchHeaders\x12.\n" +
+	"\x12expressionLanguage\x18\t \x01(\tR\x12expressionLanguage\x12\x1c\n" +
+	"\tpartition\x18\n" +
+	" \x01(\tR\tpartition\x1aI\n" +
 	"\fProcessEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12#\n" +
 	"\x05value\x18\x02 \x01(\v2\r.shar.ProcessR\x05value:\x028\x01\x1a[\n" +
@@ -10506,10 +10640,15 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\fworkflowName\x18\x01 \x01(\tR\fworkflowName\x12\x1c\n" +
 	"\tpartition\x18\x02 \x01(\tR\tpartition\"H\n" +
 	"\x15ListExecutionResponse\x12/\n" +
-	"\x06result\x18\x01 \x03(\v2\x17.shar.ListExecutionItemR\x06result\"=\n" +
+	"\x06result\x18\x01 \x03(\v2\x17.shar.ListExecutionItemR\x06result\"\x17\n" +
+	"\x15ListNamespacesRequest\"A\n" +
+	"\x16ListNamespacesResponse\x12'\n" +
+	"\x06result\x18\x01 \x03(\v2\x0f.shar.NamespaceR\x06result\"\x1f\n" +
+	"\tNamespace\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"=\n" +
 	"\x11ListExecutionItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x05R\aversion\"F\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\"F\n" +
 	"\x14WorkflowInstanceInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
 	"\n" +
@@ -10996,7 +11135,7 @@ func file_shar_workflow_models_proto_rawDescGZIP() []byte {
 }
 
 var file_shar_workflow_models_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_shar_workflow_models_proto_msgTypes = make([]protoimpl.MessageInfo, 187)
+var file_shar_workflow_models_proto_msgTypes = make([]protoimpl.MessageInfo, 190)
 var file_shar_workflow_models_proto_goTypes = []any{
 	(ThreadingType)(0),                             // 0: shar.ThreadingType
 	(GatewayType)(0),                               // 1: shar.GatewayType
@@ -11083,130 +11222,133 @@ var file_shar_workflow_models_proto_goTypes = []any{
 	(*GetProcessInstanceStatusResult)(nil),         // 82: shar.GetProcessInstanceStatusResult
 	(*ListExecutionRequest)(nil),                   // 83: shar.ListExecutionRequest
 	(*ListExecutionResponse)(nil),                  // 84: shar.ListExecutionResponse
-	(*ListExecutionItem)(nil),                      // 85: shar.ListExecutionItem
-	(*WorkflowInstanceInfo)(nil),                   // 86: shar.WorkflowInstanceInfo
-	(*WorkflowInstanceStatus)(nil),                 // 87: shar.WorkflowInstanceStatus
-	(*ListWorkflowsResponse)(nil),                  // 88: shar.ListWorkflowsResponse
-	(*ListWorkflowResponse)(nil),                   // 89: shar.ListWorkflowResponse
-	(*SendMessageRequest)(nil),                     // 90: shar.SendMessageRequest
-	(*SendMessageResponse)(nil),                    // 91: shar.SendMessageResponse
-	(*WorkflowInstanceComplete)(nil),               // 92: shar.WorkflowInstanceComplete
-	(*CompleteManualTaskRequest)(nil),              // 93: shar.CompleteManualTaskRequest
-	(*CompleteServiceTaskRequest)(nil),             // 94: shar.CompleteServiceTaskRequest
-	(*CompleteSendMessageRequest)(nil),             // 95: shar.CompleteSendMessageRequest
-	(*CompleteUserTaskRequest)(nil),                // 96: shar.CompleteUserTaskRequest
-	(*ListUserTasksRequest)(nil),                   // 97: shar.ListUserTasksRequest
-	(*GetUserTaskRequest)(nil),                     // 98: shar.GetUserTaskRequest
-	(*GetUserTaskResponse)(nil),                    // 99: shar.GetUserTaskResponse
-	(*HandleWorkflowErrorRequest)(nil),             // 100: shar.HandleWorkflowErrorRequest
-	(*HandleWorkflowErrorResponse)(nil),            // 101: shar.HandleWorkflowErrorResponse
-	(*HandleWorkflowFatalErrorRequest)(nil),        // 102: shar.HandleWorkflowFatalErrorRequest
-	(*HandleWorkflowFatalErrorResponse)(nil),       // 103: shar.HandleWorkflowFatalErrorResponse
-	(*GetWorkflowVersionsRequest)(nil),             // 104: shar.GetWorkflowVersionsRequest
-	(*GetWorkflowVersionsResponse)(nil),            // 105: shar.GetWorkflowVersionsResponse
-	(*GetWorkflowRequest)(nil),                     // 106: shar.GetWorkflowRequest
-	(*GetWorkflowResponse)(nil),                    // 107: shar.GetWorkflowResponse
-	(*GetProcessHistoryRequest)(nil),               // 108: shar.GetProcessHistoryRequest
-	(*GetProcessHistoryResponse)(nil),              // 109: shar.GetProcessHistoryResponse
-	(*GetFatalErrorRequest)(nil),                   // 110: shar.GetFatalErrorRequest
-	(*GetServiceTaskRoutingIDRequest)(nil),         // 111: shar.GetServiceTaskRoutingIDRequest
-	(*GetServiceTaskRoutingIDResponse)(nil),        // 112: shar.GetServiceTaskRoutingIDResponse
-	(*GetVersionInfoRequest)(nil),                  // 113: shar.GetVersionInfoRequest
-	(*GetVersionInfoResponse)(nil),                 // 114: shar.GetVersionInfoResponse
-	(*GetJobRequest)(nil),                          // 115: shar.GetJobRequest
-	(*GetJobResponse)(nil),                         // 116: shar.GetJobResponse
-	(*ResolveWorkflowRequest)(nil),                 // 117: shar.ResolveWorkflowRequest
-	(*ResolveWorkflowResponse)(nil),                // 118: shar.ResolveWorkflowResponse
-	(*PruneWorkflowVersionsRequest)(nil),           // 119: shar.PruneWorkflowVersionsRequest
-	(*PruneWorkflowVersionsResponse)(nil),          // 120: shar.PruneWorkflowVersionsResponse
-	(*WorkflowStats)(nil),                          // 121: shar.WorkflowStats
-	(*TelemetryState)(nil),                         // 122: shar.TelemetryState
-	(*TelemetryLogEntry)(nil),                      // 123: shar.TelemetryLogEntry
-	(*SystemDeleteWorkflowVersions)(nil),           // 124: shar.SystemDeleteWorkflowVersions
-	(*TaskSpecVersions)(nil),                       // 125: shar.TaskSpecVersions
-	(*TaskSpec)(nil),                               // 126: shar.TaskSpec
-	(*TaskMetadata)(nil),                           // 127: shar.TaskMetadata
-	(*TaskParameters)(nil),                         // 128: shar.TaskParameters
-	(*TaskEvents)(nil),                             // 129: shar.TaskEvents
-	(*TaskBehaviour)(nil),                          // 130: shar.TaskBehaviour
-	(*TaskMockBehaviours)(nil),                     // 131: shar.TaskMockBehaviours
-	(*DefaultTaskRetry)(nil),                       // 132: shar.DefaultTaskRetry
-	(*DefaultRetryExceededBehaviour)(nil),          // 133: shar.DefaultRetryExceededBehaviour
-	(*ParameterGroup)(nil),                         // 134: shar.ParameterGroup
-	(*Parameter)(nil),                              // 135: shar.Parameter
-	(*Message)(nil),                                // 136: shar.Message
-	(*TaskError)(nil),                              // 137: shar.TaskError
-	(*RegisterTaskRequest)(nil),                    // 138: shar.RegisterTaskRequest
-	(*RegisterTaskResponse)(nil),                   // 139: shar.RegisterTaskResponse
-	(*GetTaskSpecRequest)(nil),                     // 140: shar.GetTaskSpecRequest
-	(*GetTaskSpecResponse)(nil),                    // 141: shar.GetTaskSpecResponse
-	(*DeprecateServiceTaskRequest)(nil),            // 142: shar.DeprecateServiceTaskRequest
-	(*DeprecateServiceTaskResponse)(nil),           // 143: shar.DeprecateServiceTaskResponse
-	(*GetTaskSpecVersionsRequest)(nil),             // 144: shar.GetTaskSpecVersionsRequest
-	(*GetTaskSpecVersionsResponse)(nil),            // 145: shar.GetTaskSpecVersionsResponse
-	(*GetTaskSpecUsageRequest)(nil),                // 146: shar.GetTaskSpecUsageRequest
-	(*TaskSpecUsageReport)(nil),                    // 147: shar.TaskSpecUsageReport
-	(*ListTaskSpecUIDsRequest)(nil),                // 148: shar.ListTaskSpecUIDsRequest
-	(*ListTaskSpecUIDsResponse)(nil),               // 149: shar.ListTaskSpecUIDsResponse
-	(*Sender)(nil),                                 // 150: shar.Sender
-	(*Receiver)(nil),                               // 151: shar.Receiver
-	(*Exchange)(nil),                               // 152: shar.Exchange
-	(*TelemetryClients)(nil),                       // 153: shar.TelemetryClients
-	(*DisableWorkflowLaunch)(nil),                  // 154: shar.DisableWorkflowLaunch
-	(*EnableWorkflowLaunch)(nil),                   // 155: shar.EnableWorkflowLaunch
-	(*TaskPaused)(nil),                             // 156: shar.TaskPaused
-	(*TaskResumed)(nil),                            // 157: shar.TaskResumed
-	(*LogRequest)(nil),                             // 158: shar.LogRequest
-	(*LogResponse)(nil),                            // 159: shar.LogResponse
-	(*GetCompensationInputVariablesRequest)(nil),   // 160: shar.GetCompensationInputVariablesRequest
-	(*GetCompensationInputVariablesResponse)(nil),  // 161: shar.GetCompensationInputVariablesResponse
-	(*GetCompensationOutputVariablesRequest)(nil),  // 162: shar.GetCompensationOutputVariablesRequest
-	(*GetCompensationOutputVariablesResponse)(nil), // 163: shar.GetCompensationOutputVariablesResponse
-	(*GetProcessHeadersRequest)(nil),               // 164: shar.GetProcessHeadersRequest
-	(*GetProcessHeadersResponse)(nil),              // 165: shar.GetProcessHeadersResponse
-	(*RetryActivityRequest)(nil),                   // 166: shar.RetryActivityRequest
-	(*RetryActivityResponse)(nil),                  // 167: shar.RetryActivityResponse
-	(*EnableWorkflowRequest)(nil),                  // 168: shar.EnableWorkflowRequest
-	(*EnableWorkflowResponse)(nil),                 // 169: shar.EnableWorkflowResponse
-	(*DisableWorkflowRequest)(nil),                 // 170: shar.DisableWorkflowRequest
-	(*DisableWorkflowResponse)(nil),                // 171: shar.DisableWorkflowResponse
-	(*PauseServiceTaskRequest)(nil),                // 172: shar.PauseServiceTaskRequest
-	(*PauseServiceTaskResponse)(nil),               // 173: shar.PauseServiceTaskResponse
-	(*ResumeServiceTaskRequest)(nil),               // 174: shar.ResumeServiceTaskRequest
-	(*ResumeServiceTaskResponse)(nil),              // 175: shar.ResumeServiceTaskResponse
-	(*FatalError)(nil),                             // 176: shar.FatalError
-	(*TaskState)(nil),                              // 177: shar.TaskState
-	(*TestMessage)(nil),                            // 178: shar.TestMessage
-	nil,                                            // 179: shar.Workflow.ProcessEntry
-	nil,                                            // 180: shar.Workflow.MessageReceiversEntry
-	nil,                                            // 181: shar.Element.InputTransformEntry
-	nil,                                            // 182: shar.Element.OutputTransformEntry
-	nil,                                            // 183: shar.Element.WithinGatewaysEntry
-	nil,                                            // 184: shar.Timer.OutputTransformEntry
-	nil,                                            // 185: shar.CatchError.OutputTransformEntry
-	nil,                                            // 186: shar.WorkflowState.TraversedGatewayPathsEntry
-	nil,                                            // 187: shar.WorkflowState.GatewayInstancePathsEntry
-	nil,                                            // 188: shar.Gateway.MetExpectationsEntry
-	nil,                                            // 189: shar.ProcessInstance.GatewayCompleteEntry
-	nil,                                            // 190: shar.ApiAuthorizationRequest.HeadersEntry
-	nil,                                            // 191: shar.ApiAuthenticationRequest.HeadersEntry
-	nil,                                            // 192: shar.TelemetryState.LogEntry
-	nil,                                            // 193: shar.TelemetryLogEntry.AttributesEntry
-	nil,                                            // 194: shar.TaskMetadata.ExtensionDataEntry
-	nil,                                            // 195: shar.Parameter.ExtensionDataEntry
-	nil,                                            // 196: shar.Exchange.ReceiversEntry
-	nil,                                            // 197: shar.LogRequest.AttributesEntry
-	nil,                                            // 198: shar.GetProcessHeadersResponse.HeadersEntry
+	(*ListNamespacesRequest)(nil),                  // 85: shar.ListNamespacesRequest
+	(*ListNamespacesResponse)(nil),                 // 86: shar.ListNamespacesResponse
+	(*Namespace)(nil),                              // 87: shar.Namespace
+	(*ListExecutionItem)(nil),                      // 88: shar.ListExecutionItem
+	(*WorkflowInstanceInfo)(nil),                   // 89: shar.WorkflowInstanceInfo
+	(*WorkflowInstanceStatus)(nil),                 // 90: shar.WorkflowInstanceStatus
+	(*ListWorkflowsResponse)(nil),                  // 91: shar.ListWorkflowsResponse
+	(*ListWorkflowResponse)(nil),                   // 92: shar.ListWorkflowResponse
+	(*SendMessageRequest)(nil),                     // 93: shar.SendMessageRequest
+	(*SendMessageResponse)(nil),                    // 94: shar.SendMessageResponse
+	(*WorkflowInstanceComplete)(nil),               // 95: shar.WorkflowInstanceComplete
+	(*CompleteManualTaskRequest)(nil),              // 96: shar.CompleteManualTaskRequest
+	(*CompleteServiceTaskRequest)(nil),             // 97: shar.CompleteServiceTaskRequest
+	(*CompleteSendMessageRequest)(nil),             // 98: shar.CompleteSendMessageRequest
+	(*CompleteUserTaskRequest)(nil),                // 99: shar.CompleteUserTaskRequest
+	(*ListUserTasksRequest)(nil),                   // 100: shar.ListUserTasksRequest
+	(*GetUserTaskRequest)(nil),                     // 101: shar.GetUserTaskRequest
+	(*GetUserTaskResponse)(nil),                    // 102: shar.GetUserTaskResponse
+	(*HandleWorkflowErrorRequest)(nil),             // 103: shar.HandleWorkflowErrorRequest
+	(*HandleWorkflowErrorResponse)(nil),            // 104: shar.HandleWorkflowErrorResponse
+	(*HandleWorkflowFatalErrorRequest)(nil),        // 105: shar.HandleWorkflowFatalErrorRequest
+	(*HandleWorkflowFatalErrorResponse)(nil),       // 106: shar.HandleWorkflowFatalErrorResponse
+	(*GetWorkflowVersionsRequest)(nil),             // 107: shar.GetWorkflowVersionsRequest
+	(*GetWorkflowVersionsResponse)(nil),            // 108: shar.GetWorkflowVersionsResponse
+	(*GetWorkflowRequest)(nil),                     // 109: shar.GetWorkflowRequest
+	(*GetWorkflowResponse)(nil),                    // 110: shar.GetWorkflowResponse
+	(*GetProcessHistoryRequest)(nil),               // 111: shar.GetProcessHistoryRequest
+	(*GetProcessHistoryResponse)(nil),              // 112: shar.GetProcessHistoryResponse
+	(*GetFatalErrorRequest)(nil),                   // 113: shar.GetFatalErrorRequest
+	(*GetServiceTaskRoutingIDRequest)(nil),         // 114: shar.GetServiceTaskRoutingIDRequest
+	(*GetServiceTaskRoutingIDResponse)(nil),        // 115: shar.GetServiceTaskRoutingIDResponse
+	(*GetVersionInfoRequest)(nil),                  // 116: shar.GetVersionInfoRequest
+	(*GetVersionInfoResponse)(nil),                 // 117: shar.GetVersionInfoResponse
+	(*GetJobRequest)(nil),                          // 118: shar.GetJobRequest
+	(*GetJobResponse)(nil),                         // 119: shar.GetJobResponse
+	(*ResolveWorkflowRequest)(nil),                 // 120: shar.ResolveWorkflowRequest
+	(*ResolveWorkflowResponse)(nil),                // 121: shar.ResolveWorkflowResponse
+	(*PruneWorkflowVersionsRequest)(nil),           // 122: shar.PruneWorkflowVersionsRequest
+	(*PruneWorkflowVersionsResponse)(nil),          // 123: shar.PruneWorkflowVersionsResponse
+	(*WorkflowStats)(nil),                          // 124: shar.WorkflowStats
+	(*TelemetryState)(nil),                         // 125: shar.TelemetryState
+	(*TelemetryLogEntry)(nil),                      // 126: shar.TelemetryLogEntry
+	(*SystemDeleteWorkflowVersions)(nil),           // 127: shar.SystemDeleteWorkflowVersions
+	(*TaskSpecVersions)(nil),                       // 128: shar.TaskSpecVersions
+	(*TaskSpec)(nil),                               // 129: shar.TaskSpec
+	(*TaskMetadata)(nil),                           // 130: shar.TaskMetadata
+	(*TaskParameters)(nil),                         // 131: shar.TaskParameters
+	(*TaskEvents)(nil),                             // 132: shar.TaskEvents
+	(*TaskBehaviour)(nil),                          // 133: shar.TaskBehaviour
+	(*TaskMockBehaviours)(nil),                     // 134: shar.TaskMockBehaviours
+	(*DefaultTaskRetry)(nil),                       // 135: shar.DefaultTaskRetry
+	(*DefaultRetryExceededBehaviour)(nil),          // 136: shar.DefaultRetryExceededBehaviour
+	(*ParameterGroup)(nil),                         // 137: shar.ParameterGroup
+	(*Parameter)(nil),                              // 138: shar.Parameter
+	(*Message)(nil),                                // 139: shar.Message
+	(*TaskError)(nil),                              // 140: shar.TaskError
+	(*RegisterTaskRequest)(nil),                    // 141: shar.RegisterTaskRequest
+	(*RegisterTaskResponse)(nil),                   // 142: shar.RegisterTaskResponse
+	(*GetTaskSpecRequest)(nil),                     // 143: shar.GetTaskSpecRequest
+	(*GetTaskSpecResponse)(nil),                    // 144: shar.GetTaskSpecResponse
+	(*DeprecateServiceTaskRequest)(nil),            // 145: shar.DeprecateServiceTaskRequest
+	(*DeprecateServiceTaskResponse)(nil),           // 146: shar.DeprecateServiceTaskResponse
+	(*GetTaskSpecVersionsRequest)(nil),             // 147: shar.GetTaskSpecVersionsRequest
+	(*GetTaskSpecVersionsResponse)(nil),            // 148: shar.GetTaskSpecVersionsResponse
+	(*GetTaskSpecUsageRequest)(nil),                // 149: shar.GetTaskSpecUsageRequest
+	(*TaskSpecUsageReport)(nil),                    // 150: shar.TaskSpecUsageReport
+	(*ListTaskSpecUIDsRequest)(nil),                // 151: shar.ListTaskSpecUIDsRequest
+	(*ListTaskSpecUIDsResponse)(nil),               // 152: shar.ListTaskSpecUIDsResponse
+	(*Sender)(nil),                                 // 153: shar.Sender
+	(*Receiver)(nil),                               // 154: shar.Receiver
+	(*Exchange)(nil),                               // 155: shar.Exchange
+	(*TelemetryClients)(nil),                       // 156: shar.TelemetryClients
+	(*DisableWorkflowLaunch)(nil),                  // 157: shar.DisableWorkflowLaunch
+	(*EnableWorkflowLaunch)(nil),                   // 158: shar.EnableWorkflowLaunch
+	(*TaskPaused)(nil),                             // 159: shar.TaskPaused
+	(*TaskResumed)(nil),                            // 160: shar.TaskResumed
+	(*LogRequest)(nil),                             // 161: shar.LogRequest
+	(*LogResponse)(nil),                            // 162: shar.LogResponse
+	(*GetCompensationInputVariablesRequest)(nil),   // 163: shar.GetCompensationInputVariablesRequest
+	(*GetCompensationInputVariablesResponse)(nil),  // 164: shar.GetCompensationInputVariablesResponse
+	(*GetCompensationOutputVariablesRequest)(nil),  // 165: shar.GetCompensationOutputVariablesRequest
+	(*GetCompensationOutputVariablesResponse)(nil), // 166: shar.GetCompensationOutputVariablesResponse
+	(*GetProcessHeadersRequest)(nil),               // 167: shar.GetProcessHeadersRequest
+	(*GetProcessHeadersResponse)(nil),              // 168: shar.GetProcessHeadersResponse
+	(*RetryActivityRequest)(nil),                   // 169: shar.RetryActivityRequest
+	(*RetryActivityResponse)(nil),                  // 170: shar.RetryActivityResponse
+	(*EnableWorkflowRequest)(nil),                  // 171: shar.EnableWorkflowRequest
+	(*EnableWorkflowResponse)(nil),                 // 172: shar.EnableWorkflowResponse
+	(*DisableWorkflowRequest)(nil),                 // 173: shar.DisableWorkflowRequest
+	(*DisableWorkflowResponse)(nil),                // 174: shar.DisableWorkflowResponse
+	(*PauseServiceTaskRequest)(nil),                // 175: shar.PauseServiceTaskRequest
+	(*PauseServiceTaskResponse)(nil),               // 176: shar.PauseServiceTaskResponse
+	(*ResumeServiceTaskRequest)(nil),               // 177: shar.ResumeServiceTaskRequest
+	(*ResumeServiceTaskResponse)(nil),              // 178: shar.ResumeServiceTaskResponse
+	(*FatalError)(nil),                             // 179: shar.FatalError
+	(*TaskState)(nil),                              // 180: shar.TaskState
+	(*TestMessage)(nil),                            // 181: shar.TestMessage
+	nil,                                            // 182: shar.Workflow.ProcessEntry
+	nil,                                            // 183: shar.Workflow.MessageReceiversEntry
+	nil,                                            // 184: shar.Element.InputTransformEntry
+	nil,                                            // 185: shar.Element.OutputTransformEntry
+	nil,                                            // 186: shar.Element.WithinGatewaysEntry
+	nil,                                            // 187: shar.Timer.OutputTransformEntry
+	nil,                                            // 188: shar.CatchError.OutputTransformEntry
+	nil,                                            // 189: shar.WorkflowState.TraversedGatewayPathsEntry
+	nil,                                            // 190: shar.WorkflowState.GatewayInstancePathsEntry
+	nil,                                            // 191: shar.Gateway.MetExpectationsEntry
+	nil,                                            // 192: shar.ProcessInstance.GatewayCompleteEntry
+	nil,                                            // 193: shar.ApiAuthorizationRequest.HeadersEntry
+	nil,                                            // 194: shar.ApiAuthenticationRequest.HeadersEntry
+	nil,                                            // 195: shar.TelemetryState.LogEntry
+	nil,                                            // 196: shar.TelemetryLogEntry.AttributesEntry
+	nil,                                            // 197: shar.TaskMetadata.ExtensionDataEntry
+	nil,                                            // 198: shar.Parameter.ExtensionDataEntry
+	nil,                                            // 199: shar.Exchange.ReceiversEntry
+	nil,                                            // 200: shar.LogRequest.AttributesEntry
+	nil,                                            // 201: shar.GetProcessHeadersResponse.HeadersEntry
 }
 var file_shar_workflow_models_proto_depIdxs = []int32{
-	126, // 0: shar.EnsureTaskSubjectRequest.Task:type_name -> shar.TaskSpec
+	129, // 0: shar.EnsureTaskSubjectRequest.Task:type_name -> shar.TaskSpec
 	36,  // 1: shar.StoreWorkflowRequest.workflow:type_name -> shar.Workflow
 	33,  // 2: shar.ListExecutableProcessesItem.parameter:type_name -> shar.ExecutableStartParameter
-	179, // 3: shar.Workflow.process:type_name -> shar.Workflow.ProcessEntry
+	182, // 3: shar.Workflow.process:type_name -> shar.Workflow.ProcessEntry
 	48,  // 4: shar.Workflow.messages:type_name -> shar.Element
 	54,  // 5: shar.Workflow.errors:type_name -> shar.Error
 	39,  // 6: shar.Workflow.collaboration:type_name -> shar.Collaboration
-	180, // 7: shar.Workflow.messageReceivers:type_name -> shar.Workflow.MessageReceiversEntry
+	183, // 7: shar.Workflow.messageReceivers:type_name -> shar.Workflow.MessageReceiversEntry
 	38,  // 8: shar.MessageReceivers.messageReceiver:type_name -> shar.MessageReceiver
 	40,  // 9: shar.Collaboration.participant:type_name -> shar.Participant
 	41,  // 10: shar.Collaboration.messageFlow:type_name -> shar.MessageFlow
@@ -11216,26 +11358,26 @@ var file_shar_workflow_models_proto_depIdxs = []int32{
 	56,  // 14: shar.Element.outbound:type_name -> shar.Targets
 	55,  // 15: shar.Element.errors:type_name -> shar.CatchError
 	54,  // 16: shar.Element.error:type_name -> shar.Error
-	181, // 17: shar.Element.inputTransform:type_name -> shar.Element.InputTransformEntry
-	182, // 18: shar.Element.outputTransform:type_name -> shar.Element.OutputTransformEntry
+	184, // 17: shar.Element.inputTransform:type_name -> shar.Element.InputTransformEntry
+	185, // 18: shar.Element.outputTransform:type_name -> shar.Element.OutputTransformEntry
 	65,  // 19: shar.Element.timer:type_name -> shar.WorkflowTimerDefinition
 	52,  // 20: shar.Element.boundaryTimer:type_name -> shar.Timer
 	51,  // 21: shar.Element.gateway:type_name -> shar.GatewaySpec
 	49,  // 22: shar.Element.iteration:type_name -> shar.Iteration
-	132, // 23: shar.Element.retryBehaviour:type_name -> shar.DefaultTaskRetry
-	183, // 24: shar.Element.withinGateways:type_name -> shar.Element.WithinGatewaysEntry
+	135, // 23: shar.Element.retryBehaviour:type_name -> shar.DefaultTaskRetry
+	186, // 24: shar.Element.withinGateways:type_name -> shar.Element.WithinGatewaysEntry
 	47,  // 25: shar.Element.callBehavior:type_name -> shar.CallBehavior
 	0,   // 26: shar.Iteration.execute:type_name -> shar.ThreadingType
 	1,   // 27: shar.GatewaySpec.type:type_name -> shar.GatewayType
 	2,   // 28: shar.GatewaySpec.direction:type_name -> shar.GatewayDirection
-	184, // 29: shar.Timer.outputTransform:type_name -> shar.Timer.OutputTransformEntry
-	185, // 30: shar.CatchError.outputTransform:type_name -> shar.CatchError.OutputTransformEntry
+	187, // 29: shar.Timer.outputTransform:type_name -> shar.Timer.OutputTransformEntry
+	188, // 30: shar.CatchError.outputTransform:type_name -> shar.CatchError.OutputTransformEntry
 	53,  // 31: shar.Targets.target:type_name -> shar.Target
 	6,   // 32: shar.WorkflowState.state:type_name -> shar.CancellationState
 	54,  // 33: shar.WorkflowState.error:type_name -> shar.Error
 	66,  // 34: shar.WorkflowState.timer:type_name -> shar.WorkflowTimer
-	186, // 35: shar.WorkflowState.traversedGatewayPaths:type_name -> shar.WorkflowState.TraversedGatewayPathsEntry
-	187, // 36: shar.WorkflowState.gatewayInstancePaths:type_name -> shar.WorkflowState.GatewayInstancePathsEntry
+	189, // 35: shar.WorkflowState.traversedGatewayPaths:type_name -> shar.WorkflowState.TraversedGatewayPathsEntry
+	190, // 36: shar.WorkflowState.gatewayInstancePaths:type_name -> shar.WorkflowState.GatewayInstancePathsEntry
 	58,  // 37: shar.WorkflowState.compensation:type_name -> shar.Compensation
 	6,   // 38: shar.WorkflowStateSummary.state:type_name -> shar.CancellationState
 	54,  // 39: shar.WorkflowStateSummary.error:type_name -> shar.Error
@@ -11243,147 +11385,148 @@ var file_shar_workflow_models_proto_depIdxs = []int32{
 	3,   // 41: shar.ProcessHistoryEntry.itemType:type_name -> shar.ProcessHistoryType
 	57,  // 42: shar.ProcessHistoryEntry.workflowState:type_name -> shar.WorkflowState
 	60,  // 43: shar.ProcessHistory.item:type_name -> shar.ProcessHistoryEntry
-	188, // 44: shar.Gateway.metExpectations:type_name -> shar.Gateway.MetExpectationsEntry
+	191, // 44: shar.Gateway.metExpectations:type_name -> shar.Gateway.MetExpectationsEntry
 	4,   // 45: shar.WorkflowTimerDefinition.type:type_name -> shar.WorkflowTimerType
-	189, // 46: shar.ProcessInstance.gatewayComplete:type_name -> shar.ProcessInstance.GatewayCompleteEntry
+	192, // 46: shar.ProcessInstance.gatewayComplete:type_name -> shar.ProcessInstance.GatewayCompleteEntry
 	5,   // 47: shar.MessageRecipient.type:type_name -> shar.RecipientType
-	190, // 48: shar.ApiAuthorizationRequest.Headers:type_name -> shar.ApiAuthorizationRequest.HeadersEntry
-	191, // 49: shar.ApiAuthenticationRequest.headers:type_name -> shar.ApiAuthenticationRequest.HeadersEntry
+	193, // 48: shar.ApiAuthorizationRequest.Headers:type_name -> shar.ApiAuthorizationRequest.HeadersEntry
+	194, // 49: shar.ApiAuthenticationRequest.headers:type_name -> shar.ApiAuthenticationRequest.HeadersEntry
 	6,   // 50: shar.CancelProcessInstanceRequest.state:type_name -> shar.CancellationState
 	54,  // 51: shar.CancelProcessInstanceRequest.error:type_name -> shar.Error
 	57,  // 52: shar.GetProcessInstanceStatusResult.processState:type_name -> shar.WorkflowState
-	85,  // 53: shar.ListExecutionResponse.result:type_name -> shar.ListExecutionItem
-	57,  // 54: shar.WorkflowInstanceStatus.state:type_name -> shar.WorkflowState
-	89,  // 55: shar.ListWorkflowsResponse.result:type_name -> shar.ListWorkflowResponse
-	6,   // 56: shar.WorkflowInstanceComplete.workflowState:type_name -> shar.CancellationState
-	54,  // 57: shar.WorkflowInstanceComplete.error:type_name -> shar.Error
-	7,   // 58: shar.HandleWorkflowErrorRequest.source:type_name -> shar.WorkflowErrorSource
-	57,  // 59: shar.HandleWorkflowFatalErrorRequest.workflowState:type_name -> shar.WorkflowState
-	11,  // 60: shar.HandleWorkflowFatalErrorRequest.handlingStrategy:type_name -> shar.HandlingStrategy
-	44,  // 61: shar.GetWorkflowVersionsResponse.versions:type_name -> shar.WorkflowVersions
-	36,  // 62: shar.GetWorkflowResponse.definition:type_name -> shar.Workflow
-	60,  // 63: shar.GetProcessHistoryResponse.entry:type_name -> shar.ProcessHistoryEntry
-	57,  // 64: shar.GetJobResponse.job:type_name -> shar.WorkflowState
-	36,  // 65: shar.ResolveWorkflowRequest.workflow:type_name -> shar.Workflow
-	36,  // 66: shar.ResolveWorkflowResponse.workflow:type_name -> shar.Workflow
-	57,  // 67: shar.TelemetryState.state:type_name -> shar.WorkflowState
-	192, // 68: shar.TelemetryState.log:type_name -> shar.TelemetryState.LogEntry
-	8,   // 69: shar.TelemetryLogEntry.source:type_name -> shar.LogSource
-	193, // 70: shar.TelemetryLogEntry.attributes:type_name -> shar.TelemetryLogEntry.AttributesEntry
-	127, // 71: shar.TaskSpec.metadata:type_name -> shar.TaskMetadata
-	130, // 72: shar.TaskSpec.behaviour:type_name -> shar.TaskBehaviour
-	128, // 73: shar.TaskSpec.parameters:type_name -> shar.TaskParameters
-	129, // 74: shar.TaskSpec.events:type_name -> shar.TaskEvents
-	194, // 75: shar.TaskMetadata.extensionData:type_name -> shar.TaskMetadata.ExtensionDataEntry
-	134, // 76: shar.TaskParameters.parameterGroup:type_name -> shar.ParameterGroup
-	135, // 77: shar.TaskParameters.input:type_name -> shar.Parameter
-	135, // 78: shar.TaskParameters.output:type_name -> shar.Parameter
-	137, // 79: shar.TaskEvents.error:type_name -> shar.TaskError
-	136, // 80: shar.TaskEvents.message:type_name -> shar.Message
-	132, // 81: shar.TaskBehaviour.defaultRetry:type_name -> shar.DefaultTaskRetry
-	131, // 82: shar.TaskBehaviour.mockBehaviour:type_name -> shar.TaskMockBehaviours
-	9,   // 83: shar.DefaultTaskRetry.strategy:type_name -> shar.RetryStrategy
-	133, // 84: shar.DefaultTaskRetry.defaultExceeded:type_name -> shar.DefaultRetryExceededBehaviour
-	10,  // 85: shar.DefaultRetryExceededBehaviour.action:type_name -> shar.RetryErrorAction
-	195, // 86: shar.Parameter.extensionData:type_name -> shar.Parameter.ExtensionDataEntry
-	126, // 87: shar.RegisterTaskRequest.spec:type_name -> shar.TaskSpec
-	126, // 88: shar.GetTaskSpecResponse.spec:type_name -> shar.TaskSpec
-	147, // 89: shar.DeprecateServiceTaskResponse.usage:type_name -> shar.TaskSpecUsageReport
-	125, // 90: shar.GetTaskSpecVersionsResponse.versions:type_name -> shar.TaskSpecVersions
-	150, // 91: shar.Exchange.sender:type_name -> shar.Sender
-	196, // 92: shar.Exchange.receivers:type_name -> shar.Exchange.ReceiversEntry
-	8,   // 93: shar.LogRequest.source:type_name -> shar.LogSource
-	197, // 94: shar.LogRequest.attributes:type_name -> shar.LogRequest.AttributesEntry
-	198, // 95: shar.GetProcessHeadersResponse.headers:type_name -> shar.GetProcessHeadersResponse.HeadersEntry
-	11,  // 96: shar.FatalError.handlingStrategy:type_name -> shar.HandlingStrategy
-	57,  // 97: shar.FatalError.workflowState:type_name -> shar.WorkflowState
-	43,  // 98: shar.Workflow.ProcessEntry.value:type_name -> shar.Process
-	37,  // 99: shar.Workflow.MessageReceiversEntry.value:type_name -> shar.MessageReceivers
-	62,  // 100: shar.WorkflowState.TraversedGatewayPathsEntry.value:type_name -> shar.TraversedGatewayPath
-	63,  // 101: shar.WorkflowState.GatewayInstancePathsEntry.value:type_name -> shar.GatewayPaths
-	123, // 102: shar.TelemetryState.LogEntry.value:type_name -> shar.TelemetryLogEntry
-	151, // 103: shar.Exchange.ReceiversEntry.value:type_name -> shar.Receiver
-	14,  // 104: shar.Shar.StoreWorkflow:input_type -> shar.StoreWorkflowRequest
-	78,  // 105: shar.Shar.CancelProcessInstance:input_type -> shar.CancelProcessInstanceRequest
-	76,  // 106: shar.Shar.LaunchProcess:input_type -> shar.LaunchWorkflowRequest
-	17,  // 107: shar.Shar.ListWorkflows:input_type -> shar.ListWorkflowsRequest
-	79,  // 108: shar.Shar.ListExecutionProcesses:input_type -> shar.ListExecutionProcessesRequest
-	83,  // 109: shar.Shar.ListExecution:input_type -> shar.ListExecutionRequest
-	90,  // 110: shar.Shar.SendMessage:input_type -> shar.SendMessageRequest
-	93,  // 111: shar.Shar.CompleteManualTask:input_type -> shar.CompleteManualTaskRequest
-	94,  // 112: shar.Shar.CompleteServiceTask:input_type -> shar.CompleteServiceTaskRequest
-	97,  // 113: shar.Shar.ListUserTasks:input_type -> shar.ListUserTasksRequest
-	22,  // 114: shar.Shar.OpenUserTask:input_type -> shar.OpenUserTaskRequest
-	24,  // 115: shar.Shar.SaveUserTask:input_type -> shar.SaveUserTaskRequest
-	26,  // 116: shar.Shar.AbandonUserTask:input_type -> shar.AbandonUserTaskRequest
-	96,  // 117: shar.Shar.CompleteUserTask:input_type -> shar.CompleteUserTaskRequest
-	98,  // 118: shar.Shar.GetUserTask:input_type -> shar.GetUserTaskRequest
-	100, // 119: shar.Shar.HandleWorkflowError:input_type -> shar.HandleWorkflowErrorRequest
-	102, // 120: shar.Shar.HandleWorkflowFatalError:input_type -> shar.HandleWorkflowFatalErrorRequest
-	95,  // 121: shar.Shar.CompleteSendMessageTask:input_type -> shar.CompleteSendMessageRequest
-	104, // 122: shar.Shar.GetWorkflowVersions:input_type -> shar.GetWorkflowVersionsRequest
-	106, // 123: shar.Shar.GetWorkflow:input_type -> shar.GetWorkflowRequest
-	81,  // 124: shar.Shar.GetProcessInstanceStatus:input_type -> shar.GetProcessInstanceStatusRequest
-	108, // 125: shar.Shar.GetProcessHistory:input_type -> shar.GetProcessHistoryRequest
-	113, // 126: shar.Shar.GetVersionInfo:input_type -> shar.GetVersionInfoRequest
-	138, // 127: shar.Shar.RegisterTask:input_type -> shar.RegisterTaskRequest
-	140, // 128: shar.Shar.GetTaskSpec:input_type -> shar.GetTaskSpecRequest
-	142, // 129: shar.Shar.DeprecateServiceTask:input_type -> shar.DeprecateServiceTaskRequest
-	144, // 130: shar.Shar.GetTaskSpecVersions:input_type -> shar.GetTaskSpecVersionsRequest
-	146, // 131: shar.Shar.GetTaskSpecUsage:input_type -> shar.GetTaskSpecUsageRequest
-	148, // 132: shar.Shar.ListTaskSpecUIDs:input_type -> shar.ListTaskSpecUIDsRequest
-	34,  // 133: shar.Shar.Heartbeat:input_type -> shar.HeartbeatRequest
-	158, // 134: shar.Shar.Log:input_type -> shar.LogRequest
-	115, // 135: shar.Shar.GetJob:input_type -> shar.GetJobRequest
-	117, // 136: shar.Shar.ResolveWorkflow:input_type -> shar.ResolveWorkflowRequest
-	166, // 137: shar.Shar.RetryActivity:input_type -> shar.RetryActivityRequest
-	170, // 138: shar.Shar.DisableWorkflow:input_type -> shar.DisableWorkflowRequest
-	168, // 139: shar.Shar.EnableWorkflow:input_type -> shar.EnableWorkflowRequest
-	172, // 140: shar.Shar.PauseServiceTask:input_type -> shar.PauseServiceTaskRequest
-	174, // 141: shar.Shar.ResumeServiceTask:input_type -> shar.ResumeServiceTaskRequest
-	15,  // 142: shar.Shar.StoreWorkflow:output_type -> shar.StoreWorkflowResponse
-	16,  // 143: shar.Shar.CancelProcessInstance:output_type -> shar.CancelProcessInstanceResponse
-	77,  // 144: shar.Shar.LaunchProcess:output_type -> shar.LaunchWorkflowResponse
-	88,  // 145: shar.Shar.ListWorkflows:output_type -> shar.ListWorkflowsResponse
-	80,  // 146: shar.Shar.ListExecutionProcesses:output_type -> shar.ListExecutionProcessesResponse
-	84,  // 147: shar.Shar.ListExecution:output_type -> shar.ListExecutionResponse
-	91,  // 148: shar.Shar.SendMessage:output_type -> shar.SendMessageResponse
-	18,  // 149: shar.Shar.CompleteManualTask:output_type -> shar.CompleteManualTaskResponse
-	19,  // 150: shar.Shar.CompleteServiceTask:output_type -> shar.CompleteServiceTaskResponse
-	21,  // 151: shar.Shar.ListUserTasks:output_type -> shar.ListUserTasksResponse
-	23,  // 152: shar.Shar.OpenUserTask:output_type -> shar.OpenUserTaskResponse
-	25,  // 153: shar.Shar.SaveUserTask:output_type -> shar.SaveUserTaskResponse
-	27,  // 154: shar.Shar.AbandonUserTask:output_type -> shar.AbandonUserTaskResponse
-	20,  // 155: shar.Shar.CompleteUserTask:output_type -> shar.CompleteUserTaskResponse
-	99,  // 156: shar.Shar.GetUserTask:output_type -> shar.GetUserTaskResponse
-	101, // 157: shar.Shar.HandleWorkflowError:output_type -> shar.HandleWorkflowErrorResponse
-	103, // 158: shar.Shar.HandleWorkflowFatalError:output_type -> shar.HandleWorkflowFatalErrorResponse
-	28,  // 159: shar.Shar.CompleteSendMessageTask:output_type -> shar.CompleteSendMessageResponse
-	105, // 160: shar.Shar.GetWorkflowVersions:output_type -> shar.GetWorkflowVersionsResponse
-	107, // 161: shar.Shar.GetWorkflow:output_type -> shar.GetWorkflowResponse
-	29,  // 162: shar.Shar.GetProcessInstanceStatus:output_type -> shar.GetProcessInstanceStatusResponse
-	109, // 163: shar.Shar.GetProcessHistory:output_type -> shar.GetProcessHistoryResponse
-	114, // 164: shar.Shar.GetVersionInfo:output_type -> shar.GetVersionInfoResponse
-	139, // 165: shar.Shar.RegisterTask:output_type -> shar.RegisterTaskResponse
-	141, // 166: shar.Shar.GetTaskSpec:output_type -> shar.GetTaskSpecResponse
-	143, // 167: shar.Shar.DeprecateServiceTask:output_type -> shar.DeprecateServiceTaskResponse
-	145, // 168: shar.Shar.GetTaskSpecVersions:output_type -> shar.GetTaskSpecVersionsResponse
-	30,  // 169: shar.Shar.GetTaskSpecUsage:output_type -> shar.GetTaskSpecUsageResponse
-	149, // 170: shar.Shar.ListTaskSpecUIDs:output_type -> shar.ListTaskSpecUIDsResponse
-	35,  // 171: shar.Shar.Heartbeat:output_type -> shar.HeartbeatResponse
-	159, // 172: shar.Shar.Log:output_type -> shar.LogResponse
-	116, // 173: shar.Shar.GetJob:output_type -> shar.GetJobResponse
-	118, // 174: shar.Shar.ResolveWorkflow:output_type -> shar.ResolveWorkflowResponse
-	167, // 175: shar.Shar.RetryActivity:output_type -> shar.RetryActivityResponse
-	171, // 176: shar.Shar.DisableWorkflow:output_type -> shar.DisableWorkflowResponse
-	169, // 177: shar.Shar.EnableWorkflow:output_type -> shar.EnableWorkflowResponse
-	173, // 178: shar.Shar.PauseServiceTask:output_type -> shar.PauseServiceTaskResponse
-	175, // 179: shar.Shar.ResumeServiceTask:output_type -> shar.ResumeServiceTaskResponse
-	142, // [142:180] is the sub-list for method output_type
-	104, // [104:142] is the sub-list for method input_type
-	104, // [104:104] is the sub-list for extension type_name
-	104, // [104:104] is the sub-list for extension extendee
-	0,   // [0:104] is the sub-list for field type_name
+	88,  // 53: shar.ListExecutionResponse.result:type_name -> shar.ListExecutionItem
+	87,  // 54: shar.ListNamespacesResponse.result:type_name -> shar.Namespace
+	57,  // 55: shar.WorkflowInstanceStatus.state:type_name -> shar.WorkflowState
+	92,  // 56: shar.ListWorkflowsResponse.result:type_name -> shar.ListWorkflowResponse
+	6,   // 57: shar.WorkflowInstanceComplete.workflowState:type_name -> shar.CancellationState
+	54,  // 58: shar.WorkflowInstanceComplete.error:type_name -> shar.Error
+	7,   // 59: shar.HandleWorkflowErrorRequest.source:type_name -> shar.WorkflowErrorSource
+	57,  // 60: shar.HandleWorkflowFatalErrorRequest.workflowState:type_name -> shar.WorkflowState
+	11,  // 61: shar.HandleWorkflowFatalErrorRequest.handlingStrategy:type_name -> shar.HandlingStrategy
+	44,  // 62: shar.GetWorkflowVersionsResponse.versions:type_name -> shar.WorkflowVersions
+	36,  // 63: shar.GetWorkflowResponse.definition:type_name -> shar.Workflow
+	60,  // 64: shar.GetProcessHistoryResponse.entry:type_name -> shar.ProcessHistoryEntry
+	57,  // 65: shar.GetJobResponse.job:type_name -> shar.WorkflowState
+	36,  // 66: shar.ResolveWorkflowRequest.workflow:type_name -> shar.Workflow
+	36,  // 67: shar.ResolveWorkflowResponse.workflow:type_name -> shar.Workflow
+	57,  // 68: shar.TelemetryState.state:type_name -> shar.WorkflowState
+	195, // 69: shar.TelemetryState.log:type_name -> shar.TelemetryState.LogEntry
+	8,   // 70: shar.TelemetryLogEntry.source:type_name -> shar.LogSource
+	196, // 71: shar.TelemetryLogEntry.attributes:type_name -> shar.TelemetryLogEntry.AttributesEntry
+	130, // 72: shar.TaskSpec.metadata:type_name -> shar.TaskMetadata
+	133, // 73: shar.TaskSpec.behaviour:type_name -> shar.TaskBehaviour
+	131, // 74: shar.TaskSpec.parameters:type_name -> shar.TaskParameters
+	132, // 75: shar.TaskSpec.events:type_name -> shar.TaskEvents
+	197, // 76: shar.TaskMetadata.extensionData:type_name -> shar.TaskMetadata.ExtensionDataEntry
+	137, // 77: shar.TaskParameters.parameterGroup:type_name -> shar.ParameterGroup
+	138, // 78: shar.TaskParameters.input:type_name -> shar.Parameter
+	138, // 79: shar.TaskParameters.output:type_name -> shar.Parameter
+	140, // 80: shar.TaskEvents.error:type_name -> shar.TaskError
+	139, // 81: shar.TaskEvents.message:type_name -> shar.Message
+	135, // 82: shar.TaskBehaviour.defaultRetry:type_name -> shar.DefaultTaskRetry
+	134, // 83: shar.TaskBehaviour.mockBehaviour:type_name -> shar.TaskMockBehaviours
+	9,   // 84: shar.DefaultTaskRetry.strategy:type_name -> shar.RetryStrategy
+	136, // 85: shar.DefaultTaskRetry.defaultExceeded:type_name -> shar.DefaultRetryExceededBehaviour
+	10,  // 86: shar.DefaultRetryExceededBehaviour.action:type_name -> shar.RetryErrorAction
+	198, // 87: shar.Parameter.extensionData:type_name -> shar.Parameter.ExtensionDataEntry
+	129, // 88: shar.RegisterTaskRequest.spec:type_name -> shar.TaskSpec
+	129, // 89: shar.GetTaskSpecResponse.spec:type_name -> shar.TaskSpec
+	150, // 90: shar.DeprecateServiceTaskResponse.usage:type_name -> shar.TaskSpecUsageReport
+	128, // 91: shar.GetTaskSpecVersionsResponse.versions:type_name -> shar.TaskSpecVersions
+	153, // 92: shar.Exchange.sender:type_name -> shar.Sender
+	199, // 93: shar.Exchange.receivers:type_name -> shar.Exchange.ReceiversEntry
+	8,   // 94: shar.LogRequest.source:type_name -> shar.LogSource
+	200, // 95: shar.LogRequest.attributes:type_name -> shar.LogRequest.AttributesEntry
+	201, // 96: shar.GetProcessHeadersResponse.headers:type_name -> shar.GetProcessHeadersResponse.HeadersEntry
+	11,  // 97: shar.FatalError.handlingStrategy:type_name -> shar.HandlingStrategy
+	57,  // 98: shar.FatalError.workflowState:type_name -> shar.WorkflowState
+	43,  // 99: shar.Workflow.ProcessEntry.value:type_name -> shar.Process
+	37,  // 100: shar.Workflow.MessageReceiversEntry.value:type_name -> shar.MessageReceivers
+	62,  // 101: shar.WorkflowState.TraversedGatewayPathsEntry.value:type_name -> shar.TraversedGatewayPath
+	63,  // 102: shar.WorkflowState.GatewayInstancePathsEntry.value:type_name -> shar.GatewayPaths
+	126, // 103: shar.TelemetryState.LogEntry.value:type_name -> shar.TelemetryLogEntry
+	154, // 104: shar.Exchange.ReceiversEntry.value:type_name -> shar.Receiver
+	14,  // 105: shar.Shar.StoreWorkflow:input_type -> shar.StoreWorkflowRequest
+	78,  // 106: shar.Shar.CancelProcessInstance:input_type -> shar.CancelProcessInstanceRequest
+	76,  // 107: shar.Shar.LaunchProcess:input_type -> shar.LaunchWorkflowRequest
+	17,  // 108: shar.Shar.ListWorkflows:input_type -> shar.ListWorkflowsRequest
+	79,  // 109: shar.Shar.ListExecutionProcesses:input_type -> shar.ListExecutionProcessesRequest
+	83,  // 110: shar.Shar.ListExecution:input_type -> shar.ListExecutionRequest
+	93,  // 111: shar.Shar.SendMessage:input_type -> shar.SendMessageRequest
+	96,  // 112: shar.Shar.CompleteManualTask:input_type -> shar.CompleteManualTaskRequest
+	97,  // 113: shar.Shar.CompleteServiceTask:input_type -> shar.CompleteServiceTaskRequest
+	100, // 114: shar.Shar.ListUserTasks:input_type -> shar.ListUserTasksRequest
+	22,  // 115: shar.Shar.OpenUserTask:input_type -> shar.OpenUserTaskRequest
+	24,  // 116: shar.Shar.SaveUserTask:input_type -> shar.SaveUserTaskRequest
+	26,  // 117: shar.Shar.AbandonUserTask:input_type -> shar.AbandonUserTaskRequest
+	99,  // 118: shar.Shar.CompleteUserTask:input_type -> shar.CompleteUserTaskRequest
+	101, // 119: shar.Shar.GetUserTask:input_type -> shar.GetUserTaskRequest
+	103, // 120: shar.Shar.HandleWorkflowError:input_type -> shar.HandleWorkflowErrorRequest
+	105, // 121: shar.Shar.HandleWorkflowFatalError:input_type -> shar.HandleWorkflowFatalErrorRequest
+	98,  // 122: shar.Shar.CompleteSendMessageTask:input_type -> shar.CompleteSendMessageRequest
+	107, // 123: shar.Shar.GetWorkflowVersions:input_type -> shar.GetWorkflowVersionsRequest
+	109, // 124: shar.Shar.GetWorkflow:input_type -> shar.GetWorkflowRequest
+	81,  // 125: shar.Shar.GetProcessInstanceStatus:input_type -> shar.GetProcessInstanceStatusRequest
+	111, // 126: shar.Shar.GetProcessHistory:input_type -> shar.GetProcessHistoryRequest
+	116, // 127: shar.Shar.GetVersionInfo:input_type -> shar.GetVersionInfoRequest
+	141, // 128: shar.Shar.RegisterTask:input_type -> shar.RegisterTaskRequest
+	143, // 129: shar.Shar.GetTaskSpec:input_type -> shar.GetTaskSpecRequest
+	145, // 130: shar.Shar.DeprecateServiceTask:input_type -> shar.DeprecateServiceTaskRequest
+	147, // 131: shar.Shar.GetTaskSpecVersions:input_type -> shar.GetTaskSpecVersionsRequest
+	149, // 132: shar.Shar.GetTaskSpecUsage:input_type -> shar.GetTaskSpecUsageRequest
+	151, // 133: shar.Shar.ListTaskSpecUIDs:input_type -> shar.ListTaskSpecUIDsRequest
+	34,  // 134: shar.Shar.Heartbeat:input_type -> shar.HeartbeatRequest
+	161, // 135: shar.Shar.Log:input_type -> shar.LogRequest
+	118, // 136: shar.Shar.GetJob:input_type -> shar.GetJobRequest
+	120, // 137: shar.Shar.ResolveWorkflow:input_type -> shar.ResolveWorkflowRequest
+	169, // 138: shar.Shar.RetryActivity:input_type -> shar.RetryActivityRequest
+	173, // 139: shar.Shar.DisableWorkflow:input_type -> shar.DisableWorkflowRequest
+	171, // 140: shar.Shar.EnableWorkflow:input_type -> shar.EnableWorkflowRequest
+	175, // 141: shar.Shar.PauseServiceTask:input_type -> shar.PauseServiceTaskRequest
+	177, // 142: shar.Shar.ResumeServiceTask:input_type -> shar.ResumeServiceTaskRequest
+	15,  // 143: shar.Shar.StoreWorkflow:output_type -> shar.StoreWorkflowResponse
+	16,  // 144: shar.Shar.CancelProcessInstance:output_type -> shar.CancelProcessInstanceResponse
+	77,  // 145: shar.Shar.LaunchProcess:output_type -> shar.LaunchWorkflowResponse
+	91,  // 146: shar.Shar.ListWorkflows:output_type -> shar.ListWorkflowsResponse
+	80,  // 147: shar.Shar.ListExecutionProcesses:output_type -> shar.ListExecutionProcessesResponse
+	84,  // 148: shar.Shar.ListExecution:output_type -> shar.ListExecutionResponse
+	94,  // 149: shar.Shar.SendMessage:output_type -> shar.SendMessageResponse
+	18,  // 150: shar.Shar.CompleteManualTask:output_type -> shar.CompleteManualTaskResponse
+	19,  // 151: shar.Shar.CompleteServiceTask:output_type -> shar.CompleteServiceTaskResponse
+	21,  // 152: shar.Shar.ListUserTasks:output_type -> shar.ListUserTasksResponse
+	23,  // 153: shar.Shar.OpenUserTask:output_type -> shar.OpenUserTaskResponse
+	25,  // 154: shar.Shar.SaveUserTask:output_type -> shar.SaveUserTaskResponse
+	27,  // 155: shar.Shar.AbandonUserTask:output_type -> shar.AbandonUserTaskResponse
+	20,  // 156: shar.Shar.CompleteUserTask:output_type -> shar.CompleteUserTaskResponse
+	102, // 157: shar.Shar.GetUserTask:output_type -> shar.GetUserTaskResponse
+	104, // 158: shar.Shar.HandleWorkflowError:output_type -> shar.HandleWorkflowErrorResponse
+	106, // 159: shar.Shar.HandleWorkflowFatalError:output_type -> shar.HandleWorkflowFatalErrorResponse
+	28,  // 160: shar.Shar.CompleteSendMessageTask:output_type -> shar.CompleteSendMessageResponse
+	108, // 161: shar.Shar.GetWorkflowVersions:output_type -> shar.GetWorkflowVersionsResponse
+	110, // 162: shar.Shar.GetWorkflow:output_type -> shar.GetWorkflowResponse
+	29,  // 163: shar.Shar.GetProcessInstanceStatus:output_type -> shar.GetProcessInstanceStatusResponse
+	112, // 164: shar.Shar.GetProcessHistory:output_type -> shar.GetProcessHistoryResponse
+	117, // 165: shar.Shar.GetVersionInfo:output_type -> shar.GetVersionInfoResponse
+	142, // 166: shar.Shar.RegisterTask:output_type -> shar.RegisterTaskResponse
+	144, // 167: shar.Shar.GetTaskSpec:output_type -> shar.GetTaskSpecResponse
+	146, // 168: shar.Shar.DeprecateServiceTask:output_type -> shar.DeprecateServiceTaskResponse
+	148, // 169: shar.Shar.GetTaskSpecVersions:output_type -> shar.GetTaskSpecVersionsResponse
+	30,  // 170: shar.Shar.GetTaskSpecUsage:output_type -> shar.GetTaskSpecUsageResponse
+	152, // 171: shar.Shar.ListTaskSpecUIDs:output_type -> shar.ListTaskSpecUIDsResponse
+	35,  // 172: shar.Shar.Heartbeat:output_type -> shar.HeartbeatResponse
+	162, // 173: shar.Shar.Log:output_type -> shar.LogResponse
+	119, // 174: shar.Shar.GetJob:output_type -> shar.GetJobResponse
+	121, // 175: shar.Shar.ResolveWorkflow:output_type -> shar.ResolveWorkflowResponse
+	170, // 176: shar.Shar.RetryActivity:output_type -> shar.RetryActivityResponse
+	174, // 177: shar.Shar.DisableWorkflow:output_type -> shar.DisableWorkflowResponse
+	172, // 178: shar.Shar.EnableWorkflow:output_type -> shar.EnableWorkflowResponse
+	176, // 179: shar.Shar.PauseServiceTask:output_type -> shar.PauseServiceTaskResponse
+	178, // 180: shar.Shar.ResumeServiceTask:output_type -> shar.ResumeServiceTaskResponse
+	143, // [143:181] is the sub-list for method output_type
+	105, // [105:143] is the sub-list for method input_type
+	105, // [105:105] is the sub-list for extension type_name
+	105, // [105:105] is the sub-list for extension extendee
+	0,   // [0:105] is the sub-list for field type_name
 }
 
 func init() { file_shar_workflow_models_proto_init() }
@@ -11397,16 +11540,16 @@ func file_shar_workflow_models_proto_init() {
 	file_shar_workflow_models_proto_msgTypes[45].OneofWrappers = []any{}
 	file_shar_workflow_models_proto_msgTypes[47].OneofWrappers = []any{}
 	file_shar_workflow_models_proto_msgTypes[56].OneofWrappers = []any{}
-	file_shar_workflow_models_proto_msgTypes[115].OneofWrappers = []any{}
-	file_shar_workflow_models_proto_msgTypes[123].OneofWrappers = []any{}
-	file_shar_workflow_models_proto_msgTypes[131].OneofWrappers = []any{}
+	file_shar_workflow_models_proto_msgTypes[118].OneofWrappers = []any{}
+	file_shar_workflow_models_proto_msgTypes[126].OneofWrappers = []any{}
+	file_shar_workflow_models_proto_msgTypes[134].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shar_workflow_models_proto_rawDesc), len(file_shar_workflow_models_proto_rawDesc)),
 			NumEnums:      12,
-			NumMessages:   187,
+			NumMessages:   190,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

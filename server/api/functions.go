@@ -816,3 +816,24 @@ func (s *Endpoints) pruneWorkflowVersions(ctx context.Context, req *model.PruneW
 		WorkflowVersion: vers,
 	}, nil
 }
+
+func (s *Endpoints) listNamespaces(ctx context.Context, req *model.ListNamespacesRequest) <-chan data.Result[*model.Namespace] {
+	ret := make(chan data.Result[*model.Namespace])
+	go func() {
+		defer close(ret)
+		ctx, err := s.auth.authForNonWorkflow(ctx)
+		if err != nil {
+			ret <- data.Result[*model.Namespace]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)}
+			return
+		}
+		res, err := s.operations.ListNamespaces(ctx)
+		if err != nil {
+			ret <- data.Result[*model.Namespace]{Err: fmt.Errorf("list namespaces: %w", err)}
+			return
+		}
+		for _, r := range res {
+			ret <- data.Result[*model.Namespace]{Value: &model.Namespace{Name: r}}
+		}
+	}()
+	return ret
+}

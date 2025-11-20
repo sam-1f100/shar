@@ -2,11 +2,9 @@ package commands
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"runtime"
 
-	"github.com/caarlos0/env/v6"
 	"github.com/spf13/cobra"
 	"gitlab.com/shar-workflow/shar/cli/commands/bpmn"
 	"gitlab.com/shar-workflow/shar/cli/commands/execution"
@@ -15,11 +13,13 @@ import (
 	"gitlab.com/shar-workflow/shar/cli/commands/servicetask"
 	"gitlab.com/shar-workflow/shar/cli/commands/stream"
 	"gitlab.com/shar-workflow/shar/cli/commands/workflow"
+	"gitlab.com/shar-workflow/shar/cli/config"
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
 	"gitlab.com/shar-workflow/shar/cli/util"
 	"gitlab.com/shar-workflow/shar/common/version"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
+	"gitlab.com/shar-workflow/shar/model"
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -40,22 +40,13 @@ var RootCmd = &cobra.Command{
 		}
 		output.Current.SetCmd(cmd)
 
-		cfg := &config{}
-		if err := env.Parse(cfg); err != nil {
-			panic(fmt.Sprintf("parse environment variables: %s", err.Error()))
-		}
-
-		server := &flag.Value.Server
-		if cfg.NatsURL != "" {
-			*server = cfg.NatsURL
-		}
+		config.LoadSettings()
 
 		vs := &flag.Value.Version
 		if vs != nil && *vs {
 			ctx := context.Background()
-			shar := util.GetClient()
+			shar, conErr := util.GetClient(ctx)
 
-			conErr := shar.Dial(ctx, flag.Value.Server)
 			type VersionInfo struct {
 				Version           string `json:"version,omitempty"`
 				CompatibleVersion string `json:"compatible-version,omitempty"`
@@ -65,8 +56,13 @@ var RootCmd = &cobra.Command{
 				Error             string `json:"error,omitempty"`
 			}
 
-			vinfo, err := shar.GetServerVersionInfo(ctx)
-			if err == nil {
+			var vinfo *model.GetVersionInfoResponse
+			if conErr == nil {
+				vinfo, conErr = shar.GetServerVersionInfo(ctx)
+			}
+
+			if conErr == nil {
+
 				v := &struct {
 					Client VersionInfo `json:"client"`
 					Server VersionInfo `json:"server"`
@@ -87,12 +83,6 @@ var RootCmd = &cobra.Command{
 				}
 				output.Current.Output(v)
 			} else {
-				var e string
-				if conErr != nil {
-					e = conErr.Error()
-				} else {
-					e = err.Error()
-				}
 				v := &struct {
 					Client VersionInfo `json:"client"`
 					Server VersionInfo `json:"server"`
@@ -104,7 +94,7 @@ var RootCmd = &cobra.Command{
 						Go:         runtime.Version(),
 					},
 					Server: VersionInfo{
-						Error: e,
+						Error: conErr.Error(),
 					},
 				}
 				output.Current.Output(v)
@@ -123,10 +113,6 @@ func Execute() {
 }
 
 const natsDefaultURL = "nats://127.0.0.1:4222"
-
-type config struct {
-	NatsURL string `env:"NATS_URL"`
-}
 
 func init() {
 	RootCmd.AddCommand(bpmn.Cmd)

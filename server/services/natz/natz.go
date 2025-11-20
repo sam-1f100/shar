@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -137,6 +138,24 @@ func (s *NatsService) KvsFor(ctx context.Context, ns string) (*NamespaceKvs, err
 		s.Rwmx.RUnlock()
 		return nsKvs, nil
 	}
+}
+
+// ListNS lists all the namespaces that have a process instance KVs created in them.
+func (s *NatsService) ListNS(ctx context.Context) ([]string, error) {
+	ret := make([]string, 0)
+	nameLister := s.Js.KeyValueStoreNames(ctx)
+	for li := range nameLister.Name() {
+		if err := nameLister.Error(); err != nil {
+			return nil, fmt.Errorf("list KVs: %w", err)
+		}
+		if strings.HasSuffix(li, messages.KvProcessInstance) {
+			ns, _, found := strings.Cut(li, "_")
+			if found {
+				ret = append(ret, ns)
+			}
+		}
+	}
+	return ret, nil
 }
 
 func initNamespacedKvs(ctx context.Context, ns string, js jetstream.JetStream, storageType jetstream.StorageType, config string) (*NamespaceKvs, error) {

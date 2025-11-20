@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
 	"gitlab.com/shar-workflow/shar/cli/util"
 )
@@ -13,10 +12,10 @@ import (
 // Cmd is the cobra command object
 var Cmd = &cobra.Command{
 	Use:   "list",
-	Short: "List running execution",
-	Long:  ``,
+	Short: "List running executions",
+	Long:  `shar list executions {workflowName}(optional)`,
 	RunE:  run,
-	Args:  cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
+	Args:  cobra.MatchAll(cobra.MaximumNArgs(1)),
 }
 
 func run(cmd *cobra.Command, args []string) error {
@@ -24,10 +23,13 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("invalid arguments: %w", err)
 	}
 	ctx := context.Background()
-	wfName := args[0]
-	shar := util.GetClient()
-	if err := shar.Dial(ctx, flag.Value.Server); err != nil {
-		return fmt.Errorf("dialling server: %w", err)
+	wfName := ""
+	if len(args) > 0 {
+		wfName = args[0]
+	}
+	shar, err := util.GetClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get client: %w", err)
 	}
 	executions, err := shar.ListExecution(ctx, wfName)
 	if err != nil {
