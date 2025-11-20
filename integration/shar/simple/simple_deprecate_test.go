@@ -137,10 +137,10 @@ func TestGetUsage(t *testing.T) {
 	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "SimpleWorkflowTest", WorkflowBPMN: b})
 	require.NoError(t, err)
 
-	v, err := cl.GetTaskSpecVersions(ctx, "SimpleProcess")
+	taskVersions, err := cl.GetTaskSpecVersions(ctx, "SimpleProcess")
 	require.NoError(t, err)
 
-	use1, err := cl.GetTaskSpecUsage(ctx, v[0])
+	use1, err := cl.GetTaskSpecUsage(ctx, taskVersions[0])
 	require.NoError(t, err)
 	fmt.Println(use1)
 	// Launch the workflow
@@ -153,20 +153,20 @@ func TestGetUsage(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	err = cl.DeprecateTaskSpec(ctx, v[0])
+	err = cl.DeprecateTaskSpec(ctx, taskVersions[0])
 	inUseError := &client.ErrTaskInUse{}
 	require.ErrorAs(t, err, &inUseError)
 	fmt.Println(inUseError.Usage.ExecutingProcessInstance)
 
-	use2, err := cl.GetTaskSpecUsage(ctx, v[0])
+	use2, err := cl.GetTaskSpecUsage(ctx, taskVersions[0])
 	require.NoError(t, err)
 	fmt.Println(use2)
-	assert.Equal(t, use1.Workflow, []string{"SimpleWorkflowTest"})
-	assert.Equal(t, use1.Process, []string{"SimpleProcess"})
+	assert.Equal(t, []string{"default.SimpleWorkflowTest"}, use1.Workflow)
+	assert.Equal(t, []string{"default.SimpleProcess"}, use1.Process)
 	assert.Equal(t, len(use1.ExecutingProcessInstance), 0)
 	assert.Equal(t, len(use1.ExecutingWorkflow), 0)
-	assert.Equal(t, use2.Workflow, []string{"SimpleWorkflowTest"})
-	assert.Equal(t, use2.Process, []string{"SimpleProcess"})
+	assert.Equal(t, []string{"default.SimpleWorkflowTest"}, use2.Workflow)
+	assert.Equal(t, []string{"default.SimpleProcess"}, use2.Process)
 	assert.Equal(t, len(use2.ExecutingProcessInstance), 1)
 	assert.Equal(t, len(use2.ExecutingWorkflow), 1)
 	close(d.wait)

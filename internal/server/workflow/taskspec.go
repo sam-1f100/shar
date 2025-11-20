@@ -14,6 +14,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/internal"
+	common2 "gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -303,7 +304,8 @@ func (s *Operations) GetExecutableWorkflowIds(ctx context.Context) ([]string, er
 		return nil, fmt.Errorf("GetExecutableWorkflowIds - failed getting KVs for ns %s: %w", ns, err)
 	}
 
-	//TODO refactor to use .ListKeysFiltered() so that we can filter by partition suffix
+	//TODO
+	//TODO refactor to use .ListKeysFiltered() so that we can filter by partition prefix
 	verKeys, err := nsKVs.WfVersion.Keys(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get workflow version keys: %w", err)
@@ -340,11 +342,13 @@ func (s *Operations) GetTaskSpecUsage(ctx context.Context, uid []string) (*model
 		if err != nil {
 			return nil, fmt.Errorf("task spec usage by name get workflow")
 		}
+		partitionedWfName := common2.JoinWithDot([]string{wf.Partition, wf.Name})
 		for _, pr := range wf.Process {
 			for _, el := range pr.Elements {
 				if el.Type == element.ServiceTask && el.Version != nil && slices.Contains(uid, *el.Version) {
-					rptPr[pr.Id] = struct{}{}
-					rptWf[wf.Name] = struct{}{}
+					partitionedProcessId := common2.JoinWithDot([]string{wf.Partition, pr.Id})
+					rptPr[partitionedProcessId] = struct{}{}
+					rptWf[partitionedWfName] = struct{}{}
 				}
 			}
 		}
