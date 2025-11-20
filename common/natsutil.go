@@ -366,12 +366,18 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 
 				executeCtx = subj.SetNS(executeCtx, sharNamespaceHeader)
 
+				var mwErr error
 				for _, i := range middleware {
-					var err error
-					if executeCtx, err = i(executeCtx, m); err != nil {
-						slog.Error("process middleware", "error", err, "subject", subject, "middleware", reflect.TypeOf(i).Name())
-						continue
+					if executeCtx, mwErr = i(executeCtx, m); mwErr != nil {
+						slog.Error("process middleware", "error", mwErr, "subject", subject, "middleware", reflect.TypeOf(i).Name())
+						break
 					}
+				}
+				if mwErr != nil {
+					if err := m.Nak(); err != nil {
+						slog.Error("middleware error processing: failed to nak", "error", err)
+					}
+					continue
 				}
 
 				ack, err := fn(executeCtx, executeLog, m)
