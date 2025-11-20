@@ -14,7 +14,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -76,7 +76,7 @@ func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, cl *client.Cli
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
 
-	stream, err := js.Stream(ctx, natsobject.WORKFLOW_STREAM)
+	stream, err := js.Stream(ctx, constants.WORKFLOW_STREAM)
 	require.NoError(t, err)
 	consumer, err := stream.Consumer(ctx, svcTaskConsumerName)
 	require.NoError(t, err)
@@ -85,7 +85,7 @@ func setSvcTaskConsumerAckWait(ctx context.Context, t *testing.T, cl *client.Cli
 	conf := info.Config
 	conf.AckWait = svcTaskConsumerAckTimeout
 
-	_, err = js.UpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, conf)
+	_, err = js.UpdateConsumer(ctx, constants.WORKFLOW_STREAM, conf)
 	require.NoError(t, err)
 
 	//needed to ensure the svc task changes are picked up since consumer creation

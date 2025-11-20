@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/common/data"
+	"gitlab.com/shar-workflow/shar/internal/common"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -23,11 +25,12 @@ func TestFatalErrorKeyPrefixBuilderWithAllSegments(t *testing.T) {
 		WfId:              workflowId,
 		ExecutionId:       executionId,
 		ProcessInstanceId: processInstanceId,
+		Partition:         constants.DEFAULT,
 	}
 
 	keyPrefix := fatalErrorKeyPrefixBuilder(req)
 
-	assert.Equal(t, fmt.Sprintf("%s.%s.%s.%s", wfName, workflowId, executionId, processInstanceId), keyPrefix)
+	assert.Equal(t, fmt.Sprintf("%s.%s.%s.%s.%s", constants.DEFAULT, wfName, workflowId, executionId, processInstanceId), keyPrefix)
 }
 
 func TestFatalErrorKeyPrefixBuilderWithPartialSegments(t *testing.T) {
@@ -39,11 +42,12 @@ func TestFatalErrorKeyPrefixBuilderWithPartialSegments(t *testing.T) {
 		WfName:            wfName,
 		ExecutionId:       executionId,
 		ProcessInstanceId: processInstanceId,
+		Partition:         constants.DEFAULT,
 	}
 
 	keyPrefix := fatalErrorKeyPrefixBuilder(req)
 
-	assert.Equal(t, fmt.Sprintf("%s.%s.%s.%s", wfName, "*", "*", processInstanceId), keyPrefix)
+	assert.Equal(t, fmt.Sprintf("%s.%s.%s.%s.%s", constants.DEFAULT, wfName, "*", "*", processInstanceId), keyPrefix)
 }
 
 func TestGetFatalErrorValidation(t *testing.T) {
@@ -108,10 +112,12 @@ func TestFatalErrorAuth(t *testing.T) {
 				WfName:            "workFlowName",
 				ExecutionId:       "",
 				ProcessInstanceId: "",
+				Partition:         constants.DEFAULT,
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
-				mockAuth.On("authForNamedWorkflow", ctx, req.WfName).Return(authCtx, nil)
+				partitionedWfName := common.JoinWithDot([]string{req.Partition, req.WfName})
+				mockAuth.On("authForNamedWorkflow", ctx, partitionedWfName).Return(authCtx, nil)
 				return authCtx
 			},
 		},
@@ -121,6 +127,7 @@ func TestFatalErrorAuth(t *testing.T) {
 				WfId:              "workflowId",
 				ExecutionId:       "",
 				ProcessInstanceId: "",
+				Partition:         constants.DEFAULT,
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
@@ -133,6 +140,7 @@ func TestFatalErrorAuth(t *testing.T) {
 				WfName:            "",
 				ExecutionId:       "ExecutionId",
 				ProcessInstanceId: "",
+				Partition:         constants.DEFAULT,
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
@@ -145,6 +153,7 @@ func TestFatalErrorAuth(t *testing.T) {
 				WfName:            "",
 				ExecutionId:       "",
 				ProcessInstanceId: "processInstanceId",
+				Partition:         constants.DEFAULT,
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
@@ -157,10 +166,12 @@ func TestFatalErrorAuth(t *testing.T) {
 				WfName:            "wfName",
 				ExecutionId:       "executionId",
 				ProcessInstanceId: "processInstanceId",
+				Partition:         constants.DEFAULT,
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest) context.Context {
 				authCtx := context.WithValue(ctx, USERNAME("userName"), "foo-user")
-				mockAuth.On("authForNamedWorkflow", ctx, req.WfName).Return(authCtx, nil)
+				partitionedWfName := common.JoinWithDot([]string{req.Partition, req.WfName})
+				mockAuth.On("authForNamedWorkflow", ctx, partitionedWfName).Return(authCtx, nil)
 				return authCtx
 			},
 		},
@@ -215,7 +226,8 @@ func TestReturnsAuthErrorWhenAuthFails(t *testing.T) {
 				ProcessInstanceId: "",
 			},
 			authMethodCallMockFn: func(mockAuth *MockAuth, ctx context.Context, req *model.GetFatalErrorRequest, expectedErr error) {
-				mockAuth.On("authForNamedWorkflow", ctx, req.WfName).Return(nil, expectedErr)
+				partitionedWfName := common.JoinWithDot([]string{constants.DEFAULT, req.WfName})
+				mockAuth.On("authForNamedWorkflow", ctx, partitionedWfName).Return(nil, expectedErr)
 			},
 		},
 		"ExecutionIdAuth": {

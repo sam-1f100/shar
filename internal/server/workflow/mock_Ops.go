@@ -804,9 +804,9 @@ func (_c *MockOps_GetJob_Call) RunAndReturn(run func(context.Context, string) (*
 	return _c
 }
 
-// GetProcessIdFor provides a mock function with given fields: ctx, startEventMessageName
-func (_m *MockOps) GetProcessIdFor(ctx context.Context, startEventMessageName string) (string, error) {
-	ret := _m.Called(ctx, startEventMessageName)
+// GetProcessIdFor provides a mock function with given fields: ctx, partitionedStartEventMessageName
+func (_m *MockOps) GetProcessIdFor(ctx context.Context, partitionedStartEventMessageName string) (string, error) {
+	ret := _m.Called(ctx, partitionedStartEventMessageName)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetProcessIdFor")
@@ -815,16 +815,16 @@ func (_m *MockOps) GetProcessIdFor(ctx context.Context, startEventMessageName st
 	var r0 string
 	var r1 error
 	if rf, ok := ret.Get(0).(func(context.Context, string) (string, error)); ok {
-		return rf(ctx, startEventMessageName)
+		return rf(ctx, partitionedStartEventMessageName)
 	}
 	if rf, ok := ret.Get(0).(func(context.Context, string) string); ok {
-		r0 = rf(ctx, startEventMessageName)
+		r0 = rf(ctx, partitionedStartEventMessageName)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
 
 	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, startEventMessageName)
+		r1 = rf(ctx, partitionedStartEventMessageName)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -839,12 +839,12 @@ type MockOps_GetProcessIdFor_Call struct {
 
 // GetProcessIdFor is a helper method to define mock.On call
 //   - ctx context.Context
-//   - startEventMessageName string
-func (_e *MockOps_Expecter) GetProcessIdFor(ctx interface{}, startEventMessageName interface{}) *MockOps_GetProcessIdFor_Call {
-	return &MockOps_GetProcessIdFor_Call{Call: _e.mock.On("GetProcessIdFor", ctx, startEventMessageName)}
+//   - partitionedStartEventMessageName string
+func (_e *MockOps_Expecter) GetProcessIdFor(ctx interface{}, partitionedStartEventMessageName interface{}) *MockOps_GetProcessIdFor_Call {
+	return &MockOps_GetProcessIdFor_Call{Call: _e.mock.On("GetProcessIdFor", ctx, partitionedStartEventMessageName)}
 }
 
-func (_c *MockOps_GetProcessIdFor_Call) Run(run func(ctx context.Context, startEventMessageName string)) *MockOps_GetProcessIdFor_Call {
+func (_c *MockOps_GetProcessIdFor_Call) Run(run func(ctx context.Context, partitionedStartEventMessageName string)) *MockOps_GetProcessIdFor_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(string))
 	})
@@ -1435,9 +1435,9 @@ func (_c *MockOps_Heartbeat_Call) RunAndReturn(run func(context.Context, *model.
 	return _c
 }
 
-// Launch provides a mock function with given fields: ctx, processId, vars, headers
-func (_m *MockOps) Launch(ctx context.Context, processId string, vars []byte, headers []byte) (string, string, error) {
-	ret := _m.Called(ctx, processId, vars, headers)
+// Launch provides a mock function with given fields: ctx, partition, processId, vars, headers
+func (_m *MockOps) Launch(ctx context.Context, partition string, processId string, vars []byte, headers []byte) (string, string, error) {
+	ret := _m.Called(ctx, partition, processId, vars, headers)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Launch")
@@ -1446,23 +1446,23 @@ func (_m *MockOps) Launch(ctx context.Context, processId string, vars []byte, he
 	var r0 string
 	var r1 string
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, []byte, []byte) (string, string, error)); ok {
-		return rf(ctx, processId, vars, headers)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte) (string, string, error)); ok {
+		return rf(ctx, partition, processId, vars, headers)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, []byte, []byte) string); ok {
-		r0 = rf(ctx, processId, vars, headers)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte) string); ok {
+		r0 = rf(ctx, partition, processId, vars, headers)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, []byte, []byte) string); ok {
-		r1 = rf(ctx, processId, vars, headers)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, []byte, []byte) string); ok {
+		r1 = rf(ctx, partition, processId, vars, headers)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, []byte, []byte) error); ok {
-		r2 = rf(ctx, processId, vars, headers)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, []byte, []byte) error); ok {
+		r2 = rf(ctx, partition, processId, vars, headers)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -1477,16 +1477,17 @@ type MockOps_Launch_Call struct {
 
 // Launch is a helper method to define mock.On call
 //   - ctx context.Context
+//   - partition string
 //   - processId string
 //   - vars []byte
 //   - headers []byte
-func (_e *MockOps_Expecter) Launch(ctx interface{}, processId interface{}, vars interface{}, headers interface{}) *MockOps_Launch_Call {
-	return &MockOps_Launch_Call{Call: _e.mock.On("Launch", ctx, processId, vars, headers)}
+func (_e *MockOps_Expecter) Launch(ctx interface{}, partition interface{}, processId interface{}, vars interface{}, headers interface{}) *MockOps_Launch_Call {
+	return &MockOps_Launch_Call{Call: _e.mock.On("Launch", ctx, partition, processId, vars, headers)}
 }
 
-func (_c *MockOps_Launch_Call) Run(run func(ctx context.Context, processId string, vars []byte, headers []byte)) *MockOps_Launch_Call {
+func (_c *MockOps_Launch_Call) Run(run func(ctx context.Context, partition string, processId string, vars []byte, headers []byte)) *MockOps_Launch_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].([]byte), args[3].([]byte))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]byte), args[4].([]byte))
 	})
 	return _c
 }
@@ -1496,14 +1497,14 @@ func (_c *MockOps_Launch_Call) Return(_a0 string, _a1 string, _a2 error) *MockOp
 	return _c
 }
 
-func (_c *MockOps_Launch_Call) RunAndReturn(run func(context.Context, string, []byte, []byte) (string, string, error)) *MockOps_Launch_Call {
+func (_c *MockOps_Launch_Call) RunAndReturn(run func(context.Context, string, string, []byte, []byte) (string, string, error)) *MockOps_Launch_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// LaunchWithParent provides a mock function with given fields: ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID
-func (_m *MockOps) LaunchWithParent(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string) (string, string, error) {
-	ret := _m.Called(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
+// LaunchWithParent provides a mock function with given fields: ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID
+func (_m *MockOps) LaunchWithParent(ctx context.Context, partition string, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string) (string, string, error) {
+	ret := _m.Called(ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for LaunchWithParent")
@@ -1512,23 +1513,23 @@ func (_m *MockOps) LaunchWithParent(ctx context.Context, processId string, ID co
 	var r0 string
 	var r1 string
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) (string, string, error)); ok {
-		return rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, common.TrackingID, []byte, []byte, string, string, string) (string, string, error)); ok {
+		return rf(ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) string); ok {
-		r0 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, common.TrackingID, []byte, []byte, string, string, string) string); ok {
+		r0 = rf(ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) string); ok {
-		r1 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, common.TrackingID, []byte, []byte, string, string, string) string); ok {
+		r1 = rf(ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) error); ok {
-		r2 = rf(ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, common.TrackingID, []byte, []byte, string, string, string) error); ok {
+		r2 = rf(ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -1543,6 +1544,7 @@ type MockOps_LaunchWithParent_Call struct {
 
 // LaunchWithParent is a helper method to define mock.On call
 //   - ctx context.Context
+//   - partition string
 //   - processId string
 //   - ID common.TrackingID
 //   - vrs []byte
@@ -1550,13 +1552,13 @@ type MockOps_LaunchWithParent_Call struct {
 //   - parentpiID string
 //   - parentElID string
 //   - subProcessWorkflowID string
-func (_e *MockOps_Expecter) LaunchWithParent(ctx interface{}, processId interface{}, ID interface{}, vrs interface{}, headers interface{}, parentpiID interface{}, parentElID interface{}, subProcessWorkflowID interface{}) *MockOps_LaunchWithParent_Call {
-	return &MockOps_LaunchWithParent_Call{Call: _e.mock.On("LaunchWithParent", ctx, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)}
+func (_e *MockOps_Expecter) LaunchWithParent(ctx interface{}, partition interface{}, processId interface{}, ID interface{}, vrs interface{}, headers interface{}, parentpiID interface{}, parentElID interface{}, subProcessWorkflowID interface{}) *MockOps_LaunchWithParent_Call {
+	return &MockOps_LaunchWithParent_Call{Call: _e.mock.On("LaunchWithParent", ctx, partition, processId, ID, vrs, headers, parentpiID, parentElID, subProcessWorkflowID)}
 }
 
-func (_c *MockOps_LaunchWithParent_Call) Run(run func(ctx context.Context, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string)) *MockOps_LaunchWithParent_Call {
+func (_c *MockOps_LaunchWithParent_Call) Run(run func(ctx context.Context, partition string, processId string, ID common.TrackingID, vrs []byte, headers []byte, parentpiID string, parentElID string, subProcessWorkflowID string)) *MockOps_LaunchWithParent_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(common.TrackingID), args[3].([]byte), args[4].([]byte), args[5].(string), args[6].(string), args[7].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(common.TrackingID), args[4].([]byte), args[5].([]byte), args[6].(string), args[7].(string), args[8].(string))
 	})
 	return _c
 }
@@ -1566,22 +1568,22 @@ func (_c *MockOps_LaunchWithParent_Call) Return(_a0 string, _a1 string, _a2 erro
 	return _c
 }
 
-func (_c *MockOps_LaunchWithParent_Call) RunAndReturn(run func(context.Context, string, common.TrackingID, []byte, []byte, string, string, string) (string, string, error)) *MockOps_LaunchWithParent_Call {
+func (_c *MockOps_LaunchWithParent_Call) RunAndReturn(run func(context.Context, string, string, common.TrackingID, []byte, []byte, string, string, string) (string, string, error)) *MockOps_LaunchWithParent_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// ListExecutableProcesses provides a mock function with given fields: ctx
-func (_m *MockOps) ListExecutableProcesses(ctx context.Context) <-chan data.Result[*model.ListExecutableProcessesItem] {
-	ret := _m.Called(ctx)
+// ListExecutableProcesses provides a mock function with given fields: ctx, partition
+func (_m *MockOps) ListExecutableProcesses(ctx context.Context, partition string) <-chan data.Result[*model.ListExecutableProcessesItem] {
+	ret := _m.Called(ctx, partition)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListExecutableProcesses")
 	}
 
 	var r0 <-chan data.Result[*model.ListExecutableProcessesItem]
-	if rf, ok := ret.Get(0).(func(context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]); ok {
-		r0 = rf(ctx)
+	if rf, ok := ret.Get(0).(func(context.Context, string) <-chan data.Result[*model.ListExecutableProcessesItem]); ok {
+		r0 = rf(ctx, partition)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(<-chan data.Result[*model.ListExecutableProcessesItem])
@@ -1598,13 +1600,14 @@ type MockOps_ListExecutableProcesses_Call struct {
 
 // ListExecutableProcesses is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockOps_Expecter) ListExecutableProcesses(ctx interface{}) *MockOps_ListExecutableProcesses_Call {
-	return &MockOps_ListExecutableProcesses_Call{Call: _e.mock.On("ListExecutableProcesses", ctx)}
+//   - partition string
+func (_e *MockOps_Expecter) ListExecutableProcesses(ctx interface{}, partition interface{}) *MockOps_ListExecutableProcesses_Call {
+	return &MockOps_ListExecutableProcesses_Call{Call: _e.mock.On("ListExecutableProcesses", ctx, partition)}
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) Run(run func(ctx context.Context)) *MockOps_ListExecutableProcesses_Call {
+func (_c *MockOps_ListExecutableProcesses_Call) Run(run func(ctx context.Context, partition string)) *MockOps_ListExecutableProcesses_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context))
+		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
@@ -1614,7 +1617,7 @@ func (_c *MockOps_ListExecutableProcesses_Call) Return(_a0 <-chan data.Result[*m
 	return _c
 }
 
-func (_c *MockOps_ListExecutableProcesses_Call) RunAndReturn(run func(context.Context) <-chan data.Result[*model.ListExecutableProcessesItem]) *MockOps_ListExecutableProcesses_Call {
+func (_c *MockOps_ListExecutableProcesses_Call) RunAndReturn(run func(context.Context, string) <-chan data.Result[*model.ListExecutableProcessesItem]) *MockOps_ListExecutableProcesses_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1678,17 +1681,17 @@ func (_c *MockOps_ListExecutionProcesses_Call) RunAndReturn(run func(context.Con
 	return _c
 }
 
-// ListExecutions provides a mock function with given fields: ctx, workflowName
-func (_m *MockOps) ListExecutions(ctx context.Context, workflowName string) <-chan data.Result[*model.ListExecutionItem] {
-	ret := _m.Called(ctx, workflowName)
+// ListExecutions provides a mock function with given fields: ctx, workflowName, partition
+func (_m *MockOps) ListExecutions(ctx context.Context, workflowName string, partition string) <-chan data.Result[*model.ListExecutionItem] {
+	ret := _m.Called(ctx, workflowName, partition)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListExecutions")
 	}
 
 	var r0 <-chan data.Result[*model.ListExecutionItem]
-	if rf, ok := ret.Get(0).(func(context.Context, string) <-chan data.Result[*model.ListExecutionItem]); ok {
-		r0 = rf(ctx, workflowName)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) <-chan data.Result[*model.ListExecutionItem]); ok {
+		r0 = rf(ctx, workflowName, partition)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(<-chan data.Result[*model.ListExecutionItem])
@@ -1706,13 +1709,14 @@ type MockOps_ListExecutions_Call struct {
 // ListExecutions is a helper method to define mock.On call
 //   - ctx context.Context
 //   - workflowName string
-func (_e *MockOps_Expecter) ListExecutions(ctx interface{}, workflowName interface{}) *MockOps_ListExecutions_Call {
-	return &MockOps_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, workflowName)}
+//   - partition string
+func (_e *MockOps_Expecter) ListExecutions(ctx interface{}, workflowName interface{}, partition interface{}) *MockOps_ListExecutions_Call {
+	return &MockOps_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, workflowName, partition)}
 }
 
-func (_c *MockOps_ListExecutions_Call) Run(run func(ctx context.Context, workflowName string)) *MockOps_ListExecutions_Call {
+func (_c *MockOps_ListExecutions_Call) Run(run func(ctx context.Context, workflowName string, partition string)) *MockOps_ListExecutions_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
 	})
 	return _c
 }
@@ -1722,7 +1726,7 @@ func (_c *MockOps_ListExecutions_Call) Return(_a0 <-chan data.Result[*model.List
 	return _c
 }
 
-func (_c *MockOps_ListExecutions_Call) RunAndReturn(run func(context.Context, string) <-chan data.Result[*model.ListExecutionItem]) *MockOps_ListExecutions_Call {
+func (_c *MockOps_ListExecutions_Call) RunAndReturn(run func(context.Context, string, string) <-chan data.Result[*model.ListExecutionItem]) *MockOps_ListExecutions_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2267,9 +2271,9 @@ func (_c *MockOps_ProcessTasks_Call) RunAndReturn(run func(context.Context, *mod
 	return _c
 }
 
-// PruneWorkflow provides a mock function with given fields: ctx, workflowId
-func (_m *MockOps) PruneWorkflow(ctx context.Context, workflowId string) ([]string, error) {
-	ret := _m.Called(ctx, workflowId)
+// PruneWorkflow provides a mock function with given fields: ctx, workflowId, partition
+func (_m *MockOps) PruneWorkflow(ctx context.Context, workflowId string, partition string) ([]string, error) {
+	ret := _m.Called(ctx, workflowId, partition)
 
 	if len(ret) == 0 {
 		panic("no return value specified for PruneWorkflow")
@@ -2277,19 +2281,19 @@ func (_m *MockOps) PruneWorkflow(ctx context.Context, workflowId string) ([]stri
 
 	var r0 []string
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
-		return rf(ctx, workflowId)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) ([]string, error)); ok {
+		return rf(ctx, workflowId, partition)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) []string); ok {
-		r0 = rf(ctx, workflowId)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) []string); ok {
+		r0 = rf(ctx, workflowId, partition)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]string)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, workflowId)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, workflowId, partition)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -2305,13 +2309,14 @@ type MockOps_PruneWorkflow_Call struct {
 // PruneWorkflow is a helper method to define mock.On call
 //   - ctx context.Context
 //   - workflowId string
-func (_e *MockOps_Expecter) PruneWorkflow(ctx interface{}, workflowId interface{}) *MockOps_PruneWorkflow_Call {
-	return &MockOps_PruneWorkflow_Call{Call: _e.mock.On("PruneWorkflow", ctx, workflowId)}
+//   - partition string
+func (_e *MockOps_Expecter) PruneWorkflow(ctx interface{}, workflowId interface{}, partition interface{}) *MockOps_PruneWorkflow_Call {
+	return &MockOps_PruneWorkflow_Call{Call: _e.mock.On("PruneWorkflow", ctx, workflowId, partition)}
 }
 
-func (_c *MockOps_PruneWorkflow_Call) Run(run func(ctx context.Context, workflowId string)) *MockOps_PruneWorkflow_Call {
+func (_c *MockOps_PruneWorkflow_Call) Run(run func(ctx context.Context, workflowId string, partition string)) *MockOps_PruneWorkflow_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
 	})
 	return _c
 }
@@ -2321,7 +2326,7 @@ func (_c *MockOps_PruneWorkflow_Call) Return(_a0 []string, _a1 error) *MockOps_P
 	return _c
 }
 
-func (_c *MockOps_PruneWorkflow_Call) RunAndReturn(run func(context.Context, string) ([]string, error)) *MockOps_PruneWorkflow_Call {
+func (_c *MockOps_PruneWorkflow_Call) RunAndReturn(run func(context.Context, string, string) ([]string, error)) *MockOps_PruneWorkflow_Call {
 	_c.Call.Return(run)
 	return _c
 }

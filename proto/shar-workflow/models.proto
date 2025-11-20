@@ -61,6 +61,7 @@ message EnsureTaskSubjectResponse {
 
 message StoreWorkflowRequest {
   Workflow workflow = 1; // Workflow describes the bpmn processes
+  string partition = 2; // Partition isolates this workflow from others within a namespace of the same name
 }
 
 message StoreWorkflowResponse {
@@ -72,7 +73,7 @@ message CancelProcessInstanceResponse {
 }
 
 message ListWorkflowsRequest {
-
+  string Partition = 1; //Partition name to list workflows for
 }
 
 message CompleteManualTaskResponse {
@@ -132,7 +133,7 @@ message GetTaskSpecUsageResponse {
 }
 
 message ListExecutableProcessesRequest{
-
+  string partition = 1;
 }
 message ListExecutableProcessesItem{
   string processId = 1;
@@ -165,6 +166,7 @@ message Workflow {
   map<string, MessageReceivers> messageReceivers = 7; //MessageReceivers are the activity ids that receive a given message.
   bytes autoLaunchHeaders = 8; // AutoLaunchHeaders contains any headers added to processes that are launched non-interactively.
   string expressionLanguage = 9; // ExpressionLanguage defines the default expression language for this workflow.
+  string partition = 10; // Partition that isolates workflows with the same name from each other within a namespace
 }
 
 message MessageReceivers {
@@ -220,8 +222,7 @@ message WorkflowVersion {
 }
 
 message WorkflowProcess {
-  string workflowID = 1;
-  string Name = 2;
+  string Name = 1;
 }
 
 message CallBehavior {
@@ -349,7 +350,7 @@ message WorkflowState {
   repeated string groups = 13; // Groups - a list of user groups for this state that may be responsible for completing tasks
   Error error = 14; // Error - an error being carried by the state if it has faulted.
   WorkflowTimer timer = 16; // Timer - a time needed to transition to the next state.
-  string workflowName = 17; // WorkflowName - name of this workflow to avoid lookups.
+  string workflowName = 17; // WorkflowName - partitioned name of this workflow to avoid lookups.
   string processId = 18; // ProcessId - id of this process to avoid lookups.
   string processInstanceId = 19; // ProcessInstanceId - the unique ID for the process instance.
   map<string,TraversedGatewayPath> traversedGatewayPaths = 20; // traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway
@@ -470,6 +471,7 @@ message MessageInstance {
   string name = 1; // MessageId - the unique messageId for the message.
   string correlationKey = 2; // CorrelationKey - a receiving key to correlate this message to.
   bytes vars = 3; // Vars - A go binary encoded map[string]interface{} of variables.
+  string partition = 4; // Partition the partition the workflow this message belongs to is within
 }
 
 enum RecipientType {
@@ -511,6 +513,7 @@ message LaunchWorkflowRequest {
   string processId = 1;
   bytes vars = 2;
   bytes headers = 3;
+  string partition = 4;
 }
 
 message LaunchWorkflowResponse {
@@ -551,6 +554,7 @@ message GetProcessInstanceStatusResult {
 
 message ListExecutionRequest {
   string workflowName = 1;
+  string partition = 2;
 }
 
 message ListExecutionResponse {
@@ -595,6 +599,7 @@ message SendMessageRequest {
   string name = 1;
   string correlationKey = 2;
   bytes vars = 3;
+  string partition = 4;
 }
 
 message SendMessageResponse {
@@ -682,6 +687,7 @@ message HandleWorkflowFatalErrorResponse {
 
 message GetWorkflowVersionsRequest {
   string name = 1;
+  string partition = 2;
 }
 
 message GetWorkflowVersionsResponse {
@@ -709,6 +715,7 @@ message GetFatalErrorRequest {
   string wfId = 2;
   string executionId = 3;
   string processInstanceId = 4;
+  string partition = 5;
 }
 
 message GetServiceTaskRoutingIDRequest {
@@ -752,6 +759,7 @@ message ResolveWorkflowResponse {
 
 message PruneWorkflowVersionsRequest {
   string workflowName =1;
+  string Partition = 2;
 }
 
 message PruneWorkflowVersionsResponse {
@@ -1057,6 +1065,7 @@ message RetryActivityResponse {
 
 message EnableWorkflowRequest {
   string workflowName = 1;
+  string partition = 2;
 }
 
 message EnableWorkflowResponse {
@@ -1065,6 +1074,7 @@ message EnableWorkflowResponse {
 
 message DisableWorkflowRequest {
   string workflowName = 1;
+  string partition = 2;
 }
 
 message DisableWorkflowResponse {

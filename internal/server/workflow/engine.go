@@ -18,11 +18,10 @@ import (
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/middleware"
-	"gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/telemetry"
 	"gitlab.com/shar-workflow/shar/internal"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/internal/store"
 	"gitlab.com/shar-workflow/shar/model"
@@ -69,7 +68,7 @@ func NewEngine(natsService *natz.NatsService, operations *Operations, historyOpe
 
 	e.receiveMiddleware = append(e.receiveMiddleware, telemetry.NatsMsgToCtxWithSpanMiddleware())
 
-	if err := e.startTelemetry(ctx, namespace.Default); err != nil {
+	if err := e.startTelemetry(ctx, constants.DEFAULT); err != nil {
 		return nil, fmt.Errorf("start telemetry: %w", err)
 	}
 
@@ -484,7 +483,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		}
 		msgState := common.CopyWorkflowState(newState)
 		msgState.Condition = &wf.Messages[ix].Execute //this is the correlation key
-		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
+		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+strings.Replace(pi.WorkflowName, ".", "_", 1)+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start message job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.CallActivity:
@@ -770,7 +769,7 @@ func (c *Engine) launchProcessor(ctx context.Context, state *model.WorkflowState
 	if el.Type == element.SubProcess {
 		subProcessWorkflowID = state.WorkflowId
 	}
-	if _, _, err := c.operations.LaunchWithParent(ctx, el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
+	if _, _, err := c.operations.LaunchWithParent(ctx, wf.Partition, el.Execute, state.Id, state.Vars, pi.Headers, state.ProcessInstanceId, state.ElementId, subProcessWorkflowID); err != nil {
 		return engineErr(ctx, "launch child workflow", &errors.ErrWorkflowFatal{Err: err})
 	}
 	return nil
@@ -877,7 +876,7 @@ func (s *Engine) Shutdown() {
 }
 
 func (s *Engine) processTraversals(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "traversal", s.closing, subj.NS(messages.WorkflowTraversalExecute, "*"), "Traversal", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "traversal", s.closing, subj.NS(messages.WorkflowTraversalExecute, "*"), "Traversal", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var traversal model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &traversal); err != nil {
 			return false, fmt.Errorf("unmarshal traversal proto: %w", err)
@@ -908,7 +907,7 @@ func (s *Engine) processTraversals(ctx context.Context) error {
 }
 
 func (s *Engine) processCompletedJobs(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "completedJob", s.closing, subj.NS(messages.WorkFlowJobCompleteAll, "*"), "JobCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "completedJob", s.closing, subj.NS(messages.WorkFlowJobCompleteAll, "*"), "JobCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var job model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &job); err != nil {
 			return false, fmt.Errorf("unmarshal completed job state: %w", err)
@@ -940,7 +939,7 @@ func (s *Engine) processCompletedJobs(ctx context.Context) error {
 }
 
 func (s *Engine) processWorkflowEvents(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "workflowEvent", s.closing, subj.NS(messages.WorkflowExecutionAll, "*"), "WorkflowConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "workflowEvent", s.closing, subj.NS(messages.WorkflowExecutionAll, "*"), "WorkflowConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var job model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &job); err != nil {
 			return false, fmt.Errorf("load workflow state processing workflow event: %w", err)
@@ -954,7 +953,7 @@ func (s *Engine) processWorkflowEvents(ctx context.Context) error {
 }
 
 func (s *Engine) processActivities(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "activity", s.closing, subj.NS(messages.WorkflowActivityAll, "*"), "ActivityConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "activity", s.closing, subj.NS(messages.WorkflowActivityAll, "*"), "ActivityConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var activity model.WorkflowState
 		switch {
 		case strings.HasSuffix(msg.Subject(), messages.StateActivityExecute):
@@ -977,7 +976,7 @@ func (s *Engine) processActivities(ctx context.Context) error {
 }
 
 func (s *Engine) processLaunch(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "launch", s.closing, subj.NS(messages.WorkflowJobLaunchExecute, "*"), "LaunchConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "launch", s.closing, subj.NS(messages.WorkflowJobLaunchExecute, "*"), "LaunchConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var job model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &job); err != nil {
 			return false, fmt.Errorf("unmarshal during process launch: %w", err)
@@ -1001,7 +1000,7 @@ func (s *Engine) processLaunch(ctx context.Context) error {
 }
 
 func (s *Engine) processJobAbort(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "abort", s.closing, subj.NS(messages.WorkFlowJobAbortAll, "*"), "JobAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "abort", s.closing, subj.NS(messages.WorkFlowJobAbortAll, "*"), "JobAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		ns := subj.GetNS(ctx)
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
@@ -1048,7 +1047,7 @@ func (s *Engine) processJobAbort(ctx context.Context) error {
 //}
 
 func (s *Engine) processProcessComplete(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "processComplete", s.closing, subj.NS(messages.WorkflowProcessComplete, "*"), "ProcessCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "processComplete", s.closing, subj.NS(messages.WorkflowProcessComplete, "*"), "ProcessCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		state := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
@@ -1101,7 +1100,7 @@ func (s *Engine) processProcessComplete(ctx context.Context) error {
 }
 
 func (s *Engine) processExecutionComplete(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "executionComplete", s.closing, subj.NS(messages.WorkflowExecutionComplete, "*"), "ExecutionCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "executionComplete", s.closing, subj.NS(messages.WorkflowExecutionComplete, "*"), "ExecutionCompleteConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
@@ -1127,7 +1126,7 @@ func (s *Engine) processExecutionComplete(ctx context.Context) error {
 }
 
 func (s *Engine) processExecutionTerminated(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "executionTerminated", s.closing, subj.NS(messages.WorkflowExecutionTerminated, "*"), "ExecutionTerminatedConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "executionTerminated", s.closing, subj.NS(messages.WorkflowExecutionTerminated, "*"), "ExecutionTerminatedConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
@@ -1161,7 +1160,7 @@ func (s *Engine) processExecutionTerminated(ctx context.Context) error {
 }
 
 func (s *Engine) processProcessTerminate(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "processTerminate", s.closing, subj.NS(messages.WorkflowProcessTerminated, "*"), "ProcessTerminateConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "processTerminate", s.closing, subj.NS(messages.WorkflowProcessTerminated, "*"), "ProcessTerminateConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
@@ -1176,7 +1175,7 @@ func (s *Engine) processProcessTerminate(ctx context.Context) error {
 }
 
 func (s *Engine) processProcessAbort(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "processAbort", s.closing, subj.NS(messages.WorkflowProcessAbort, "*"), "ProcessAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "processAbort", s.closing, subj.NS(messages.WorkflowProcessAbort, "*"), "ProcessAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
@@ -1195,7 +1194,7 @@ func (s *Engine) processProcessAbort(ctx context.Context) error {
 }
 
 func (s *Engine) processGeneralAbort(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "abort", s.closing, subj.NS(messages.WorkflowGeneralAbortAll, "*"), "GeneralAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "abort", s.closing, subj.NS(messages.WorkflowGeneralAbortAll, "*"), "GeneralAbortConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var state model.WorkflowState
 		if err := proto.Unmarshal(msg.Data(), &state); err != nil {
 			return false, fmt.Errorf("unmarshal during general abort processor: %w", err)
@@ -1220,7 +1219,7 @@ func (s *Engine) processGeneralAbort(ctx context.Context) error {
 }
 
 func (s *Engine) processFatalError(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "fatalError", s.closing, subj.NS(messages.WorkflowSystemProcessFatalError, "*")+".*", "FatalErrorConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "fatalError", s.closing, subj.NS(messages.WorkflowSystemProcessFatalError, "*")+".*", "FatalErrorConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		var fatalErr model.FatalError
 		if err := proto.Unmarshal(msg.Data(), &fatalErr); err != nil {
 			return false, fmt.Errorf("unmarshal during fatal error processor: %w", err)
@@ -1252,7 +1251,7 @@ func (s *Engine) processFatalError(ctx context.Context) error {
 }
 
 func (s *Engine) processActivityRetry(ctx context.Context) error {
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "activityRetry", s.closing, subj.NS(messages.WorkflowActivityRetry, "*"), "ActivityRetryConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "activityRetry", s.closing, subj.NS(messages.WorkflowActivityRetry, "*"), "ActivityRetryConsumer", s.concurrency, s.receiveMiddleware, func(ctx context.Context, log *slog.Logger, msg jetstream.Msg) (bool, error) {
 		state := &model.WorkflowState{}
 		if err := proto.Unmarshal(msg.Data(), state); err != nil {
 			return false, fmt.Errorf("unmarshal during fatal error processor: %w", err)

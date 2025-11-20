@@ -30,7 +30,7 @@ func TestCli(t *testing.T) {
 	r5 := cmd[map[string]any](t, "shar workflow list")
 	workflows := r5["Workflow"].([]any)
 	firstWorkflow := workflows[0].(map[string]any)
-	assert.Equal(t, "SimpleWorkflowTest", firstWorkflow["name"].(string))
+	assert.Equal(t, "default.SimpleWorkflowTest", firstWorkflow["name"].(string))
 	r6 := cmd[map[string]any](t, "shar execution list SimpleWorkflowTest")
 	assert.Len(t, r6["Execution"], 0)
 	r7 := cmd[map[string]any](t, "shar workflow start SimpleProcess")

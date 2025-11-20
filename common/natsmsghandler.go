@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 )
 
 // MessageSpec defines the messages to be processed and how to process them
@@ -63,7 +63,7 @@ func Handle(ctx context.Context, dependencies HandlerDependencies, messageSpec M
 		cfgOption.Apply(cfg)
 	}
 
-	consumer, err := dependencies.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, *cfg)
+	consumer, err := dependencies.Js.CreateOrUpdateConsumer(ctx, constants.WORKFLOW_STREAM, *cfg)
 	if err != nil {
 		return fmt.Errorf("starting message handler: %w", err)
 	}

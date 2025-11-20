@@ -1,6 +1,6 @@
 module gitlab.com/shar-workflow/shar
 
-go 1.25
+go 1.25.0
 
 require (
 	github.com/antchfx/xmlquery v1.5.0

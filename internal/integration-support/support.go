@@ -696,16 +696,39 @@ type ExecutionWatch struct {
 // Close shuts down the execution watch.
 func (w *ExecutionWatch) Close(t *testing.T, durableName string) {
 	ctx := context.Background()
-	err := watch.RemoveExecutionComplete(ctx, w.js, "WORKFLOW", durableName, w.consumeContext)
+	err := watch.RemoveCompletionListener(ctx, w.js, "WORKFLOW", durableName, w.consumeContext)
 	require.NoError(t, err, "failed to remove execution complete watch")
 }
 
 // RegisterExecutionComplete registers a callback for execution complete events.
-func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.ExecutionCompleteOption) *ExecutionWatch {
+func (s *Integration) RegisterExecutionComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) *ExecutionWatch {
+	return s.registerCompletionListener(ctx, t, fn, opts, watch.AddOrUpdateExecutionComplete)
+}
+
+// RegisterProcessComplete registers a callback for process complete events.
+func (s *Integration) RegisterProcessComplete(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) *ExecutionWatch {
+	return s.registerCompletionListener(ctx, t, fn, opts, watch.AddOrUpdateProcessComplete)
+}
+
+func (s *Integration) registerCompletionListener(ctx context.Context, t *testing.T, fn func(state *model.WorkflowState, vars model.Vars) error, opts []watch.CompletionOption, registerCompletionListenerFn func(ctx context.Context, js jetstream.JetStream, fn func(state *model.WorkflowState, vars model.Vars) error, opts ...watch.CompletionOption) (jetstream.ConsumeContext, error)) *ExecutionWatch {
 	js, err := s.GetJetstream()
 	opts = append(opts, watch.WithMemoryStorage())
 	require.NoError(t, err, "failed to get jetstream")
-	consumeContext, err := watch.AddOrUpdateExecutionComplete(ctx, js, fn, opts...)
-	require.NoError(t, err, "failed to add execution complete watch")
+	consumeContext, err := registerCompletionListenerFn(ctx, js, fn, opts...)
+	require.NoError(t, err, "failed to add completion listener")
 	return &ExecutionWatch{consumeContext: consumeContext, js: js}
+}
+
+// RegisterTask registers the given task spec and fn with the client
+func RegisterTask(ctx context.Context, t *testing.T, cl *client.Client, taskSpecFile string, taskFn func(ctx context.Context, client task2.JobClient, vars model.Vars) (model.Vars, error)) {
+	_, err := RegisterTaskYamlFile(ctx, cl, taskSpecFile, taskFn)
+	require.NoError(t, err)
+}
+
+// LoadWorkflow loads the given bpmn file into shar
+func LoadWorkflow(ctx context.Context, t *testing.T, cl *client.Client, testWorkflowFile string, partition string, workflowName string) {
+	wfBytes, err := os.ReadFile(testWorkflowFile)
+	require.NoError(t, err)
+	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: workflowName, Partition: partition, WorkflowBPMN: wfBytes})
+	require.NoError(t, err)
 }

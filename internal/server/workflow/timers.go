@@ -15,7 +15,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/logx"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/internal"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/messages"
@@ -32,7 +32,7 @@ func (s *Engine) listenForTimer(sCtx context.Context, js jetstream.JetStream, cl
 		FilterSubject: subject,
 	}
 	reqCtx, cancel := context.WithTimeout(sCtx, 60*time.Second)
-	consumer, err := js.CreateOrUpdateConsumer(reqCtx, natsobject.WORKFLOW_STREAM, consumerCfg)
+	consumer, err := js.CreateOrUpdateConsumer(reqCtx, constants.WORKFLOW_STREAM, consumerCfg)
 
 	if err != nil {
 		cancel()

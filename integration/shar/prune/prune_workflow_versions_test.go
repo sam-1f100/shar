@@ -204,8 +204,8 @@ func TestPruneWorkflowVersionsFirstOneUsed(t *testing.T) {
 	assert.Len(t, v, 2)
 	dv, err := cl.PruneWorkflowVersions(ctx, "SimpleWorkflowTest")
 	require.NoError(t, err)
-	assert.Len(t, dv, 1)
-	close(d.hold)
+	assert.Len(t, dv, 1) // should be the latest, disabled wf id to delete
+	close(d.hold)        // resumes wf and allows completion of first version
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 	dv, err = cl.PruneWorkflowVersions(ctx, "SimpleWorkflowTest")
 	require.NoError(t, err)

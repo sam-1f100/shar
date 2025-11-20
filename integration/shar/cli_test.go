@@ -61,7 +61,7 @@ defer w.Close(t, "")
 
 	js, err := tst.GetJetstream()
 	require.NoError(t, err)
-	l := js.Consumers(natsobject.WORKFLOW_STREAM)
+	l := js.Consumers(constants.WORKFLOW_STREAM)
 	for i := range l {
 		fmt.Println(i.Name)
 	}

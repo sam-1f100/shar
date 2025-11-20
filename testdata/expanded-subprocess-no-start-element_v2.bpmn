@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_1fjgfyr" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.39.0" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.7.0">
+  <bpmn:process id="SubProcessTest" name="Sub Process Test" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=inputVariable" target="inputVariable" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_0xycr0h</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:subProcess id="SubProcess1" name="Sub Process 1">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:input source="=inputVariable" target="taskInput" />
+          <zeebe:output source="=taskOutput" target="outputVariable" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_0xycr0h</bpmn:incoming>
+      <bpmn:outgoing>Flow_1w8ammk</bpmn:outgoing>
+      <bpmn:sequenceFlow id="Flow_0ssh6f0" sourceRef="doSimpleTask1" targetRef="doSimpleTask2" />
+      <bpmn:serviceTask id="doSimpleTask1" name="Task 1">
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="SimpleTask1" />
+          <zeebe:ioMapping>
+            <zeebe:input source="=taskInput" target="taskInput" />
+            <zeebe:output source="=taskOutput" target="subprocVariable" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
+        <bpmn:outgoing>Flow_0ssh6f0</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="doSimpleTask2" name="Task 2">
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="SimpleTask2" />
+          <zeebe:ioMapping>
+            <zeebe:input source="=subprocVariable" target="taskInput" />
+            <zeebe:output source="=taskOutput" target="taskOutput" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_0ssh6f0</bpmn:incoming>
+        <bpmn:outgoing>Flow_0p16bkm</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="Activity_1we7xf6" name="Task 3">
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="SimpleTask3" />
+          <zeebe:ioMapping>
+            <zeebe:input source="=taskOutput" target="taskInput" />
+            <zeebe:output source="=taskOutput" target="taskOutput" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_0p16bkm</bpmn:incoming>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_0p16bkm" sourceRef="doSimpleTask2" targetRef="Activity_1we7xf6" />
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="Flow_0xycr0h" sourceRef="StartEvent_1" targetRef="SubProcess1" />
+    <bpmn:endEvent id="Event_1nzuw2m">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=outputVariable" target="outputVariable" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_1w8ammk</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1w8ammk" sourceRef="SubProcess1" targetRef="Event_1nzuw2m" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="SubProcessTest">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <dc:Bounds x="162" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_1nzuw2m_di" bpmnElement="Event_1nzuw2m">
+        <dc:Bounds x="882" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_1n50cxh_di" bpmnElement="SubProcess1" isExpanded="true">
+        <dc:Bounds x="270" y="80" width="530" height="200" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_0acuzez_di" bpmnElement="doSimpleTask1">
+        <dc:Bounds x="340" y="140" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_1he2182" bpmnElement="Activity_1we7xf6">
+        <dc:Bounds x="650" y="140" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_10zhonv" bpmnElement="doSimpleTask2">
+        <dc:Bounds x="490" y="140" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_0ssh6f0_di" bpmnElement="Flow_0ssh6f0">
+        <di:waypoint x="440" y="180" />
+        <di:waypoint x="490" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0p16bkm_di" bpmnElement="Flow_0p16bkm">
+        <di:waypoint x="590" y="180" />
+        <di:waypoint x="650" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0xycr0h_di" bpmnElement="Flow_0xycr0h">
+        <di:waypoint x="198" y="180" />
+        <di:waypoint x="270" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1w8ammk_di" bpmnElement="Flow_1w8ammk">
+        <di:waypoint x="800" y="180" />
+        <di:waypoint x="882" y="180" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

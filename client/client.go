@@ -31,7 +31,6 @@ import (
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/common/logx"
 	middleware2 "gitlab.com/shar-workflow/shar/common/middleware"
-	ns "gitlab.com/shar-workflow/shar/common/namespace"
 	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
@@ -40,9 +39,10 @@ import (
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	"gitlab.com/shar-workflow/shar/internal"
 	api2 "gitlab.com/shar-workflow/shar/internal/client/api"
+	comm "gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/errors/keys"
@@ -120,11 +120,12 @@ type messageClient struct {
 	activityID        string
 	processInstanceID string
 	executionID       string
+	partition         string
 }
 
 // SendMessage sends a Workflow Message into the SHAR engine
 func (c *messageClient) SendMessage(ctx context.Context, name string, key any, vars model.Vars) error {
-	return c.cl.SendMessage(ctx, name, key, vars)
+	return c.cl.SendMessageWithPartition(ctx, c.partition, name, key, vars)
 }
 
 func (c *messageClient) Headers(ctx context.Context) (map[string]string, error) {
@@ -231,7 +232,7 @@ func New(option ...ConfigurationOption) *Client {
 		listenTaskSets:                  make(map[string]struct{}),
 		fatalErrorListeners:             make(map[string]task2.FatalErrorListenerFn),
 		taskSpec:                        make(map[string]*model.TaskSpec),
-		ns:                              ns.Default,
+		ns:                              constants.DEFAULT,
 		concurrency:                     10,
 		version:                         ver,
 		ExpectedCompatibleServerVersion: upgrader.GetCompatibleVersion(),
@@ -245,7 +246,7 @@ func New(option ...ConfigurationOption) *Client {
 		tracer:                          global_telemetry.Get(ctx).TracerProvider.Tracer(""),
 		otelServiceName:                 serviceName,
 		otelResource:                    resource.Default(),
-		zone:                            "default",
+		zone:                            constants.DEFAULT,
 	}
 
 	for _, i := range option {
@@ -417,16 +418,23 @@ func (c *Client) registerTaskFunction(_ context.Context, spec *model.TaskSpec, d
 
 // RegisterMessageSender registers a function that requires support for sending Workflow Messages
 func (c *Client) RegisterMessageSender(ctx context.Context, workflowName string, messageName string, sender task2.SenderFn) error {
+	partition := constants.DEFAULT
+	return c.RegisterMessageSenderWithPartition(ctx, partition, workflowName, messageName, sender)
+}
+
+// RegisterMessageSenderWithPartition registers a function that requires support for sending Workflow Messages for the given partition name
+func (c *Client) RegisterMessageSenderWithPartition(ctx context.Context, partition string, workflowName string, messageName string, sender task2.SenderFn) error {
 	_, span := c.tracer.Start(ctx, "RegisterMessageSender")
 	defer span.End()
-	if _, ok := c.MsgSender[workflowName+"_"+messageName]; ok {
+	if _, ok := c.MsgSender[comm.MessageIdentifier(partition, workflowName, messageName)]; ok {
 		return fmt.Errorf("message sender '%s' already registered: %w", messageName, errors2.ErrMessageSenderAlreadyRegistered)
 	}
-	c.MsgSender[workflowName+"_"+messageName] = &task2.FnDef{
-		Type: task2.ExecutionTypeVars,
-		Fn:   sender,
+	c.MsgSender[comm.MessageIdentifier(partition, workflowName, messageName)] = &task2.FnDef{
+		Type:      task2.ExecutionTypeVars,
+		Fn:        sender,
+		Partition: partition,
 	}
-	c.msgListenTasks[workflowName+"_"+messageName] = struct{}{}
+	c.msgListenTasks[comm.MessageIdentifier(partition, workflowName, messageName)] = struct{}{}
 	return nil
 }
 
@@ -454,8 +462,8 @@ func (c *Client) listen(ctx context.Context) error {
 	for uid := range c.listenTasks {
 		tasks = append(tasks, uid)
 	}
-	for uid := range c.msgListenTasks {
-		tasks = append(tasks, uid)
+	for messageName := range c.msgListenTasks {
+		tasks = append(tasks, messageName)
 	}
 
 	svcFnExecutor := func(ctx context.Context, trackingID string, job *model.WorkflowState, def *task2.FnDef, inVars model.Vars) (model.Vars, error) {
@@ -558,9 +566,11 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	msgFnLocator := func(job *model.WorkflowState) (*task2.FnDef, error) {
-		sendFn, ok := c.MsgSender[job.WorkflowName+"_"+*job.Execute]
+		partitionAndWfName := strings.Split(job.WorkflowName, ".")
+		messageIdentifier := comm.MessageIdentifier(partitionAndWfName[0], partitionAndWfName[1], *job.Execute)
+		sendFn, ok := c.MsgSender[messageIdentifier]
 		if !ok {
-			return nil, fmt.Errorf("msg send task '%s' not found", *job.Execute)
+			return nil, fmt.Errorf("msg send task '%s' not found", messageIdentifier)
 		}
 		return sendFn, nil
 	}
@@ -574,6 +584,7 @@ func (c *Client) listen(ctx context.Context) error {
 				executionID:       job.ExecutionId,
 				processInstanceID: job.ProcessInstanceId,
 				activityID:        common.TrackingID(job.Id).ParentID(),
+				partition:         def.Partition,
 			}, inVars); err != nil {
 				c.logger.WarnContext(ctx, "nats listener", "error", err)
 				return err
@@ -627,12 +638,12 @@ func (c *Client) listen(ctx context.Context) error {
 	for _, taskUid := range tasks {
 		spec := c.taskSpec[taskUid]
 		if spec == nil {
-			fmt.Println(c.MsgSender)
+			slog.Info("msg sender", "c.MsgSender", c.MsgSender)
 			spec = &model.TaskSpec{
 				Version: "1.0",
 				Kind:    "MessageSender",
 				Metadata: &model.TaskMetadata{
-					Uid:  taskUid,
+					Uid:  taskUid, //This is the message name in the format partition_wfName_messageName
 					Type: taskUid,
 				},
 			}
@@ -642,7 +653,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("get consumer for task '%s': %w", taskUid, err)
 		}
 		c.logger.DebugContext(ctx, "listening for tasks", "subject", durable)
-		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, durable)
+		consumer, err := c.js.Consumer(ctx, constants.WORKFLOW_STREAM, durable)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", durable, err)
 		}
@@ -651,7 +662,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("listen obtaining consumer info for %s: %w", durable, err)
 		}
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, subject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, constants.WORKFLOW_STREAM, "jobExecute", c.closer, subject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		fmt.Println("TSK LISTENING TO:", subject)
 		if err != nil {
 			return fmt.Errorf("connect to service task consumer: %w", err)
@@ -687,7 +698,7 @@ func (c *Client) listen(ctx context.Context) error {
 			return fmt.Errorf("get consumer for task set '%s': %w", serviceTaskSetName, err)
 		}
 		c.logger.InfoContext(ctx, "listening for task service set", "consumer name", durable)
-		consumer, err := c.js.Consumer(ctx, natsobject.WORKFLOW_STREAM, durable)
+		consumer, err := c.js.Consumer(ctx, constants.WORKFLOW_STREAM, durable)
 		if err != nil {
 			return fmt.Errorf("get consumer '%s': %w", durable, err)
 		}
@@ -699,7 +710,7 @@ func (c *Client) listen(ctx context.Context) error {
 		serviceTaskSetSubject := fmt.Sprintf(messages.WorkflowJobServiceTaskSetExecuteWild, c.ns, serviceTaskSetName, "."+c.zone, "*")
 		fmt.Println("TSK LISTENING TO:", "\n", serviceTaskSetSubject, "\n", subject)
 		ackTimeout := cInf.Config.AckWait
-		err = common.Process(ctx, c.js, natsobject.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
+		err = common.Process(ctx, c.js, constants.WORKFLOW_STREAM, "jobExecute", c.closer, serviceTaskSetSubject, durable, c.concurrency, c.ReceiveMiddleware, client.ClientProcessFn(ackTimeout, &c.processing, c.noRecovery, c, params), c.signalFatalErr, common.WithBackoffFn(c.backoff))
 		if err != nil {
 			return fmt.Errorf("connect to service task set consumer: %w", err)
 		}
@@ -814,17 +825,17 @@ func (c *Client) LoadBPMNWorkflowFromBytes(ctx context.Context, loadParams LoadW
 		return "", fmt.Errorf("encode headers as bytes: %w", err)
 	}
 	wf.AutoLaunchHeaders = hdr
-	wfID, err := c.loadWorkflow(ctx, wf)
+	wfID, err := c.loadWorkflow(ctx, loadParams.Partition, wf)
 	if err != nil {
 		return "", c.clientErr(ctx, err)
 	}
 	return wfID, err
 }
 
-func (c *Client) loadWorkflow(ctx context.Context, wf *model.Workflow) (string, error) {
+func (c *Client) loadWorkflow(ctx context.Context, partition string, wf *model.Workflow) (string, error) {
 	res := &model.StoreWorkflowResponse{}
 	ctx = c.setNS(ctx, c.ns)
-	if err := api2.Call(ctx, c.txCon, messages.APIStoreWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, &model.StoreWorkflowRequest{Workflow: wf}, res); err != nil {
+	if err := api2.Call(ctx, c.txCon, messages.APIStoreWorkflow, c.ExpectedCompatibleServerVersion, c.SendMiddleware, &model.StoreWorkflowRequest{Workflow: wf, Partition: partition}, res); err != nil {
 		return "", c.clientErr(ctx, err)
 	}
 	return res.WorkflowId, nil
@@ -832,6 +843,12 @@ func (c *Client) loadWorkflow(ctx context.Context, wf *model.Workflow) (string, 
 
 // HasWorkflowDefinitionChanged - given a workflow name and a BPMN xml, return true if the resulting definition is different.
 func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, b []byte) (bool, error) {
+	partition := constants.DEFAULT
+	return c.HasWorkflowDefinitionChangedWithPartition(ctx, name, partition, b)
+}
+
+// HasWorkflowDefinitionChangedWithPartition - given a workflow name and partition and a BPMN xml, return true if the resulting definition is different.
+func (c *Client) HasWorkflowDefinitionChangedWithPartition(ctx context.Context, name string, partition string, b []byte) (bool, error) {
 	ctx, span := c.tracer.Start(ctx, "HasWorkflowDefinitionChanged")
 	defer span.End()
 	versions, err := c.GetWorkflowVersions(ctx, name)
@@ -852,6 +869,7 @@ func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, 
 		return false, c.clientErr(ctx, err)
 	}
 
+	wf.Partition = partition
 	hash, err := workflow.GetHash(wf)
 	if err != nil {
 		return false, c.clientErr(ctx, err)
@@ -861,10 +879,17 @@ func (c *Client) HasWorkflowDefinitionChanged(ctx context.Context, name string, 
 
 // GetWorkflowVersions - returns a list of versions for a given workflow.
 func (c *Client) GetWorkflowVersions(ctx context.Context, name string) ([]*model.WorkflowVersion, error) {
+	partition := constants.DEFAULT
+	return c.GetWorkflowVersionsForPartition(ctx, name, partition)
+}
+
+// GetWorkflowVersionsForPartition - returns a list of versions for a given workflow name and partition.
+func (c *Client) GetWorkflowVersionsForPartition(ctx context.Context, name string, partition string) ([]*model.WorkflowVersion, error) {
 	ctx, span := c.tracer.Start(ctx, "GetWorkflowVersions")
 	defer span.End()
 	req := &model.GetWorkflowVersionsRequest{
-		Name: name,
+		Name:      name,
+		Partition: partition,
 	}
 	res := &model.WorkflowVersion{}
 	ctx = c.setNS(ctx, c.ns)
@@ -940,9 +965,16 @@ func (c *Client) cancelProcessInstanceWithError(ctx context.Context, processInst
 
 // ListExecution gets a list of running executions by workflow name.
 func (c *Client) ListExecution(ctx context.Context, name string) ([]*model.ListExecutionItem, error) {
+	partition := constants.DEFAULT
+
+	return c.ListExecutionWithPartition(ctx, name, partition)
+}
+
+// ListExecutionWithPartition gets a list of running executions by workflow name and partition.
+func (c *Client) ListExecutionWithPartition(ctx context.Context, name string, partition string) ([]*model.ListExecutionItem, error) {
 	ctx, span := c.tracer.Start(ctx, "ListExecution")
 	defer span.End()
-	req := &model.ListExecutionRequest{WorkflowName: name}
+	req := &model.ListExecutionRequest{WorkflowName: name, Partition: partition}
 	res := &model.ListExecutionItem{}
 	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListExecutionItem, 0)
@@ -980,7 +1012,7 @@ func (c *Client) LaunchProcess(ctx context.Context, launchParams LaunchParams) (
 		return "", "", fmt.Errorf("encode headers as bytes: %w", err)
 	}
 
-	req := &model.LaunchWorkflowRequest{ProcessId: launchParams.ProcessID, Vars: ev, Headers: b}
+	req := &model.LaunchWorkflowRequest{ProcessId: launchParams.ProcessID, Vars: ev, Headers: b, Partition: launchParams.Partition}
 	res := &model.LaunchWorkflowResponse{}
 	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APILaunchProcess, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
@@ -1023,9 +1055,15 @@ func (c *Client) ListExecutableProcesses(ctx context.Context) ([]*model.ListExec
 
 // ListWorkflows gets a list of launchable workflow in SHAR.
 func (c *Client) ListWorkflows(ctx context.Context) ([]*model.ListWorkflowResponse, error) {
+	partition := constants.DEFAULT
+	return c.ListWorkflowsForPartition(ctx, partition)
+}
+
+// ListWorkflowsForPartition gets a list of launchable workflow in SHAR for the given partition.
+func (c *Client) ListWorkflowsForPartition(ctx context.Context, partition string) ([]*model.ListWorkflowResponse, error) {
 	ctx, span := c.tracer.Start(ctx, "ListWorkflows")
 	defer span.End()
-	req := &model.ListWorkflowsRequest{}
+	req := &model.ListWorkflowsRequest{Partition: partition}
 	res := &model.ListWorkflowResponse{}
 	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.ListWorkflowResponse, 0)
@@ -1072,7 +1110,13 @@ func (c *Client) GetProcessInstanceStatus(ctx context.Context, id string) ([]*mo
 }
 
 // SendMessage sends a Workflow Message to a specific workflow instance
-func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars model.Vars) error {
+func (c *Client) SendMessage(ctx context.Context, messageName string, key any, mvars model.Vars) error {
+	partition := constants.DEFAULT
+	return c.SendMessageWithPartition(ctx, partition, messageName, key, mvars)
+}
+
+// SendMessageWithPartition sends a Workflow Message to a specific workflow instance for a partition
+func (c *Client) SendMessageWithPartition(ctx context.Context, partition string, messageName string, key any, mvars model.Vars) error {
 	ctx, span := c.tracer.Start(ctx, "SendMessage")
 	defer span.End()
 	skey := fmt.Sprintf("%+v", key)
@@ -1080,7 +1124,7 @@ func (c *Client) SendMessage(ctx context.Context, name string, key any, mvars mo
 	if err != nil {
 		return fmt.Errorf("encode variables for send message: %w", err)
 	}
-	req := &model.SendMessageRequest{Name: name, CorrelationKey: skey, Vars: b}
+	req := &model.SendMessageRequest{Partition: partition, Name: messageName, CorrelationKey: skey, Vars: b}
 	res := &model.SendMessageResponse{}
 	ctx = c.setNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APISendMessage, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
@@ -1118,9 +1162,16 @@ func (c *Client) GetProcessHistory(ctx context.Context, processInstanceId string
 
 // GetFatalErrors calls the api endpoint to retrieve FatalErrors given a key prefix of <workflowName>.<executionId>.<processInstanceId>
 func (c *Client) GetFatalErrors(ctx context.Context, wfName string, workflowId string, executionId string, processInstanceId string) ([]*model.FatalError, error) {
+	partition := constants.DEFAULT
+
+	return c.GetFatalErrorsForPartition(ctx, wfName, workflowId, executionId, processInstanceId, partition)
+}
+
+// GetFatalErrorsForPartition calls the api endpoint to retrieve FatalErrors given a key prefix of <partition>.<workflowName>.<executionId>.<processInstanceId>
+func (c *Client) GetFatalErrorsForPartition(ctx context.Context, wfName string, workflowId string, executionId string, processInstanceId string, partition string) ([]*model.FatalError, error) {
 	ctx, span := c.tracer.Start(ctx, "GetFatalErrors")
 	defer span.End()
-	req := &model.GetFatalErrorRequest{WfName: wfName, WfId: workflowId, ExecutionId: executionId, ProcessInstanceId: processInstanceId}
+	req := &model.GetFatalErrorRequest{WfName: wfName, WfId: workflowId, ExecutionId: executionId, ProcessInstanceId: processInstanceId, Partition: partition}
 	res := &model.FatalError{}
 	ctx = c.setNS(ctx, c.ns)
 	result := make([]*model.FatalError, 0)
@@ -1278,6 +1329,9 @@ func (c *Client) ListTaskSpecs(ctx context.Context, includeDeprecated bool) ([]*
 func (c *Client) ResolveWorkflow(ctx context.Context, workflow *model.Workflow) (*model.Workflow, error) {
 	ctx, span := c.tracer.Start(ctx, "ResolveWorkflow")
 	defer span.End()
+	if workflow.Partition == "" {
+		workflow.Partition = constants.DEFAULT
+	}
 	req := &model.ResolveWorkflowRequest{
 		Workflow: workflow,
 	}
@@ -1472,9 +1526,15 @@ func (c *Client) RetryFromPriorElement(ctx context.Context, processInstanceId st
 
 // EnableWorkflowExecution will enable the workflow with the name to be executed
 func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName string) error {
+	partition := constants.DEFAULT
+	return c.EnableWorkflowExecutionWithPartition(ctx, workflowName, partition)
+}
+
+// EnableWorkflowExecutionWithPartition will enable the workflow with the name and partition to be executed
+func (c *Client) EnableWorkflowExecutionWithPartition(ctx context.Context, workflowName string, partition string) error {
 	ctx, span := c.tracer.Start(ctx, "EnableWorkflowExecution")
 	defer span.End()
-	req := &model.EnableWorkflowRequest{WorkflowName: workflowName}
+	req := &model.EnableWorkflowRequest{WorkflowName: workflowName, Partition: partition}
 	res := &model.EnableWorkflowResponse{}
 
 	ctx = c.setNS(ctx, c.ns)
@@ -1486,9 +1546,16 @@ func (c *Client) EnableWorkflowExecution(ctx context.Context, workflowName strin
 
 // DisableWorkflowExecution will stop the workflow with the name from being executed
 func (c *Client) DisableWorkflowExecution(ctx context.Context, workflowName string) error {
+	partition := constants.DEFAULT
+
+	return c.DisableWorkflowExecutionWithPartition(ctx, workflowName, partition)
+}
+
+// DisableWorkflowExecutionWithPartition will stop the workflow with the name and partition from being executed
+func (c *Client) DisableWorkflowExecutionWithPartition(ctx context.Context, workflowName string, partition string) error {
 	ctx, span := c.tracer.Start(ctx, "DisableWorkflowExecution")
 	defer span.End()
-	req := &model.DisableWorkflowRequest{WorkflowName: workflowName}
+	req := &model.DisableWorkflowRequest{WorkflowName: workflowName, Partition: partition}
 	res := &model.DisableWorkflowResponse{}
 
 	ctx = c.setNS(ctx, c.ns)
@@ -1524,9 +1591,15 @@ func (c *Client) ResumeServiceTask(ctx context.Context, uid string) error {
 
 // PruneWorkflowVersions deletes inactive workflow versions
 func (c *Client) PruneWorkflowVersions(ctx context.Context, workflowName string) ([]string, error) {
+	partition := constants.DEFAULT
+	return c.PruneWorkflowVersionsForPartition(ctx, workflowName, partition)
+}
+
+// PruneWorkflowVersionsForPartition deletes inactive workflow versions for a particular partition
+func (c *Client) PruneWorkflowVersionsForPartition(ctx context.Context, workflowName string, partition string) ([]string, error) {
 	ctx, span := c.tracer.Start(ctx, "PruneWorkflowVersions")
 	defer span.End()
-	req := &model.PruneWorkflowVersionsRequest{WorkflowName: workflowName}
+	req := &model.PruneWorkflowVersionsRequest{WorkflowName: workflowName, Partition: partition}
 	res := &model.PruneWorkflowVersionsResponse{}
 	ctx = subj.SetNS(ctx, c.ns)
 	if err := api2.Call(ctx, c.txCon, messages.APIPruneWorkflowVersions, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
@@ -1551,7 +1624,7 @@ func (c *Client) setNS(ctx context.Context, n string) context.Context {
 }
 
 func (c *Client) getConsumer(ctx context.Context, spec *model.TaskSpec) (string, string, error) {
-	req := &model.EnsureTaskSubjectRequest{Task: spec, Zone: "default"}
+	req := &model.EnsureTaskSubjectRequest{Task: spec, Zone: constants.DEFAULT}
 	res := &model.EnsureTaskSubjectResponse{}
 	if err := api2.Call(ctx, c.txCon, messages.APIEnsureTaskSubject, c.ExpectedCompatibleServerVersion, c.SendMiddleware, req, res); err != nil {
 		return "", "", fmt.Errorf("get consumer name: %w", err)

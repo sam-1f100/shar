@@ -45,6 +45,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflow | Workflow | Workflow describes the bpmn processes |  -  |
+| partition | string | Partition isolates this workflow from others within a namespace of the same name |   |
 ### Workflow
 
 | name | type | description | validation |
@@ -58,6 +59,7 @@
 | messageReceivers | map[string]MessageReceivers | are the activity ids that receive a given message. |  -  |
 | autoLaunchHeaders | bytes | AutoLaunchHeaders contains any headers added to processes that are launched non-interactively. |   |
 | expressionLanguage | string | ExpressionLanguage defines the default expression language for this workflow. |   |
+| partition | string | Partition that isolates workflows with the same name from each other within a namespace |   |
 ### Process
 
 | name | type | description | validation |
@@ -290,6 +292,7 @@
 | processId | string |  |   |
 | vars | bytes |  |   |
 | headers | bytes |  |   |
+| partition | string |  |   |
 ### LaunchWorkflowResponse
 
 | name | type | description | validation |
@@ -300,6 +303,7 @@
 
 | name | type | description | validation |
 |------|------|-------------|------------|
+| Partition | string | name to list workflows for |   |
 ### ListWorkflowsResponse
 
 | name | type | description | validation |
@@ -326,6 +330,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflowName | string |  |   |
+| partition | string |  |   |
 ### ListExecutionResponse
 
 | name | type | description | validation |
@@ -344,6 +349,7 @@
 | name | string |  |   |
 | correlationKey | string |  |   |
 | vars | bytes |  |   |
+| partition | string |  |   |
 ### SendMessageResponse
 
 | name | type | description | validation |
@@ -484,7 +490,7 @@
 | groups | string | Groups - a list of user groups for this state that may be responsible for completing tasks |   |
 | error | Error | Error - an error being carried by the state if it has faulted. |  -  |
 | timer | WorkflowTimer | Timer - a time needed to transition to the next state. |  -  |
-| workflowName | string | WorkflowName - name of this workflow to avoid lookups. |   |
+| workflowName | string | WorkflowName - partitioned name of this workflow to avoid lookups. |   |
 | processId | string | ProcessId - id of this process to avoid lookups. |   |
 | processInstanceId | string | ProcessInstanceId - the unique ID for the process instance. |   |
 | traversedGatewayPaths | map[string]TraversedGatewayPath | traversedGatewayPaths - each entry is keyed by a convergent gateway id and the value represents one path leading into this convergent gateway id. Each entry represents an inbound path into a convergent gateway |  -  |
@@ -546,6 +552,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | name | string |  |   |
+| partition | string |  |   |
 ### GetWorkflowVersionsResponse
 
 | name | type | description | validation |
@@ -867,6 +874,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflowName | string |  |   |
+| partition | string |  |   |
 ### DisableWorkflowResponse
 
 | name | type | description | validation |
@@ -876,6 +884,7 @@
 | name | type | description | validation |
 |------|------|-------------|------------|
 | workflowName | string |  |   |
+| partition | string |  |   |
 ### EnableWorkflowResponse
 
 | name | type | description | validation |

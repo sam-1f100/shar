@@ -16,8 +16,8 @@ import (
 	"gitlab.com/shar-workflow/shar/common/workflow"
 	"gitlab.com/shar-workflow/shar/internal"
 	"gitlab.com/shar-workflow/shar/internal/common/client"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
 	model2 "gitlab.com/shar-workflow/shar/internal/model"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/errors"
@@ -206,7 +206,7 @@ func (s *Engine) processMockServices(ctx context.Context) error {
 	// Regular service task mock pattern
 	subject := "WORKFLOW.*.State.Job.Execute.ServiceTask.*.*.Mock"
 
-	err := common.Process(ctx, s.natsService.Js, natsobject.WORKFLOW_STREAM, "mockTask", s.closing, subj.NS(subject, "*"), "MockTaskConsumer", s.concurrency, s.receiveMiddleware, client.ClientProcessFn(ackTimeout, &counter, false, s.operations, params), s.operations.SignalFatalErrorTeardown)
+	err := common.Process(ctx, s.natsService.Js, constants.WORKFLOW_STREAM, "mockTask", s.closing, subj.NS(subject, "*"), "MockTaskConsumer", s.concurrency, s.receiveMiddleware, client.ClientProcessFn(ackTimeout, &counter, false, s.operations, params), s.operations.SignalFatalErrorTeardown)
 	if err != nil {
 		return fmt.Errorf("regular mock services processor: %w", err)
 	}

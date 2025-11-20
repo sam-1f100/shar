@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"google.golang.org/protobuf/proto"
@@ -236,7 +237,7 @@ func TestFatalErrorPersistedWhenRetriesAreExhaustedAndErrorActionIsPause(t *test
 		require.Equal(t, executionId, ele.WorkflowState.ExecutionId)
 	})
 
-	expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", wfName, workflowId, executionId)
+	expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.%s.>", constants.DEFAULT, wfName, workflowId, executionId)
 	tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, support.DefaultWait, t)
 }
 
@@ -762,7 +763,7 @@ func runExecutions(ctx context.Context, fatalErrHandlerDef fatalErrorHandledHand
 				require.Equal(fatalErrHandlerDef.test, executionId, fatalErr.WorkflowState.ExecutionId)
 			})
 
-			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.>", bpmnDetails.wfName, workflowId, executionId)
+			expectedFatalErrorKey := fmt.Sprintf("%s.%s.%s.%s.>", constants.DEFAULT, bpmnDetails.wfName, workflowId, executionId)
 			tst.AssertExpectedKVKey(ns, messages.KvFatalError, expectedFatalErrorKey, support.DefaultWait, fatalErrHandlerDef.test)
 		}
 	}

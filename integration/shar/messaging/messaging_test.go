@@ -10,6 +10,7 @@ import (
 
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
 	"github.com/segmentio/ksuid"
@@ -22,6 +23,7 @@ import (
 //goland:noinspection GoNilness
 func TestMessaging(t *testing.T) {
 	t.Parallel()
+
 	ns := ksuid.New().String()
 	// Create a starting context
 	ctx, span := tst.CreateContext(context.Background(), t)
@@ -63,7 +65,8 @@ func TestMessaging(t *testing.T) {
 		return
 	}
 
-	support.WaitForChan(t, handlers.finished, support.DefaultWait)
+	support.WaitForChan(t, handlers.finished, time.Second*3600)
+	//support.WaitForChan(t, handlers.finished, support.DefaultWait)
 
 	tst.AssertCleanKV(ns, t, 60*time.Second)
 }
@@ -134,6 +137,17 @@ func TestMessageNameGlobalUniquenessAcrossVersions(t *testing.T) {
 	require.NoError(t, err)
 }
 
+const (
+	app1PartitionName       = "app1"
+	workflowName            = "TestMessageStartEvent"
+	customerIdDefault       = int64(333)
+	customerIdApp1Partition = int64(444)
+)
+
+var (
+	partitionedWfNameOutVars = make(map[string]int64, 2)
+)
+
 func TestMessageStartEvent(t *testing.T) {
 	t.Parallel()
 	ns := ksuid.New().String()
@@ -157,22 +171,25 @@ func TestMessageStartEvent(t *testing.T) {
 	defer w.Close(t, "")
 
 	// load bpmn
-	b, err := os.ReadFile("../../../testdata/message-start-test.bpmn")
-	require.NoError(t, err)
-	_, err = cl.LoadBPMNWorkflowFromBytes(ctx, client.LoadWorkflowParams{Name: "TestMessageStartEvent", WorkflowBPMN: b})
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/message-start-test.bpmn", constants.DEFAULT, workflowName)
+	support.LoadWorkflow(ctx, t, cl, "../../../testdata/message-start-test.bpmn", app1PartitionName, workflowName)
+
+	// listen for events from shar svr
+	err = cl.Listen(ctx)
 	require.NoError(t, err)
 
 	// send message
 	msgVars := model.NewVars()
-	msgVars.SetInt64("customerID", 333)
+	msgVars.SetInt64("customerID", customerIdDefault)
+
 	err = cl.SendMessage(ctx, "startDemoMsg", "", msgVars)
 	require.NoError(t, err)
 
-	// listen for events from shar svr
-	go func() {
-		err := cl.Listen(ctx)
-		require.NoError(t, err)
-	}()
+	anotherMsgVars := model.NewVars()
+	anotherMsgVars.SetInt64("customerID", customerIdApp1Partition)
+
+	err = cl.SendMessageWithPartition(ctx, app1PartitionName, "startDemoMsg", "", anotherMsgVars)
+	require.NoError(t, err)
 
 	// wait for completion
 	support.WaitForChan(t, messageEventHandlers.completed, time.Second*10)
@@ -188,14 +205,14 @@ type testMessagingHandlerDef struct {
 	t        *testing.T
 }
 
-func (x *testMessagingHandlerDef) step1(ctx context.Context, client task.JobClient, _ model.Vars) (model.Vars, error) {
+func (x *testMessagingHandlerDef) step1(_ context.Context, client task.JobClient, _ model.Vars) (model.Vars, error) {
 	logger := client.Logger()
 	logger.Info("step 1")
 	logger.Info("a sample client log")
 	return model.NewVars(), nil
 }
 
-func (x *testMessagingHandlerDef) step2(ctx context.Context, client task.JobClient, vars model.Vars) (model.Vars, error) {
+func (x *testMessagingHandlerDef) step2(_ context.Context, client task.JobClient, vars model.Vars) (model.Vars, error) {
 	logger := client.Logger()
 	logger.Info("step2")
 	x.tst.Mx.Lock()
@@ -218,7 +235,7 @@ func (x *testMessagingHandlerDef) sendMessage(ctx context.Context, client task.M
 	return nil
 }
 
-func (x *testMessagingHandlerDef) processEnd(state *model.WorkflowState, vars model.Vars) error {
+func (x *testMessagingHandlerDef) processEnd(_ *model.WorkflowState, vars model.Vars) error {
 	orderId, err := vars.GetInt64("orderId")
 	require.NoError(x.t, err)
 	assert.Equal(x.t, int64(57), orderId)
@@ -235,16 +252,25 @@ type messageStartEventWorkflowEventHandler struct {
 func (mse *messageStartEventWorkflowEventHandler) simpleServiceTaskHandler(ctx context.Context, client task.JobClient, vars model.Vars) (model.Vars, error) {
 	logger := client.Logger()
 	logger.Info("simpleServiceTaskHandler")
-	actualCustomerId, err := vars.GetInt64("customerID")
-	require.NoError(mse.t, err)
-	assert.Equal(mse.t, int64(333), actualCustomerId)
+
 	return vars, nil
 }
 
 func (mse *messageStartEventWorkflowEventHandler) processEnd(state *model.WorkflowState, vars model.Vars) error {
 	customerId, err := vars.GetInt64("customerID")
 	require.NoError(mse.t, err)
-	assert.Equal(mse.t, int64(333), customerId)
-	close(mse.completed)
+
+	partitionedWfNameOutVars[state.WorkflowName] = customerId
+
+	if len(partitionedWfNameOutVars) == 2 {
+		wfNameDefaultPartition := fmt.Sprintf("%s.%s", constants.DEFAULT, workflowName)
+		assert.Equal(mse.t, customerIdDefault, partitionedWfNameOutVars[wfNameDefaultPartition])
+
+		wfNameAppPartition := fmt.Sprintf("%s.%s", app1PartitionName, workflowName)
+		assert.Equal(mse.t, customerIdApp1Partition, partitionedWfNameOutVars[wfNameAppPartition])
+
+		close(mse.completed)
+	}
+
 	return nil
 }

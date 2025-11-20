@@ -18,6 +18,8 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/validation"
 	version2 "gitlab.com/shar-workflow/shar/common/version"
+	common2 "gitlab.com/shar-workflow/shar/internal/common"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
@@ -58,7 +60,7 @@ func (s *Endpoints) listExecutionProcesses(ctx context.Context, req *model.ListE
 	return &model.ListExecutionProcessesResponse{ProcessInstanceId: res}, nil
 }
 
-func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsRequest) <-chan data.Result[*model.ListWorkflowResponse] {
+func (s *Endpoints) listWorkflows(ctx context.Context, listWorkflowsRequest *model.ListWorkflowsRequest) <-chan data.Result[*model.ListWorkflowResponse] {
 	ret := make(chan data.Result[*model.ListWorkflowResponse])
 	go func() {
 		defer close(ret)
@@ -67,7 +69,7 @@ func (s *Endpoints) listWorkflows(ctx context.Context, _ *model.ListWorkflowsReq
 			ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
 			return
 		}
-		wfs := s.workflowOperations.ListWorkflows(ctx)
+		wfs := s.workflowOperations.ListWorkflows(ctx, listWorkflowsRequest.Partition)
 		for wf := range wfs {
 			if wf.Err != nil {
 				ret <- data.Result[*model.ListWorkflowResponse]{Err: fmt.Errorf("list workflows: %w", wf.Err)}
@@ -131,7 +133,7 @@ func (s *Endpoints) listExecutableProcesses(ctx context.Context, req *model.List
 			ret <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
 			return
 		}
-		procs := s.operations.ListExecutableProcesses(ctx)
+		procs := s.operations.ListExecutableProcesses(ctx, req.Partition)
 		for p := range procs {
 			if p.Err != nil {
 				ret <- data.Result[*model.ListExecutableProcessesItem]{Err: fmt.Errorf("list executable processes: %w", p.Err)}
@@ -148,12 +150,13 @@ func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageReque
 
 	messageName := req.Name
 	if req.CorrelationKey == "" {
-		if processId, err := s.operations.GetProcessIdFor(ctx, messageName); err != nil {
+		if processId, err := s.operations.GetProcessIdFor(ctx, fmt.Sprintf("%s.%s", req.Partition, messageName)); err != nil {
 			return nil, fmt.Errorf("error retrieving process id for message name: %w", err)
 		} else {
 			launchWorkflowRequest := &model.LaunchWorkflowRequest{
 				ProcessId: processId,
 				Vars:      req.Vars,
+				Partition: req.Partition,
 			}
 			launchWorkflowResponse, err := s.launchProcess(ctx, launchWorkflowRequest)
 			if err != nil {
@@ -169,6 +172,7 @@ func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageReque
 			Name:           messageName,
 			CorrelationKey: req.CorrelationKey,
 			Vars:           req.Vars,
+			Partition:      req.Partition,
 		}
 		if err := s.operations.PublishMsg(ctx, subject, sharMsg); err != nil {
 			return nil, fmt.Errorf("send message: %w", err)
@@ -250,12 +254,16 @@ func (s *Endpoints) getCompensationOutputVariables(ctx context.Context, req *mod
 	}, nil
 }
 
-func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRequest) (*model.StoreWorkflowResponse, error) {
-	ctx, err2 := s.auth.authForNamedWorkflow(ctx, wf.Workflow.Name)
+func (s *Endpoints) storeWorkflow(ctx context.Context, wfReq *model.StoreWorkflowRequest) (*model.StoreWorkflowResponse, error) {
+	if wfReq.Partition == "" {
+		wfReq.Partition = constants.DEFAULT
+	}
+	partitionedWfName := common2.JoinWithDot([]string{wfReq.Partition, wfReq.Workflow.Name})
+	ctx, err2 := s.auth.authForNamedWorkflow(ctx, partitionedWfName)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize store workflow: %w", err2)
 	}
-	res, err := s.workflowOperations.LoadWorkflow(ctx, wf.Workflow)
+	res, err := s.workflowOperations.LoadWorkflow(ctx, wfReq.Partition, wfReq.Workflow)
 	if err != nil {
 		return nil, fmt.Errorf("store workflow: %w", err)
 	}
@@ -263,11 +271,15 @@ func (s *Endpoints) storeWorkflow(ctx context.Context, wf *model.StoreWorkflowRe
 }
 
 func (s *Endpoints) launchProcess(ctx context.Context, req *model.LaunchWorkflowRequest) (*model.LaunchWorkflowResponse, error) {
-	ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.ProcessId)
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
+	partitionedProcessId := common2.JoinWithDot([]string{req.Partition, req.ProcessId})
+	ctx, err2 := s.auth.authForNamedWorkflow(ctx, partitionedProcessId)
 	if err2 != nil {
 		return nil, fmt.Errorf("authorize launch process: %w", err2)
 	}
-	executionID, wfID, err := s.operations.Launch(ctx, req.ProcessId, req.Vars, req.Headers)
+	executionID, wfID, err := s.operations.Launch(ctx, req.Partition, req.ProcessId, req.Vars, req.Headers)
 	if err != nil {
 		return nil, fmt.Errorf("launch execution kv: %w", err)
 	}
@@ -296,13 +308,17 @@ func (s *Endpoints) cancelProcessInstance(ctx context.Context, req *model.Cancel
 
 func (s *Endpoints) listExecution(ctx context.Context, req *model.ListExecutionRequest) <-chan data.Result[*model.ListExecutionItem] {
 	ret := make(chan data.Result[*model.ListExecutionItem])
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
 	go func() {
 		defer close(ret)
-		ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+		partitionedWorkflowName := common2.JoinWithDot([]string{req.Partition, req.WorkflowName})
+		ctx, err2 := s.auth.authForNamedWorkflow(ctx, partitionedWorkflowName)
 		if err2 != nil {
 			ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("authorize complete user task: %w", err2)}
 		}
-		executions := s.operations.ListExecutions(ctx, req.WorkflowName)
+		executions := s.operations.ListExecutions(ctx, req.WorkflowName, req.Partition)
 		for ex := range executions {
 			if ex.Err != nil {
 				ret <- data.Result[*model.ListExecutionItem]{Err: fmt.Errorf("list executions: %w", ex.Err)}
@@ -377,15 +393,19 @@ func (s *Endpoints) getJob(ctx context.Context, req *model.GetJobRequest) (*mode
 }
 
 func (s *Endpoints) getWorkflowVersions(ctx context.Context, req *model.GetWorkflowVersionsRequest) <-chan data.Result[*model.WorkflowVersion] {
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
 	res := make(chan data.Result[*model.WorkflowVersion])
 	go func() {
 		defer close(res)
-		ctx, err2 := s.auth.authForNamedWorkflow(ctx, req.Name)
+		partitionedWfName := common2.JoinWithDot([]string{req.Partition, req.Name})
+		ctx, err2 := s.auth.authForNamedWorkflow(ctx, partitionedWfName)
 		if err2 != nil {
 			res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err2)}
 			return
 		}
-		versions := s.workflowOperations.StreamWorkflowVersions(ctx, req.Name)
+		versions := s.workflowOperations.StreamWorkflowVersions(ctx, req.Partition, req.Name)
 		for v := range versions {
 			if v.Err != nil {
 				res <- data.Result[*model.WorkflowVersion]{Err: fmt.Errorf("stream workflow versions: %w", v.Err)}
@@ -431,7 +451,7 @@ func (s *Endpoints) getProcessHistory(ctx context.Context, req *model.GetProcess
 }
 
 func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
-	keyPrefixSegments := []string{req.WfName, req.WfId, req.ExecutionId, req.ProcessInstanceId}
+	keyPrefixSegments := []string{req.Partition, req.WfName, req.WfId, req.ExecutionId, req.ProcessInstanceId}
 	mappedKeyPrefixSegments := make([]string, 0, len(keyPrefixSegments))
 
 	for _, segment := range keyPrefixSegments {
@@ -447,6 +467,9 @@ func fatalErrorKeyPrefixBuilder(req *model.GetFatalErrorRequest) string {
 
 func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalErrorRequest) <-chan data.Result[*model.FatalError] {
 	ret := make(chan data.Result[*model.FatalError])
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
 	go func() {
 		defer close(ret)
 		if err := validateGetFatalErrorRequest(req); err != nil {
@@ -459,7 +482,8 @@ func (s *Endpoints) getFatalErrors(ctx context.Context, req *model.GetFatalError
 			err     error
 		)
 		if req.WfName != "" && req.WfName != "*" {
-			if authCtx, err = s.auth.authForNamedWorkflow(ctx, req.WfName); err != nil {
+			partitionedWfName := common2.JoinWithDot([]string{req.Partition, req.WfName})
+			if authCtx, err = s.auth.authForNamedWorkflow(ctx, partitionedWfName); err != nil {
 				ret <- data.Result[*model.FatalError]{Err: fmt.Errorf("auth failed: %w", err)}
 				return
 			}
@@ -658,6 +682,9 @@ func (s *Endpoints) log(ctx context.Context, req *model.LogRequest) (*model.LogR
 
 func (s *Endpoints) resolveWorkflow(ctx context.Context, req *model.ResolveWorkflowRequest) (*model.ResolveWorkflowResponse, error) {
 	wf := req.Workflow
+	if wf.Partition == "" {
+		wf.Partition = constants.DEFAULT
+	}
 	if err := s.operations.ProcessTasks(ctx, wf, workflow.NoOpWorkFlowProcessMappingFn); err != nil {
 		return nil, fmt.Errorf("resolveWorkflow: %w", err)
 	}
@@ -681,12 +708,17 @@ func (s *Endpoints) getProcessHeaders(ctx context.Context, req *model.GetProcess
 }
 
 func (s *Endpoints) disableWorkflow(ctx context.Context, req *model.DisableWorkflowRequest) (*model.DisableWorkflowResponse, error) {
-	authCtx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
+	partitionedWfName := common2.JoinWithDot([]string{req.Partition, req.WorkflowName})
+
+	authCtx, err := s.auth.authForNamedWorkflow(ctx, partitionedWfName)
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.workflowOperations.DisableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.DisableWorkflow(authCtx, req.WorkflowName, req.Partition)
 	if err != nil {
 		return nil, fmt.Errorf("failed to disable workflow: %w", err)
 	}
@@ -695,12 +727,17 @@ func (s *Endpoints) disableWorkflow(ctx context.Context, req *model.DisableWorkf
 }
 
 func (s *Endpoints) enableWorkflow(ctx context.Context, req *model.EnableWorkflowRequest) (*model.EnableWorkflowResponse, error) {
-	authCtx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
+	partitionedWfName := common2.JoinWithDot([]string{req.Partition, req.WorkflowName})
+
+	authCtx, err := s.auth.authForNamedWorkflow(ctx, partitionedWfName)
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}
 
-	err = s.workflowOperations.EnableWorkflow(authCtx, req.WorkflowName)
+	err = s.workflowOperations.EnableWorkflow(authCtx, req.WorkflowName, req.Partition)
 	if err != nil {
 		return nil, fmt.Errorf("failed to enable workflow: %w", err)
 	}
@@ -763,11 +800,15 @@ func (s *Endpoints) ensureTaskSubject(ctx context.Context, req *model.EnsureTask
 }
 
 func (s *Endpoints) pruneWorkflowVersions(ctx context.Context, req *model.PruneWorkflowVersionsRequest) (*model.PruneWorkflowVersionsResponse, error) {
-	authCtx, err := s.auth.authForNamedWorkflow(ctx, req.WorkflowName)
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
+	partitionedWfName := common2.JoinWithDot([]string{req.Partition, req.WorkflowName})
+	authCtx, err := s.auth.authForNamedWorkflow(ctx, partitionedWfName)
 	if err != nil {
 		return nil, fmt.Errorf("failed auth: %w", err)
 	}
-	vers, err := s.operations.PruneWorkflow(authCtx, req.WorkflowName)
+	vers, err := s.operations.PruneWorkflow(authCtx, req.WorkflowName, req.Partition)
 	if err != nil {
 		return nil, fmt.Errorf("prune workflow: %w", err)
 	}

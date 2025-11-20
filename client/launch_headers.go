@@ -10,6 +10,7 @@ type LaunchHeaders map[string]string
 type LaunchParams struct {
 	LaunchHeaders
 	ProcessID string     // Process ID to start.
+	Partition string     // Partition to launch process in
 	Vars      model.Vars // Variables to launch the process with
 }
 
@@ -19,5 +20,6 @@ type LaunchParams struct {
 type LoadWorkflowParams struct {
 	LaunchHeaders
 	Name         string // Name of the workflow to load.
+	Partition    string // Partition this goes into that optionally differentiates/isolates workflows with the same name
 	WorkflowBPMN []byte // WorkflowBPMN - byte array containing a valid BPMN XML workflow.
 }

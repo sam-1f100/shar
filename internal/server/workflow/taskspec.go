@@ -14,7 +14,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/subj"
 	"gitlab.com/shar-workflow/shar/common/task"
 	"gitlab.com/shar-workflow/shar/internal"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/services/natz"
@@ -127,7 +127,7 @@ func (to *TaskOperations) EnsureServiceConsumer(ctx context.Context, spec *model
 		MemoryStorage: to.natsService.StorageType == jetstream.MemoryStorage,
 	}
 
-	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, natsobject.WORKFLOW_STREAM, jxCfg); err != nil {
+	if _, err := to.natsService.Js.CreateOrUpdateConsumer(ctx, constants.WORKFLOW_STREAM, jxCfg); err != nil {
 		return "", "", fmt.Errorf("add service task consumer: %w", err)
 	}
 	return durableName, filterSubject, nil
@@ -139,7 +139,7 @@ func serviceTaskConsumerNameFrom(ns string, uid string) string {
 
 // PauseServiceTask pause the svc task identified by uid
 func (s *TaskOperations) PauseServiceTask(ctx context.Context, uid string) error {
-	st, err := s.natsService.Js.Stream(ctx, natsobject.WORKFLOW_STREAM)
+	st, err := s.natsService.Js.Stream(ctx, constants.WORKFLOW_STREAM)
 	if err != nil {
 		return fmt.Errorf("failed to get stream for pause svc task: %w", err)
 	}
@@ -157,7 +157,7 @@ func (s *TaskOperations) PauseServiceTask(ctx context.Context, uid string) error
 
 // ResumeServiceTask pause the svc task identified by uid
 func (s *TaskOperations) ResumeServiceTask(ctx context.Context, uid string) error {
-	st, err := s.natsService.Js.Stream(ctx, natsobject.WORKFLOW_STREAM)
+	st, err := s.natsService.Js.Stream(ctx, constants.WORKFLOW_STREAM)
 	if err != nil {
 		return fmt.Errorf("failed to get stream for resume svc task: %w", err)
 	}
@@ -247,6 +247,7 @@ func (s *Operations) GetTaskSpecUsageByName(ctx context.Context, name string) (*
 	if err != nil {
 		return nil, fmt.Errorf("get task spec versions: %w", err)
 	}
+	//TODO is this even right??? I thought these keys were the ksuid wf ids
 	wfKeys, err := nsKVs.Wf.Keys(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("task spec usage by name get workflow version keys: %w", err)
@@ -255,6 +256,7 @@ func (s *Operations) GetTaskSpecUsageByName(ctx context.Context, name string) (*
 	rptPr := make(map[string]struct{})
 	for _, vk := range wfKeys {
 		wf := &model.Workflow{}
+		//TODO but WfVersion is keyed by wf name???
 		err := common.LoadObj(ctx, nsKVs.WfVersion, vk, wf)
 		if err != nil {
 			return nil, fmt.Errorf("task spec usage by name get workflow")
@@ -303,6 +305,7 @@ func (s *Operations) GetExecutableWorkflowIds(ctx context.Context) ([]string, er
 		return nil, fmt.Errorf("GetExecutableWorkflowIds - failed getting KVs for ns %s: %w", ns, err)
 	}
 
+	//TODO refactor to use .ListKeysFiltered() so that we can filter by partition suffix
 	verKeys, err := nsKVs.WfVersion.Keys(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get workflow version keys: %w", err)

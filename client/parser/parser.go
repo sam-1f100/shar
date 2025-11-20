@@ -16,6 +16,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/element"
 	"gitlab.com/shar-workflow/shar/common/expression"
 	"gitlab.com/shar-workflow/shar/common/linter"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
 	"golang.org/x/exp/slices"
@@ -796,7 +797,7 @@ func parseFlowInOut(doc *xmlquery.Node, i *xmlquery.Node, el *model.Element) err
 	targets := &model.Targets{DefaultTarget: int64(-1)}
 	var def string
 	if i.Data == "exclusiveGateway" {
-		def = i.SelectAttr("default")
+		def = i.SelectAttr(constants.DEFAULT)
 	}
 	c2, err := selectElements(i, "bpmn:outgoing")
 	if err != nil {

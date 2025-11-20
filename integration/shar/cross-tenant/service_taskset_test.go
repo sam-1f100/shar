@@ -13,7 +13,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/client/taskutil"
 	"gitlab.com/shar-workflow/shar/common/watch"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
@@ -61,7 +61,7 @@ func TestServiceTaskSet(t *testing.T) {
 	require.NoError(t, err)
 	err = cl.Listen(ctx)
 	require.NoError(t, err)
-	cx, err := js.Consumer(ctx, natsobject.WORKFLOW_STREAM, "ServiceTaskSet_GLOBAL_NS_AServiceTaskSet")
+	cx, err := js.Consumer(ctx, constants.WORKFLOW_STREAM, "ServiceTaskSet_GLOBAL_NS_AServiceTaskSet")
 	require.NoError(t, err)
 	cxi, err := cx.Info(ctx)
 	require.NoError(t, err)

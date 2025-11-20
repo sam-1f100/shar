@@ -20,7 +20,7 @@ import (
 	"gitlab.com/shar-workflow/shar/cli/flag"
 	"gitlab.com/shar-workflow/shar/cli/output"
 	"gitlab.com/shar-workflow/shar/common"
-	"gitlab.com/shar-workflow/shar/internal/common/natsobject"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/model"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -91,7 +91,7 @@ func run(cmd *cobra.Command, args []string) error {
 
 		messageSpec := common.MessageSpec{
 			MessageDescription: "shar WorkflowState message stream",
-			FilterSubject:      fmt.Sprintf("%s.%s.State.>", natsobject.WORKFLOW_STREAM, flag.Value.Namespace),
+			FilterSubject:      fmt.Sprintf("%s.%s.State.>", constants.WORKFLOW_STREAM, flag.Value.Namespace),
 			MaxConcurrency:     1,
 
 			ConsumerCfgOptions: []common.ConsumerCfgOption{common.ListenFromPriorTime(flag.Value.Ago)},
