@@ -463,12 +463,16 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 func (c *Operations) rollBackLaunch(ctx context.Context, e *model.Execution) {
 	log := logx.FromContext(ctx)
 	log.Info("rolling back workflow launch")
+	partition := e.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
 	err := c.PublishWorkflowState(ctx, messages.WorkflowExecutionAbort, &model.WorkflowState{
 		//Id:           []string{e.WorkflowInstanceId},
 		Id:           []string{e.ExecutionId},
 		ExecutionId:  e.ExecutionId,
 		WorkflowName: e.WorkflowName,
-		Partition:    e.Partition,
+		Partition:    partition,
 		WorkflowId:   e.WorkflowId,
 		State:        model.CancellationState_terminated,
 	})
