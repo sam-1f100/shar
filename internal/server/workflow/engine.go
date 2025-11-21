@@ -483,7 +483,11 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		}
 		msgState := common.CopyWorkflowState(newState)
 		msgState.Condition = &wf.Messages[ix].Execute //this is the correlation key
-		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+pi.Partition+"_"+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
+		partition := pi.Partition
+		if partition == "" {
+			partition = constants.DEFAULT
+		}
+		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+partition+"_"+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start message job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.CallActivity:

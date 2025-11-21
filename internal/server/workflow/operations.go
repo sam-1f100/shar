@@ -1244,7 +1244,11 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 		return nil, fmt.Errorf("get workflow: %w", err)
 	}
 	pi.WorkflowName = wf.Name
-	pi.Partition = wf.Partition
+	partition := wf.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	pi.Partition = partition
 	pi.WorkflowId = workflowId
 	pi.Headers = headers
 	err = common.SaveObj(ctx, nsKVs.WfProcessInstance, pi.ProcessInstanceId, pi)

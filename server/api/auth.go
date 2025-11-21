@@ -10,6 +10,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	"gitlab.com/shar-workflow/shar/common/header"
 	"gitlab.com/shar-workflow/shar/internal/common"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/model"
 	errors2 "gitlab.com/shar-workflow/shar/server/errors"
@@ -97,7 +98,11 @@ func (a *sharAuth) authFromExecutionID(ctx context.Context, executionID string) 
 	if err != nil {
 		return ctx, nil, fmt.Errorf("get execution for authorization: %w", err)
 	}
-	ctx, auth := a.authorize(ctx, execution.WorkflowName)
+	partition := execution.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	ctx, auth := a.authorize(ctx, common.JoinWithDot([]string{partition, execution.WorkflowName}))
 	if auth != nil {
 		return ctx, nil, fmt.Errorf("authorize: %w", &errors2.ErrWorkflowFatal{Err: auth})
 	}
@@ -109,7 +114,11 @@ func (a *sharAuth) authFromProcessInstanceID(ctx context.Context, instanceID str
 	if err != nil {
 		return ctx, nil, fmt.Errorf("get workflow instance for authorization: %w", err)
 	}
-	ctx, auth := a.authorize(ctx, pi.WorkflowName)
+	partition := pi.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	ctx, auth := a.authorize(ctx, common.JoinWithDot([]string{partition, pi.WorkflowName}))
 	if auth != nil {
 		return ctx, nil, fmt.Errorf("authorize: %w", &errors2.ErrWorkflowFatal{Err: auth})
 	}
