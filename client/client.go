@@ -566,8 +566,11 @@ func (c *Client) listen(ctx context.Context) error {
 	}
 
 	msgFnLocator := func(job *model.WorkflowState) (*task2.FnDef, error) {
-		partitionAndWfName := strings.Split(job.WorkflowName, ".")
-		messageIdentifier := comm.MessageIdentifier(partitionAndWfName[0], partitionAndWfName[1], *job.Execute)
+		partition := job.Partition
+		if partition == "" {
+			partition = constants.DEFAULT
+		}
+		messageIdentifier := comm.MessageIdentifier(partition, job.WorkflowName, *job.Execute)
 		sendFn, ok := c.MsgSender[messageIdentifier]
 		if !ok {
 			return nil, fmt.Errorf("msg send task '%s' not found", messageIdentifier)

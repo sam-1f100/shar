@@ -261,6 +261,7 @@ func (wfo *WorkflowOperations) storeWorkflow(ctx context.Context, partition stri
 					},
 					Vars:         []byte{},
 					WorkflowName: wf.Name,
+					Partition:    wf.Partition,
 					ProcessId:    pr.Id,
 				}
 				if err := publishWorkflowState(ctx, wfo.natsService.Publisher, subj.NS(messages.WorkflowTimedExecute, ns), timer); err != nil {

@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/shar-workflow/shar/client/task"
-	"gitlab.com/shar-workflow/shar/common/watch"
-	"gitlab.com/shar-workflow/shar/internal/common/constants"
-	support "gitlab.com/shar-workflow/shar/internal/integration-support"
-
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/shar-workflow/shar/client"
+	"gitlab.com/shar-workflow/shar/client/task"
+	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
+	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
 
@@ -259,7 +259,7 @@ func (mse *messageStartEventWorkflowEventHandler) processEnd(state *model.Workfl
 	customerId, err := vars.GetInt64("customerID")
 	require.NoError(mse.t, err)
 
-	partitionedWfNameOutVars[state.WorkflowName] = customerId
+	partitionedWfNameOutVars[common.JoinWithDot([]string{state.Partition, state.WorkflowName})] = customerId
 
 	if len(partitionedWfNameOutVars) == 2 {
 		wfNameDefaultPartition := fmt.Sprintf("%s.%s", constants.DEFAULT, workflowName)

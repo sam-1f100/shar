@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
@@ -59,8 +60,8 @@ func TestPartitionedWorkflowsEvolveIndependently(t *testing.T) {
 		processVar, err := vars.GetInt64("processVar")
 		require.NoError(t, err)
 
-		//wf name is partitioned
-		completedWfNameProcessVars[state.WorkflowName] = processVar
+		//key needs to be partitioned wf name
+		completedWfNameProcessVars[common.JoinWithDot([]string{state.Partition, state.WorkflowName})] = processVar
 
 		if len(completedWfNameProcessVars) == 2 {
 			defaultPartitionTestWorkflow := fmt.Sprintf("%s.%s", constants.DEFAULT, workflowName)
@@ -134,7 +135,7 @@ func TestPartitionedSubWorkflow(t *testing.T) {
 		x, err := vars.GetInt64("subOutVar")
 		require.NoError(d.t, err)
 
-		wfNameSubProcessOutVars[state.WorkflowName] = x
+		wfNameSubProcessOutVars[common.JoinWithDot([]string{state.Partition, state.WorkflowName})] = x
 
 		if len(wfNameSubProcessOutVars) == 2 {
 			defaultPartitionChildWfName := fmt.Sprintf("%s.%s", constants.DEFAULT, childWorkflowName)

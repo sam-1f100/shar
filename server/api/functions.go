@@ -331,8 +331,12 @@ func (s *Endpoints) listExecution(ctx context.Context, req *model.ListExecutionR
 }
 
 func (s *Endpoints) handleWorkflowFatalError(ctx context.Context, req *model.HandleWorkflowFatalErrorRequest) (*model.HandleWorkflowFatalErrorResponse, error) {
-	//auth against the wf name
-	ctx, err := s.auth.authorize(ctx, req.WorkflowState.WorkflowName)
+	partition := req.WorkflowState.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	//auth against the partitioned wf name
+	ctx, err := s.auth.authorize(ctx, common2.JoinWithDot([]string{partition, req.WorkflowState.WorkflowName}))
 	if err != nil {
 		return nil, fmt.Errorf("authorize %v: %w", ctx.Value(ctxkey.APIFunc), err)
 	}

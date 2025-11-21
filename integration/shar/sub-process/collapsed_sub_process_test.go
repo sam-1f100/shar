@@ -12,6 +12,7 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
@@ -119,7 +120,7 @@ func (d *testColSimpleHandlerDef) processEnd(state *model.WorkflowState, vars mo
 	outputVarVal, err := vars.GetInt64("outputVariable")
 	require.NoError(d.t, err)
 
-	partitionedWfNameOutVars[state.WorkflowName] = outputVarVal
+	partitionedWfNameOutVars[common.JoinWithDot([]string{state.Partition, state.WorkflowName})] = outputVarVal
 
 	if len(partitionedWfNameOutVars) == 2 {
 		defaultPartitionWfName := fmt.Sprintf("%s.%s", constants.DEFAULT, workflowName)

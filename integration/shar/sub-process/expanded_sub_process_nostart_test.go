@@ -9,6 +9,7 @@ import (
 	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
@@ -122,7 +123,7 @@ func (d *testSimpleNoStartElementHandlerDef) processEnd(state *model.WorkflowSta
 	outputVarVal, err := vars.GetInt64("outputVariable")
 	require.NoError(d.t, err)
 
-	wfNameToOutputVars[state.WorkflowName] = outputVarVal
+	wfNameToOutputVars[common.JoinWithDot([]string{state.Partition, state.WorkflowName})] = outputVarVal
 
 	if len(wfNameToOutputVars) == 2 {
 		defaultWfName := fmt.Sprintf("%s.%s", constants.DEFAULT, wfName)

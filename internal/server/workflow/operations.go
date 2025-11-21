@@ -232,7 +232,8 @@ func (c *Operations) LaunchWithParent(ctx context.Context, partition string, pro
 	if parentpiID == "" {
 		e, err := c.createExecution(ctx, &model.Execution{
 			WorkflowId:   wfVersionID,
-			WorkflowName: partitionedWorkflowName,
+			WorkflowName: wf.Name,
+			Partition:    partition,
 		})
 
 		if err != nil {
@@ -271,7 +272,8 @@ func (c *Operations) LaunchWithParent(ctx context.Context, partition string, pro
 		wiState := &model.WorkflowState{
 			ExecutionId:  executionId,
 			WorkflowId:   wfVersionID,
-			WorkflowName: partitionedWorkflowName,
+			WorkflowName: wf.Name,
+			Partition:    partition,
 			Vars:         vrs,
 			Id:           []string{executionId},
 		}
@@ -314,7 +316,7 @@ func (c *Operations) LaunchWithParent(ctx context.Context, partition string, pro
 		if pr.SubProcess != (subProcessWorkflowID != "") {
 			continue
 		}
-		err2 := c.launchProcess(ctx, ID, pr.Id, pr, partitionedWorkflowName, wfVersionID, executionId, vrs, parentpiID, parentElID, headers, nil)
+		err2 := c.launchProcess(ctx, ID, pr.Id, pr, partition, wf.Name, wfVersionID, executionId, vrs, parentpiID, parentElID, headers, nil)
 		if err2 != nil {
 			return "", "", err2
 		}
@@ -323,7 +325,7 @@ func (c *Operations) LaunchWithParent(ctx context.Context, partition string, pro
 	return executionId, wfVersionID, nil
 }
 
-func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, prId string, pr *model.Process, partitionedWorkflowName string, wfID string, executionId string, vrs []byte, parentpiID string, parentElID string, headers []byte, startPoints []*model.Element) error {
+func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, prId string, pr *model.Process, partition string, workflowName string, wfID string, executionId string, vrs []byte, parentpiID string, parentElID string, headers []byte, startPoints []*model.Element) error {
 	ctx, sp := c.tr.Start(ctx, "launchProcess")
 	ns := subj.GetNS(ctx)
 	defer func() {
@@ -391,7 +393,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 
 	if len(startPoints) > 0 {
 
-		pi, err := c.createProcessInstance(ctx, executionId, parentpiID, parentElID, pr.Id, partitionedWorkflowName, wfID, headers)
+		pi, err := c.createProcessInstance(ctx, executionId, parentpiID, parentElID, pr.Id, wfID, headers)
 		if err != nil {
 			reterr = fmt.Errorf("launch failed to create new process instance: %w", err)
 			return reterr
@@ -411,7 +413,8 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 				ExecutionId:       executionId,
 				Id:                trackingID,
 				Vars:              vrs,
-				WorkflowName:      partitionedWorkflowName,
+				Partition:         partition,
+				WorkflowName:      workflowName,
 				ProcessId:         prId,
 				ProcessInstanceId: pi.ProcessInstanceId,
 			}
@@ -448,7 +451,7 @@ func (c *Operations) launchProcess(ctx context.Context, ID common.TrackingID, pr
 			reterr = engineErr(ctx, "initial traversal", err,
 				slog.String(keys.ParentInstanceElementID, parentElID),
 				slog.String(keys.ParentProcessInstanceID, parentpiID),
-				slog.String(keys.WorkflowName, partitionedWorkflowName),
+				slog.String(keys.WorkflowName, workflowName),
 				slog.String(keys.WorkflowID, wfID),
 			)
 			return reterr
@@ -465,6 +468,7 @@ func (c *Operations) rollBackLaunch(ctx context.Context, e *model.Execution) {
 		Id:           []string{e.ExecutionId},
 		ExecutionId:  e.ExecutionId,
 		WorkflowName: e.WorkflowName,
+		Partition:    e.Partition,
 		WorkflowId:   e.WorkflowId,
 		State:        model.CancellationState_terminated,
 	})
@@ -1218,7 +1222,7 @@ func (s *Operations) OwnerName(ctx context.Context, id string) (string, error) {
 }
 
 // createProcessInstance creates a new instance of a process and attaches it to the workflow instance.
-func (s *Operations) createProcessInstance(ctx context.Context, executionId string, parentProcessID string, parentElementID string, processId string, partitionedWorkflowName string, workflowId string, headers []byte) (*model.ProcessInstance, error) {
+func (s *Operations) createProcessInstance(ctx context.Context, executionId string, parentProcessID string, parentElementID string, processId string, workflowId string, headers []byte) (*model.ProcessInstance, error) {
 	id := ksuid.New().String()
 	pi := &model.ProcessInstance{
 		ProcessInstanceId: id,
@@ -1235,11 +1239,12 @@ func (s *Operations) createProcessInstance(ctx context.Context, executionId stri
 		return nil, fmt.Errorf("get KVs for ns %s: %w", ns, err)
 	}
 
-	//wf, err := s.GetWorkflow(ctx, workflowID)
+	wf, err := s.workflowOperations.GetWorkflow(ctx, workflowId)
 	if err != nil {
 		return nil, fmt.Errorf("get workflow: %w", err)
 	}
-	pi.WorkflowName = partitionedWorkflowName
+	pi.WorkflowName = wf.Name
+	pi.Partition = wf.Partition
 	pi.WorkflowId = workflowId
 	pi.Headers = headers
 	err = common.SaveObj(ctx, nsKVs.WfProcessInstance, pi.ProcessInstanceId, pi)
@@ -1763,7 +1768,7 @@ func (c *Operations) runProcessErrorHandler(ctx context.Context, state *model.Wo
 		return fmt.Errorf("get process instance: %w", err)
 	}
 
-	if err := c.launchProcess(ctx, common.TrackingID(state.Id).Pop().Pop(), errHandler.processId, process, wf.Name, errHandler.workflowId, oldPi.ExecutionId, state.Vars, "", "", oldPi.Headers, []*model.Element{elem}); err != nil {
+	if err := c.launchProcess(ctx, common.TrackingID(state.Id).Pop().Pop(), errHandler.processId, process, wf.Partition, wf.Name, errHandler.workflowId, oldPi.ExecutionId, state.Vars, "", "", oldPi.Headers, []*model.Element{elem}); err != nil {
 		return fmt.Errorf("launch process: %w", err)
 	}
 	return nil
@@ -1780,6 +1785,7 @@ func (c *Operations) runElementErrorHandler(ctx context.Context, errHandler *err
 	newState.ProcessId = errHandler.processId
 	newState.ElementType = elem.Type
 	newState.WorkflowName = wf.Name
+	newState.Partition = wf.Partition
 	newState.ElementName = elem.Name
 	newState.Error = wfErr
 	newState.State = model.CancellationState_errored
@@ -1950,9 +1956,13 @@ func (s *Operations) PersistFatalError(ctx context.Context, fatalError *model.Fa
 	if err != nil {
 		return false, fmt.Errorf("persistFatalError get KVs for ns %s: %w", ns, err)
 	}
-	//this is prefixed with partition.
-	workFlowName := fatalError.WorkflowState.WorkflowName
-	k := fatalErrorKey(workFlowName, fatalError.WorkflowState.WorkflowId, fatalError.WorkflowState.ExecutionId, fatalError.WorkflowState.ProcessInstanceId, fatalError.WorkflowState.ElementId)
+	//this needs to be prefixed with partition.
+	partition := fatalError.WorkflowState.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	partitionedWorkFlowName := common2.JoinWithDot([]string{partition, fatalError.WorkflowState.WorkflowName})
+	k := fatalErrorKey(partitionedWorkFlowName, fatalError.WorkflowState.WorkflowId, fatalError.WorkflowState.ExecutionId, fatalError.WorkflowState.ProcessInstanceId, fatalError.WorkflowState.ElementId)
 	if err := common.SaveObj(ctx, nsKVs.WfFatalError, k, fatalError); err != nil {
 		return false, fmt.Errorf("save fatal error: %w", err)
 	}
@@ -2005,7 +2015,12 @@ func (s *Operations) DeleteFatalError(ctx context.Context, state *model.Workflow
 		return fmt.Errorf("get kvs for delete fatal error: %w", err)
 	}
 
-	err = common.Delete(ctx, kvsFor.WfFatalError, fatalErrorKey(state.WorkflowName, state.WorkflowId, state.ExecutionId, state.ProcessInstanceId, state.ElementId))
+	partition := state.Partition
+	if partition == "" {
+		partition = constants.DEFAULT
+	}
+	partitionedWorkflowName := common2.JoinWithDot([]string{partition, state.WorkflowName})
+	err = common.Delete(ctx, kvsFor.WfFatalError, fatalErrorKey(partitionedWorkflowName, state.WorkflowId, state.ExecutionId, state.ProcessInstanceId, state.ElementId))
 	if err != nil {
 		return fmt.Errorf("delete fatal error: %w", err)
 	}

@@ -483,7 +483,7 @@ func (c *Engine) activityStartProcessor(ctx context.Context, newActivityID strin
 		}
 		msgState := common.CopyWorkflowState(newState)
 		msgState.Condition = &wf.Messages[ix].Execute //this is the correlation key
-		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+strings.Replace(pi.WorkflowName, ".", "_", 1)+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
+		if err := c.operations.startJob(ctx, messages.WorkflowJobSendMessageExecute+"."+pi.Partition+"_"+pi.WorkflowName+"_"+el.Execute, newState, el, traversal.Vars); err != nil {
 			return engineErr(ctx, "start message job", err, apErrFields(pi.ProcessInstanceId, pi.WorkflowId, el.Id, el.Name, el.Type, workflow.Name)...)
 		}
 	case element.CallActivity:
@@ -821,16 +821,21 @@ func (c *Engine) timedExecuteProcessor(ctx context.Context, state *model.Workflo
 
 	if isTimer {
 		if shouldFire {
+			partition := state.Partition
+			if partition == "" {
+				partition = constants.DEFAULT
+			}
 			exec, err := c.operations.createExecution(ctx, &model.Execution{
 				WorkflowId:   state.WorkflowId,
 				WorkflowName: state.WorkflowName,
+				Partition:    partition,
 			})
 			if err != nil {
 				log.Error("creating execution instance", "error", err)
 				return false, 0, fmt.Errorf("creating timed workflow instance: %w", err)
 			}
 
-			pi, err := c.operations.createProcessInstance(ctx, exec.ExecutionId, "", "", state.ProcessId, wf.Name, state.WorkflowId, wf.AutoLaunchHeaders)
+			pi, err := c.operations.createProcessInstance(ctx, exec.ExecutionId, "", "", state.ProcessId, state.WorkflowId, wf.AutoLaunchHeaders)
 			if err != nil {
 				log.Error("creating timed process instance", "error", err)
 				return false, 0, fmt.Errorf("creating timed workflow instance: %w", err)

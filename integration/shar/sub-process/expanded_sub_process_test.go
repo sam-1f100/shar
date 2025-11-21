@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
+	"gitlab.com/shar-workflow/shar/internal/common"
 	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 
@@ -116,7 +117,7 @@ func (d *testSimpleHandlerDef) processEnd(state *model.WorkflowState, vars model
 	endVarVal, err := vars.GetInt64("outputVariable")
 	require.NoError(d.t, err)
 
-	partitionedWfNameEndVars[state.WorkflowName] = endVarVal
+	partitionedWfNameEndVars[common.JoinWithDot([]string{state.Partition, state.WorkflowName})] = endVarVal
 
 	if len(partitionedWfNameEndVars) == 2 {
 		defaultWfName := fmt.Sprintf("%s.%s", constants.DEFAULT, wfNAme)

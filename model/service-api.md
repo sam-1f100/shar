@@ -501,6 +501,7 @@
 | previousActivity | string | PreviousActivity - the ID of the last activity |   |
 | previousElement | string | PreviousElement - the ID of the last element. |   |
 | isCompensable | bool | IsCompensable - Can this state's activity be compensated |   |
+| partition | string | Partition - the partition this particular workflow belongs to |   |
 ### WorkflowTimer
 
 | name | type | description | validation |

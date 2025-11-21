@@ -361,6 +361,7 @@ message WorkflowState {
   string previousActivity = 26; // PreviousActivity - the ID of the last activity
   string previousElement = 27; // PreviousElement - the ID of the last element.
   bool isCompensable = 28; // IsCompensable - Can this state's activity be compensated
+  string partition = 29; // Partition - the partition this particular workflow belongs to
 }
 
 message Compensation {
@@ -452,6 +453,7 @@ message Execution {
   string workflowName = 5; // WorkflowName - name of this workflow to avoid lookups.
   repeated string processInstanceId = 6; // ProcessInstanceId - process instances belonging to this execution.
   repeated string completedProcessInstanceId = 7; // CompletedProcessInstanceId - completed process instances belonging to this execution.
+  string partition = 8; // Partition - the partition of the the workflow this execution is for
 }
 
 message ProcessInstance {
@@ -464,6 +466,7 @@ message ProcessInstance {
   string processId = 7; // ProcessId - id of this process to avoid lookups.
   map<string,bool> gatewayComplete = 8; // GatewayComplete - completed gateway instances register
   bytes headers = 9;
+  string partition = 10; // Partition - the partition the workflow this process instance belongs to
 }
 
 // MessageInstance represents a workflow message.

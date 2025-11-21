@@ -131,6 +131,11 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 
 		originalElement := els[planStep.WorkflowState.ElementId]
 		el := els[*originalElement.CompensateWith]
+
+		partition := state.Partition
+		if partition == "" {
+			partition = constants.DEFAULT
+		}
 		compensationJob := &model.WorkflowState{
 			WorkflowId:        planStep.WorkflowState.WorkflowId,
 			ElementId:         el.Id,
@@ -143,6 +148,7 @@ func (s *Engine) processProcessCompensate(ctx context.Context) error {
 			UnixTimeNano:      time.Now().UnixNano(),
 			Vars:              state.Vars,
 			WorkflowName:      state.WorkflowName,
+			Partition:         partition,
 			ProcessId:         state.ProcessId,
 			ProcessInstanceId: state.ProcessInstanceId,
 			Compensation: &model.Compensation{

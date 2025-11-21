@@ -3191,6 +3191,7 @@ type WorkflowState struct {
 	PreviousActivity      string                           `protobuf:"bytes,26,opt,name=previousActivity,proto3" json:"previousActivity,omitempty"`                                                                                     // PreviousActivity - the ID of the last activity
 	PreviousElement       string                           `protobuf:"bytes,27,opt,name=previousElement,proto3" json:"previousElement,omitempty"`                                                                                       // PreviousElement - the ID of the last element.
 	IsCompensable         bool                             `protobuf:"varint,28,opt,name=isCompensable,proto3" json:"isCompensable,omitempty"`                                                                                          // IsCompensable - Can this state's activity be compensated
+	Partition             string                           `protobuf:"bytes,29,opt,name=partition,proto3" json:"partition,omitempty"`                                                                                                   // Partition - the partition this particular workflow belongs to
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -3405,6 +3406,13 @@ func (x *WorkflowState) GetIsCompensable() bool {
 		return x.IsCompensable
 	}
 	return false
+}
+
+func (x *WorkflowState) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 type Compensation struct {
@@ -4005,6 +4013,7 @@ type Execution struct {
 	WorkflowName               string                 `protobuf:"bytes,5,opt,name=workflowName,proto3" json:"workflowName,omitempty"`                             // WorkflowName - name of this workflow to avoid lookups.
 	ProcessInstanceId          []string               `protobuf:"bytes,6,rep,name=processInstanceId,proto3" json:"processInstanceId,omitempty"`                   // ProcessInstanceId - process instances belonging to this execution.
 	CompletedProcessInstanceId []string               `protobuf:"bytes,7,rep,name=completedProcessInstanceId,proto3" json:"completedProcessInstanceId,omitempty"` // CompletedProcessInstanceId - completed process instances belonging to this execution.
+	Partition                  string                 `protobuf:"bytes,8,opt,name=partition,proto3" json:"partition,omitempty"`                                   // Partition - the partition of the the workflow this execution is for
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -4074,6 +4083,13 @@ func (x *Execution) GetCompletedProcessInstanceId() []string {
 	return nil
 }
 
+func (x *Execution) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
+}
+
 type ProcessInstance struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	ProcessInstanceId string                 `protobuf:"bytes,1,opt,name=processInstanceId,proto3" json:"processInstanceId,omitempty"`                                                                        // ProcessInstanceId - the unique ID for the process instance.
@@ -4085,6 +4101,7 @@ type ProcessInstance struct {
 	ProcessId         string                 `protobuf:"bytes,7,opt,name=processId,proto3" json:"processId,omitempty"`                                                                                        // ProcessId - id of this process to avoid lookups.
 	GatewayComplete   map[string]bool        `protobuf:"bytes,8,rep,name=gatewayComplete,proto3" json:"gatewayComplete,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // GatewayComplete - completed gateway instances register
 	Headers           []byte                 `protobuf:"bytes,9,opt,name=headers,proto3" json:"headers,omitempty"`
+	Partition         string                 `protobuf:"bytes,10,opt,name=partition,proto3" json:"partition,omitempty"` // Partition - the partition the workflow this process instance belongs to
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -4180,6 +4197,13 @@ func (x *ProcessInstance) GetHeaders() []byte {
 		return x.Headers
 	}
 	return nil
+}
+
+func (x *ProcessInstance) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
 }
 
 // MessageInstance represents a workflow message.
@@ -10460,7 +10484,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"U\n" +
 	"\aTargets\x12$\n" +
 	"\x06target\x18\x01 \x03(\v2\f.shar.TargetR\x06target\x12$\n" +
-	"\rdefaultTarget\x18\x02 \x01(\x03R\rdefaultTarget\"\xfe\t\n" +
+	"\rdefaultTarget\x18\x02 \x01(\x03R\rdefaultTarget\"\x9c\n" +
+	"\n" +
 	"\rWorkflowState\x12\x1e\n" +
 	"\n" +
 	"workflowId\x18\x01 \x01(\tR\n" +
@@ -10490,7 +10515,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\velementName\x18\x19 \x01(\tR\velementName\x12*\n" +
 	"\x10previousActivity\x18\x1a \x01(\tR\x10previousActivity\x12(\n" +
 	"\x0fpreviousElement\x18\x1b \x01(\tR\x0fpreviousElement\x12$\n" +
-	"\risCompensable\x18\x1c \x01(\bR\risCompensable\x1ad\n" +
+	"\risCompensable\x18\x1c \x01(\bR\risCompensable\x12\x1c\n" +
+	"\tpartition\x18\x1d \x01(\tR\tpartition\x1ad\n" +
 	"\x1aTraversedGatewayPathsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
 	"\x05value\x18\x02 \x01(\v2\x1a.shar.TraversedGatewayPathR\x05value:\x028\x01\x1a[\n" +
@@ -10556,7 +10582,7 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"dropEvents\"C\n" +
 	"\rWorkflowTimer\x12\x1c\n" +
 	"\tlastFired\x18\x01 \x01(\x03R\tlastFired\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"\xdf\x01\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\xfd\x01\n" +
 	"\tExecution\x12 \n" +
 	"\vexecutionId\x18\x01 \x01(\tR\vexecutionId\x12\x1e\n" +
 	"\n" +
@@ -10564,7 +10590,8 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"workflowId\x12\"\n" +
 	"\fworkflowName\x18\x05 \x01(\tR\fworkflowName\x12,\n" +
 	"\x11processInstanceId\x18\x06 \x03(\tR\x11processInstanceId\x12>\n" +
-	"\x1acompletedProcessInstanceId\x18\a \x03(\tR\x1acompletedProcessInstanceId\"\xfd\x03\n" +
+	"\x1acompletedProcessInstanceId\x18\a \x03(\tR\x1acompletedProcessInstanceId\x12\x1c\n" +
+	"\tpartition\x18\b \x01(\tR\tpartition\"\x9b\x04\n" +
 	"\x0fProcessInstance\x12,\n" +
 	"\x11processInstanceId\x18\x01 \x01(\tR\x11processInstanceId\x12 \n" +
 	"\vexecutionId\x18\x02 \x01(\tR\vexecutionId\x12-\n" +
@@ -10576,7 +10603,9 @@ const file_shar_workflow_models_proto_rawDesc = "" +
 	"\fworkflowName\x18\x06 \x01(\tR\fworkflowName\x12\x1c\n" +
 	"\tprocessId\x18\a \x01(\tR\tprocessId\x12T\n" +
 	"\x0fgatewayComplete\x18\b \x03(\v2*.shar.ProcessInstance.GatewayCompleteEntryR\x0fgatewayComplete\x12\x18\n" +
-	"\aheaders\x18\t \x01(\fR\aheaders\x1aB\n" +
+	"\aheaders\x18\t \x01(\fR\aheaders\x12\x1c\n" +
+	"\tpartition\x18\n" +
+	" \x01(\tR\tpartition\x1aB\n" +
 	"\x14GatewayCompleteEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value:\x028\x01B\x12\n" +
