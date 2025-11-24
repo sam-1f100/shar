@@ -105,7 +105,6 @@ tag_stage:
     - git config --global user.email "${authEmail}"
     - git config --global user.name "${authName}"
     - echo Build number is v${VER}.${CI_VERSION}
-    - !reference [.inject_version, script]
     - git add common/version/version.go
     - git push -f -o ci.skip
     - git commit --amend --no-edit
