@@ -53,8 +53,6 @@ include:
   - template: Security/SAST.gitlab-ci.yml
   - template: Security/Dependency-Scanning.gitlab-ci.yml
   - template: Jobs/Container-Scanning.gitlab-ci.yml
-version:
-
 build_stage:
   image: registry.gitlab.com/shar-workflow/build-go/build-go:1.0.22
   stage: build
