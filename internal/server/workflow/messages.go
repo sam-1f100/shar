@@ -42,6 +42,10 @@ func (s *Engine) processMessage(ctx context.Context, _ *slog.Logger, msg jetstre
 		return false, fmt.Errorf("unmarshal message proto: %w", err)
 	}
 
+	if instance.Partition == "" {
+		instance.Partition = constants.DEFAULT
+	}
+
 	sender := &model.Sender{Vars: instance.Vars, CorrelationKey: instance.CorrelationKey}
 	exchange := &model.Exchange{Sender: sender}
 

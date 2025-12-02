@@ -147,7 +147,9 @@ func (s *Endpoints) listExecutableProcesses(ctx context.Context, req *model.List
 
 func (s *Endpoints) sendMessage(ctx context.Context, req *model.SendMessageRequest) (*model.SendMessageResponse, error) {
 	//TODO: how do we auth this?
-
+	if req.Partition == "" {
+		req.Partition = constants.DEFAULT
+	}
 	messageName := req.Name
 	if req.CorrelationKey == "" {
 		if processId, err := s.operations.GetProcessIdFor(ctx, fmt.Sprintf("%s.%s", req.Partition, messageName)); err != nil {
