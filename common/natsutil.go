@@ -324,20 +324,34 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 				}
 
 				ctx, err := header.FromMsgHeaderToCtx(ctx, m.Headers())
+				if err != nil {
+					log.Error("header values to context", slog.Any("error", &errors2.ErrWorkflowFatal{Err: err}))
+					if err := m.Nak(); err != nil {
+						log.Error("nak on error", "error", err)
+					}
+				}
 				sharNamespaceHeader := m.Headers().Get(header.SharNamespace)
 				embargo := m.Headers().Get(internal.EmbargoNatsHeader)
-
-				if x := sharNamespaceHeader; x == "" {
-					log.Error("message without namespace", slog.Any("subject", m.Subject()))
-					if err := m.Ack(); err != nil {
+				md, err := m.Metadata()
+				if err != nil {
+					log.Error("get metadata from incoming process message", slog.Any("error", &errors2.ErrWorkflowFatal{Err: err}))
+					if err := m.Nak(); err != nil {
 						log.Error("processing failed to ack", "error", err)
 					}
 					continue
 				}
-				if err != nil {
-					log.Error("get header values from incoming process message", slog.Any("error", &errors2.ErrWorkflowFatal{Err: err}))
+
+				if x := sharNamespaceHeader; x == "" {
+					log.Error("message without namespace", msgErrAttrs(m, md)...)
 					if err := m.Ack(); err != nil {
-						log.Error("processing failed to ack", "error", err)
+						log.Error("processing failed to ack", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
+					}
+					continue
+				}
+				if err != nil {
+					log.Error("get header values from incoming process message", msgErrAttrs(m, md, slog.Any("error", &errors2.ErrWorkflowFatal{Err: err}))...)
+					if err := m.Ack(); err != nil {
+						log.Error("processing failed to ack", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 					}
 					continue
 				}
@@ -345,13 +359,13 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 				if embargo != "" && embargo != "0" {
 					e, err := strconv.Atoi(embargo)
 					if err != nil {
-						log.Error("bad embargo value", "error", err)
+						log.Error("bad embargo value", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 						continue
 					}
 					offset := time.Duration(int64(e) - time.Now().UnixNano())
 					if offset > 0 {
 						if err := m.NakWithDelay(offset); err != nil {
-							log.Warn("nak with delay")
+							log.Warn("nak with delay", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 						}
 						continue
 					}
@@ -366,18 +380,24 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 
 				executeCtx = subj.SetNS(executeCtx, sharNamespaceHeader)
 
+				var mwErr error
 				for _, i := range middleware {
-					var err error
-					if executeCtx, err = i(executeCtx, m); err != nil {
-						slog.Error("process middleware", "error", err, "subject", subject, "middleware", reflect.TypeOf(i).Name())
-						continue
+					if executeCtx, mwErr = i(executeCtx, m); mwErr != nil {
+						slog.Error("process middleware", msgErrAttrs(m, md, slog.String("error", mwErr.Error()), slog.String("subject", subject), slog.String("middleware", reflect.TypeOf(i).Name()))...)
+						break
 					}
+				}
+				if mwErr != nil {
+					if err := m.Nak(); err != nil {
+						slog.Error("middleware error processing: failed to nak", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
+					}
+					continue
 				}
 
 				ack, err := fn(executeCtx, executeLog, m)
 				if err != nil {
 					if errors2.IsWorkflowFatal(err) {
-						executeLog.Error("workflow fatal error occurred processing function", "error", err)
+						executeLog.Error("workflow fatal error occurred processing function", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 						var eWfF *errors2.ErrWorkflowFatal
 						errors.As(err, &eWfF)
 						if signalFatalErrFn != nil && eWfF.State != nil {
@@ -387,12 +407,12 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 					} else {
 						wfe := &workflow.Error{}
 						if !errors.As(err, wfe) {
-							executeLog.Error("processing error", "error", err, "name", traceName)
+							executeLog.Error("processing error", msgErrAttrs(m, md, slog.String("error", err.Error()), slog.String("name", traceName))...)
 
 							if processOpt.BackoffCalc != nil {
 								err := processOpt.BackoffCalc(executeCtx, m)
 								if err != nil {
-									slog.Error("backoff error", "error", err)
+									slog.Error("backoff error", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 								}
 								continue
 							}
@@ -401,11 +421,11 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 				}
 				if ack {
 					if err := m.Ack(); err != nil {
-						log.Error("processing failed to ack", "error", err)
+						log.Error("processing failed to ack", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 					}
 				} else {
 					if err := m.Nak(); err != nil {
-						log.Error("processing failed to nak", "error", err)
+						log.Error("processing failed to nak", msgErrAttrs(m, md, slog.String("error", err.Error()))...)
 					}
 				}
 			}
@@ -418,6 +438,16 @@ func Process(ctx context.Context, js jetstream.JetStream, streamName string, tra
 		}
 	}()
 	return nil
+}
+
+func msgErrAttrs(m jetstream.Msg, md *jetstream.MsgMetadata, attrs ...any) []any {
+	return []any{
+		slog.String("subj", m.Subject()),
+		slog.Any("streamSeq", md.Sequence.Stream),
+		slog.Any("consumerSeq", md.Sequence.Stream),
+		slog.String("consumer", md.Consumer),
+		slog.String("stream", md.Stream),
+	}
 }
 
 const jsErrCodeStreamWrongLastSequence = 10071
