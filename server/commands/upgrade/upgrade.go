@@ -113,7 +113,7 @@ func ensureNoSharInstances(ctx context.Context, js jetstream.JetStream) error {
 	}
 }
 
-func connectNats() (*natz.NatsConnConfiguration, jetstream.JetStream, error) {
+func connectNats() (*natz.NatsConnConfiguration, jetstream.JetStream, error) { //nolint:ireturn
 	cfg, err := config.GetEnvironment()
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to get config: %w", err)

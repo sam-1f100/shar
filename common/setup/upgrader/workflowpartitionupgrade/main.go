@@ -252,15 +252,24 @@ func workflowPartitionUpgrade(ctx context.Context, js jetstream.JetStream) error
 
 		//upgrade any shar runtime data
 		if strings.HasSuffix(bucketName, messages.KvMessages) {
-			migrateWorkflowMessages(ctx, js, bucketName)
+			err := migrateWorkflowMessages(ctx, js, bucketName)
+			if err != nil {
+				return fmt.Errorf("migrate workflow messages: %w", err)
+			}
 		}
 
 		if strings.HasSuffix(bucketName, messages.KvExecution) {
-			migrateExecutions(ctx, js, bucketName)
+			err := migrateExecutions(ctx, js, bucketName)
+			if err != nil {
+				return fmt.Errorf("migrate executions: %w", err)
+			}
 		}
 
 		if strings.HasSuffix(bucketName, messages.KvProcessInstance) {
-			migrateProcessInstances(ctx, js, bucketName)
+			err := migrateProcessInstances(ctx, js, bucketName)
+			if err != nil {
+				return fmt.Errorf("migrate process instances: %w", err)
+			}
 		}
 	}
 

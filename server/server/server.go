@@ -366,8 +366,8 @@ func (s *Server) startHeartbeat(ctx context.Context) error {
 	instanceKey := fmt.Sprintf("%s-%s", hostname, ksuid.New().String())
 	s.populateEntry(liveSharInstancesKV, ctx, instanceKey)
 
+	s.closeWg.Add(1)
 	go func() {
-		s.closeWg.Add(1)
 		defer s.closeWg.Done()
 		for {
 			select {

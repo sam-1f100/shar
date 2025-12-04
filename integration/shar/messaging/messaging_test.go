@@ -2,16 +2,12 @@ package messaging
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/nats-io/nats.go/jetstream"
 	"github.com/segmentio/ksuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,69 +19,6 @@ import (
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
 	"gitlab.com/shar-workflow/shar/model"
 )
-
-func TestKVSpike(t *testing.T) {
-	defaultPre := "default"
-
-	js, err := tst.GetJetstream()
-	require.NoError(t, err)
-
-	ctx := context.Background()
-	kv, err := js.CreateKeyValue(ctx, jetstream.KeyValueConfig{
-		Bucket:  "testBucket",
-		Storage: jetstream.MemoryStorage,
-	})
-	require.NoError(t, err)
-
-	kv.Put(ctx, "foo", []byte("foo"))
-	kv.Put(ctx, "bar", []byte("bar"))
-	kv.Put(ctx, "foobar", []byte("foobar"))
-	kv.Put(ctx, "skip", []byte("skipbar"))
-
-	_, err = kv.Get(ctx, "dontexist")
-
-	require.True(t, errors.Is(err, jetstream.ErrKeyNotFound))
-	//require.NoError(t, err)
-
-	keyLister, err := kv.ListKeys(ctx)
-	require.NoError(t, err)
-
-	for k := range keyLister.Keys() {
-		if strings.HasPrefix(k, defaultPre) || strings.HasPrefix(k, "skip") {
-			continue
-		}
-		kvEntry, err := kv.Get(ctx, k)
-		if err != nil {
-			//log, continue, don't flag complete
-		}
-		v := kvEntry.Value()
-
-		updatedV := string(v) + "." + defaultPre
-		_, err = kv.Put(ctx, fmt.Sprintf("%s.%s", defaultPre, k), []byte(updatedV))
-		if err != nil {
-			//log, continue, don't flag complete
-		}
-
-		err = kv.Delete(ctx, k)
-		if err != nil {
-			//log, continue, don't flag complete
-		}
-	}
-
-	keyLister, err = kv.ListKeys(ctx)
-	require.NoError(t, err)
-
-	for k := range keyLister.Keys() {
-		v, er := kv.Get(ctx, k)
-		slog.Info("$$$", "k", k, "string(v)", string(v.Value()), "er", er)
-	}
-
-	filtered, err := kv.ListKeysFiltered(ctx, "*")
-	require.NoError(t, err)
-	for k := range filtered.Keys() {
-		slog.Info("$$$ filtered", "k", k)
-	}
-}
 
 //goland:noinspection GoNilness
 func TestMessaging(t *testing.T) {
