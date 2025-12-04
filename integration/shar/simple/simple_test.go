@@ -3,10 +3,12 @@ package simple
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"gitlab.com/shar-workflow/shar/client/task"
 	"gitlab.com/shar-workflow/shar/common/watch"
 	support "gitlab.com/shar-workflow/shar/internal/integration-support"
@@ -18,6 +20,26 @@ import (
 	"gitlab.com/shar-workflow/shar/client"
 	"gitlab.com/shar-workflow/shar/model"
 )
+
+func TestFoo(t *testing.T) {
+	natsUrl := "nats://localhost:4222"
+	//natsUrl := "autonifi:d2a5293b-423d-454e-97d4-ace37da276a3@localhost:4222"
+	conn, err := nats.Connect(natsUrl)
+	require.NoError(t, err)
+
+	serverID := conn.ConnectedServerId()
+
+	slog.Info("$$$", "serverId", serverID)
+
+	subscription, err := conn.Subscribe("$JS.EVENT.ADVISORY.API", func(msg *nats.Msg) {
+		slog.Info("###", "subject:", msg.Subject, "message:", string(msg.Data))
+	})
+	require.NoError(t, err)
+	defer subscription.Drain()
+
+	<-time.After(time.Second * 300)
+
+}
 
 func TestSimple(t *testing.T) {
 	t.Parallel()

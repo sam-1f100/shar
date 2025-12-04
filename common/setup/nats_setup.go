@@ -5,15 +5,18 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"regexp"
+
 	"github.com/goccy/go-yaml"
 	"github.com/hashicorp/go-version"
 	"github.com/nats-io/nats.go/jetstream"
 	"gitlab.com/shar-workflow/shar/common"
 	"gitlab.com/shar-workflow/shar/common/namespace"
-	"gitlab.com/shar-workflow/shar/common/setup/upgrader"
 	sharVersion "gitlab.com/shar-workflow/shar/common/version"
-	"regexp"
 )
+
+// Shar_version_field is the version field name in the WORKFLOW stream metadata
+const Shar_version_field = "shar_version"
 
 // NatsConfig is the SHAR NATS configuration format
 type NatsConfig struct {
@@ -87,7 +90,7 @@ func EnsureConsumer(ctx context.Context, js jetstream.JetStream, streamName stri
 		if consumerConfig.Metadata == nil {
 			consumerConfig.Metadata = make(map[string]string)
 		}
-		consumerConfig.Metadata["shar_version"] = sharVersion.Version
+		consumerConfig.Metadata[Shar_version_field] = sharVersion.Version
 		if _, err := js.CreateConsumer(ctx, streamName, consumerConfig); err != nil {
 			return fmt.Errorf("cannot ensure consumer '%s' with subject '%s' : %w", consumerConfig.Name, consumerConfig.FilterSubject, err)
 		}
@@ -95,11 +98,11 @@ func EnsureConsumer(ctx context.Context, js jetstream.JetStream, streamName stri
 		if !update {
 			return nil
 		}
-		if ok := requiresUpgrade(consumerInfo.Config.Metadata["shar_version"], sharVersion.Version); ok {
+		if ok := RequiresUpgrade(consumerInfo.Config.Metadata[Shar_version_field], sharVersion.Version); ok {
 			if consumerConfig.Metadata == nil {
 				consumerConfig.Metadata = make(map[string]string)
 			}
-			consumerConfig.Metadata["shar_version"] = sharVersion.Version
+			consumerConfig.Metadata[Shar_version_field] = sharVersion.Version
 			_, err := js.UpdateConsumer(ctx, streamName, consumerConfig)
 			if err != nil {
 				return fmt.Errorf("ensure stream couldn't update the consumer configuration for %s: %w", consumerConfig.Name, err)
@@ -113,8 +116,7 @@ func EnsureConsumer(ctx context.Context, js jetstream.JetStream, streamName stri
 func EnsureStream(ctx context.Context, nc common.NatsConn, js jetstream.JetStream, streamConfig jetstream.StreamConfig, storageType jetstream.StorageType) error {
 	streamConfig.Storage = storageType
 	var exists bool
-	var streamInfo *jetstream.StreamInfo
-	stream, serr := js.Stream(ctx, streamConfig.Name)
+	_, serr := js.Stream(ctx, streamConfig.Name)
 	if errors.Is(serr, jetstream.ErrStreamNotFound) {
 		// This is fine
 	} else if serr != nil {
@@ -122,36 +124,19 @@ func EnsureStream(ctx context.Context, nc common.NatsConn, js jetstream.JetStrea
 	} else {
 		exists = true
 		var err error
-		streamInfo, err = stream.Info(ctx)
 		if err != nil {
 			return fmt.Errorf("get stream info: %w", err)
 		}
 	}
+
 	if !exists {
 		if streamConfig.Metadata == nil {
 			streamConfig.Metadata = make(map[string]string)
 		}
-		streamConfig.Metadata["shar_version"] = sharVersion.Version
+		streamConfig.Metadata[Shar_version_field] = sharVersion.Version
+
 		if _, err := js.CreateStream(ctx, streamConfig); err != nil {
 			return fmt.Errorf("create stream: %w", err)
-		}
-	} else {
-		if ok := requiresUpgrade(streamInfo.Config.Metadata["shar_version"], sharVersion.Version); ok {
-			existingVer := upgradeExpr.FindString(streamInfo.Config.Description)
-			if existingVer == "" {
-				existingVer = sharVersion.Version
-			}
-			if err := upgrader.Patch(ctx, existingVer, nc, js); err != nil {
-				return fmt.Errorf("ensure stream: %w", err)
-			}
-			if streamConfig.Metadata == nil {
-				streamConfig.Metadata = make(map[string]string)
-			}
-			streamConfig.Metadata["shar_version"] = sharVersion.Version
-			_, err := js.UpdateStream(ctx, streamConfig)
-			if err != nil {
-				return fmt.Errorf("ensure stream updating stream configuration: %w", err)
-			}
 		}
 	}
 	return nil
@@ -186,13 +171,12 @@ func EnsureBucket(ctx context.Context, js jetstream.JetStream, cfg jetstream.Key
 	return nil
 }
 
-// upgradeExpr is the version check regex
-var upgradeExpr = regexp.MustCompilePOSIX(`([0-9])*\.([0-9])*\.([0-9])*$`)
+// UpgradeExpr is the version check regex
+var UpgradeExpr = regexp.MustCompilePOSIX(`([0-9])*\.([0-9])*\.([0-9])*$`)
 
-// requiresUpgrade reads the description on an existing SHAR JetStream object.  It compares this with the running version and returs true if an upgrade is needed.
-func requiresUpgrade(description string, newVersion string) bool {
-
-	if v := upgradeExpr.FindString(description); len(v) == 0 {
+// RequiresUpgrade reads the description on an existing SHAR JetStream object.  It compares this with the running version and returs true if an upgrade is needed.
+func RequiresUpgrade(deployedVersion string, newVersion string) bool {
+	if v := UpgradeExpr.FindString(deployedVersion); len(v) == 0 {
 		return true
 	} else {
 		v1, err := version.NewVersion(v)

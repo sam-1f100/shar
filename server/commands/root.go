@@ -10,6 +10,7 @@ import (
 	"gitlab.com/shar-workflow/shar/common/ctxkey"
 	global_telemetry "gitlab.com/shar-workflow/shar/internal/common/global-telemetry"
 	show_nats_config "gitlab.com/shar-workflow/shar/server/commands/show-nats-config"
+	"gitlab.com/shar-workflow/shar/server/commands/upgrade"
 	"gitlab.com/shar-workflow/shar/server/config"
 	"gitlab.com/shar-workflow/shar/server/errors"
 	"gitlab.com/shar-workflow/shar/server/flags"
@@ -72,6 +73,7 @@ var RootCmd = &cobra.Command{
 // This is called by main.main(). It only needs to happen once to the RootCmd.
 func Execute() {
 	RootCmd.AddCommand(show_nats_config.RootCmd)
+	RootCmd.AddCommand(upgrade.UpgradeCmd)
 	RootCmd.Flags().StringVar(&flags.Value.NatsConfig, flags.NatsConfig, "", "provides a path to a nats configuration file.  The current config file can be obtained using 'show-nats-config'")
 	err := RootCmd.Execute()
 

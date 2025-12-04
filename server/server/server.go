@@ -7,14 +7,20 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/hashicorp/go-version"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
+	"github.com/segmentio/ksuid"
 	"gitlab.com/shar-workflow/shar/common/expression"
+	"gitlab.com/shar-workflow/shar/common/namespace"
+	"gitlab.com/shar-workflow/shar/internal/common/constants"
 	"gitlab.com/shar-workflow/shar/internal/server/workflow"
 	"gitlab.com/shar-workflow/shar/internal/store"
+	"gitlab.com/shar-workflow/shar/server/messages"
 	"gitlab.com/shar-workflow/shar/server/server/option"
 	natz "gitlab.com/shar-workflow/shar/server/services/natz"
 
@@ -33,12 +39,15 @@ import (
 
 // Server is the shar server type responsible for hosting the SHAR API.
 type Server struct {
-	sig           chan os.Signal
-	healthService *health.Checker
-	grpcServer    *gogrpc.Server
-	endpoints     *api.Endpoints
-	engine        *workflow.Engine
-	serverOptions *option.ServerOptions
+	sig            chan os.Signal
+	healthService  *health.Checker
+	grpcServer     *gogrpc.Server
+	endpoints      *api.Endpoints
+	engine         *workflow.Engine
+	serverOptions  *option.ServerOptions
+	natsService    *natz.NatsService
+	closeHeartBeat chan struct{}
+	closeWg        sync.WaitGroup
 }
 
 // New creates a new SHAR server.
@@ -106,11 +115,13 @@ func New(natsConnConfig *natz.NatsConnConfiguration, options ...option.Option) (
 	}
 
 	s := &Server{
-		sig:           make(chan os.Signal, 10),
-		healthService: health.New(),
-		serverOptions: defaultServerOptions,
-		endpoints:     endpoints,
-		engine:        engine,
+		sig:            make(chan os.Signal, 10),
+		healthService:  health.New(),
+		serverOptions:  defaultServerOptions,
+		endpoints:      endpoints,
+		engine:         engine,
+		natsService:    natsService,
+		closeHeartBeat: make(chan struct{}),
 	}
 
 	if s.serverOptions.ShowSplash {
@@ -190,6 +201,10 @@ func (s *Server) Listen() error {
 		panic(fmt.Errorf("start SHAR api: %w", err))
 	}
 
+	if err := s.startHeartbeat(ctx); err != nil {
+		panic(fmt.Errorf("start SHAR heartbeat: %w", err))
+	}
+
 	// Announce we can serve
 	if s.serverOptions.HealthServiceEnabled {
 		s.healthService.SetStatus(grpcHealth.HealthCheckResponse_SERVING)
@@ -219,6 +234,9 @@ func (s *Server) Shutdown() {
 		s.grpcServer.GracefulStop()
 		slog.Debug("shar grpc health stopped")
 	}
+	s.closeHeartBeat <- struct{}{}
+	s.closeWg.Wait()
+
 }
 
 // GetEndPoint will return the URL of the GRPC health endpoint for the shar server
@@ -332,4 +350,44 @@ func (s *Server) details() {
 	}, table.RowConfig{AutoMerge: false})
 	t.AppendSeparator()
 	t.Render()
+}
+
+func (s *Server) startHeartbeat(ctx context.Context) error {
+	liveSharInstancesKV, err := s.natsService.Js.KeyValue(ctx, namespace.PrefixWith(constants.DEFAULT, messages.KvLiveSharServerInstances))
+	if err != nil {
+		return fmt.Errorf("get live shar instances: %w", err)
+	}
+
+	hostname, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("get hostname for heartbeat: %w", err)
+	}
+
+	instanceKey := fmt.Sprintf("%s-%s", hostname, ksuid.New().String())
+	s.populateEntry(liveSharInstancesKV, ctx, instanceKey)
+
+	go func() {
+		s.closeWg.Add(1)
+		defer s.closeWg.Done()
+		for {
+			select {
+			case <-time.After(25 * time.Second):
+				s.populateEntry(liveSharInstancesKV, ctx, instanceKey)
+			case <-s.closeHeartBeat:
+				err = liveSharInstancesKV.Delete(ctx, instanceKey)
+				if err != nil {
+					slog.Error("heartbeat cleanup failed", slog.String("error", err.Error()))
+				}
+				return
+			}
+		}
+	}()
+	return nil
+}
+
+func (s *Server) populateEntry(liveSharInstancesKV jetstream.KeyValue, ctx context.Context, instanceKey string) {
+	_, err := liveSharInstancesKV.Put(ctx, instanceKey, []byte{})
+	if err != nil {
+		slog.Error("heartbeat failed", slog.String("error", err.Error()))
+	}
 }

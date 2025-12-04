@@ -47,4 +47,6 @@ var (
 	KvWorkflowHistory = "WORKFLOW_HISTORY"
 	// KvDepends is the key value containing workflow dependencies
 	KvDepends = "WORKFLOW_DEPENDS"
+	// KvLiveSharServerInstances is the key value containing current, live shar server instances
+	KvLiveSharServerInstances = "LIVE_SHAR_SERVER_INSTANCES"
 )

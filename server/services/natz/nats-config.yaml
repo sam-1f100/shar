@@ -306,3 +306,7 @@ buckets:
   - nats-config:
       bucket: WORKFLOW_DEPENDS
       description: ""
+  - nats-config:
+      bucket: LIVE_SHAR_SERVER_INSTANCES
+      description: ""
+      ttl: 30s
